@@ -24,7 +24,7 @@ def snapshot():
     )
 
 
-def make_provider(bcd=None, firmware="UEFI", mapping=None):
+def make_provider(bcd=None, firmware="UEFI", mapping=None, partition_metadata=None):
     return WindowsBootDependencyProvider(
         bcd_provider=lambda: (bcd if bcd is not None else {
             "bcd_store_opened": True,
@@ -49,16 +49,19 @@ def test_bcd_system_partition_maps_hidden_volume_without_mount_point():
     evidence = next(item for item in result.evidences if item.subject_type == "VOLUME")
     assert evidence.subject_id == "windows:esp"
     assert evidence.code == "VOLUME_WINDOWS_SYSTEM_PARTITION_DEPENDENCY_ASSESSED"
-    assert evidence.details["partition_role"] == "UEFI_SYSTEM_PARTITION_CANDIDATE"
+    assert evidence.details["partition_role"] == "UEFI_ESP_CONFIRMED"
     run = next(item for item in result.evidences if item.subject_type == "RUN")
-    assert run.details["efi_system_partition_confirmed"] is False
+    assert run.details["efi_system_partition_confirmed"] is True
     assert run.details["active_boot_entry_confirmed"] is False
 
 
 def test_bios_system_partition_is_not_mislabelled_as_efi():
     result = make_provider(firmware="BIOS").assess(snapshot(), "run", "windows.test.v1", NOW)
     evidence = next(item for item in result.evidences if item.subject_type == "VOLUME")
-    assert evidence.details["partition_role"] == "BIOS_SYSTEM_PARTITION_CANDIDATE"
+    assert evidence.details["partition_role"] == "BIOS_MBR_ACTIVE_PARTITION_CONFIRMED"
+    run = next(item for item in result.evidences if item.subject_type == "RUN")
+    assert run.details["bios_mbr_active_partition_confirmed"] is True
+    assert run.details["bios_mbr_chain_confirmed"] is False
     assert result.complete is False
 
 
