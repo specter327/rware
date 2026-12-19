@@ -4,7 +4,7 @@
 
 La fabricación de copias distribuibles es una operación reservada al propietario. El usuario final no accede al software de fabricación, al repositorio de aplicaciones ni al código fuente.
 
-El flujo describe la producción de una copia de la pareja ASP-X/ASP-R que posteriormente podrá entregarse al usuario.
+El flujo describe la producción de una copia de la pareja ASP-X/ASP-R que posteriormente podrá entregarse al usuario. La fabricación se realizará mediante compilación nativa: el propietario deberá utilizar el sistema operativo y el hardware correspondientes a la plataforma y arquitectura objetivo para la que se produzcan los artefactos.
 
 ## 2. Experiencia del propietario
 
@@ -12,10 +12,11 @@ El flujo previsto es:
 
 1. El propietario accede al software interno de fabricación.
 2. Selecciona la versión de ASP que desea producir.
-3. El sistema fabrica una copia de ASP-X y ASP-R correspondiente a esa misma versión.
-4. Durante la fabricación se asigna a la copia una identificación única y se incorporan los metadatos obligatorios de versión e identificación de copia.
-5. El sistema registra la creación de la copia en el registro de fabricación.
-6. El propietario recibe la pareja de artefactos producidos y puede distribuirla al usuario.
+3. El propietario ejecuta la fabricación nativa desde el sistema operativo y hardware correspondientes a la plataforma y arquitectura objetivo.
+4. El sistema fabrica una copia de ASP-X y ASP-R correspondiente a esa misma versión.
+5. Durante la fabricación se asigna a la copia una identificación única y se incorporan los metadatos obligatorios de versión e identificación de copia.
+6. El sistema registra la creación de la copia en el registro de fabricación.
+7. El propietario recibe la pareja de artefactos producidos y puede distribuirla al usuario.
 
 La unidad de entrega es la pareja completa: ASP-X y ASP-R de la misma versión e identificación de fabricación. No se debe producir ni entregar una pareja con versiones incompatibles.
 
@@ -24,6 +25,8 @@ La unidad de entrega es la pareja completa: ASP-X y ASP-R de la misma versión e
 La versión se selecciona explícitamente antes de fabricar. El sistema debe comprobar que la versión seleccionada dispone de los componentes y recursos de fabricación requeridos.
 
 La selección no debe modificar ni reemplazar las copias históricas ya fabricadas. Cada versión y cada copia producida deben poder identificarse de manera independiente.
+
+La compilación/fabricación debe ser nativa para el objetivo seleccionado. El propietario debe disponer y utilizar el sistema operativo correspondiente y hardware compatible con la plataforma y arquitectura objetivo. La fabricación de artefactos para objetivos diferentes deberá realizarse en sus respectivos entornos nativos; no se sustituirá este requisito por ejecutar la fabricación desde un sistema operativo o una arquitectura distintos.
 
 Las reglas de disponibilidad de versiones, validación de artefactos de entrada y autorización de fabricación se concretarán en el diseño técnico.
 
