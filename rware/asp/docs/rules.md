@@ -1,0 +1,65 @@
+# ASP — Reglas del proyecto
+
+Este documento establece reglas obligatorias para el diseño, fabricación, distribución y operación de ASP (ASP-X y ASP-R).
+
+## 1. Metadatos obligatorios
+
+Los programas y los archivos con los que operan deberán portar metadatos. Entre otros, estos metadatos incluirán:
+
+- **Versión del software:** identifica la versión exacta de ASP asociada al programa o al archivo.
+- **Identificación de copia:** identificador único de la copia o instancia de fabricación a la que pertenece.
+
+> Los metadatos de fabricación se generan durante la fabricación de la copia y se utilizan para control interno.
+
+Los metadatos deberán permitir identificar de forma inequívoca la versión y la copia correspondiente. Su formato, ubicación y mecanismos de validación se definirán en el diseño técnico, manteniendo esta obligación como requisito.
+
+## 2. Protección del código fuente y distribución
+
+**Al usuario NUNCA se le entregará el código fuente.** El código fuente será privativo, cerrado y protegido. Únicamente se entregará el software distribuible y utilizable.
+
+La distribución al usuario se limitará a los artefactos ejecutables o paquetes de uso previstos para su plataforma. Los repositorios de desarrollo y fabricación no forman parte de la distribución.
+
+## 3. Control de acceso a repositorios
+
+**El propietario será el único con acceso al repositorio de aplicaciones, versiones y software de fabricación de copias.**
+
+Este control comprende, como mínimo:
+
+- El código fuente de ASP-X y ASP-R.
+- El historial y las ramas que contengan versiones de desarrollo o distribución.
+- Los componentes, herramientas y procedimientos internos utilizados para fabricar las copias.
+- Los recursos internos de gestión de versiones e identificación de copias.
+
+El acceso de los usuarios finales se limita a los artefactos distribuibles que les correspondan.
+
+## 4. Alcance de las operaciones sobre recursos
+
+ASP trabajará exclusivamente a nivel de **archivos**, utilizando `fscryptography` para las operaciones criptográficas.
+
+Queda fuera del alcance de ASP operar directamente sobre:
+
+- Sectores físicos o lógicos de almacenamiento.
+- Discos completos como dispositivos de bloques.
+- Particiones, tablas de particiones o sistemas de archivos en bruto.
+- Otros recursos de almacenamiento de nivel inferior al archivo.
+
+La selección de una unidad de almacenamiento únicamente delimita el conjunto de archivos que ASP podrá examinar y procesar. No autoriza operaciones de cifrado sobre la estructura de la unidad ni sobre sus sectores.
+
+Las operaciones de ASP-X y ASP-R deberán respetar los límites del sistema de archivos y excluir los recursos que no correspondan a archivos de usuario autorizados.
+
+## 5. Relación entre ASP-X y ASP-R
+
+ASP se compone de dos aplicaciones distribuibles:
+
+- **ASP-X (ASP Executor):** asegura los archivos autorizados.
+- **ASP-R (ASP Recovery):** recupera los archivos asegurados.
+
+Ambas aplicaciones constituyen una pareja de la misma versión exacta. La versión de ASP-R debe corresponder exactamente con la versión de ASP-X que generó los archivos que se van a recuperar.
+
+No se presupone compatibilidad entre versiones distintas. Cada pareja distribuida deberá conservar su correspondencia y sus identificadores de versión.
+
+## 6. Dependencia criptográfica
+
+ASP delegará el procesamiento criptográfico de archivos en `fscryptography`. ASP no deberá duplicar ni implementar por su cuenta los mecanismos criptográficos que correspondan a esa biblioteca.
+
+La integración deberá respetar el contrato público y las garantías de seguridad de la versión de `fscryptography` adoptada por el proyecto.
