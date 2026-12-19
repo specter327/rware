@@ -1,4 +1,8 @@
 from datetime import datetime, timezone
+import ctypes
+import os
+
+import pytest
 
 from rware.asp.providers.dependencies_windows_boot import WindowsBootDependencyProvider
 from rware.asp.providers.storage import StorageSnapshot, VolumeObservation
@@ -313,3 +317,28 @@ def test_optional_boot_manager_lookup_failure_preserves_system_partition(monkeyp
     assert result["optional_errors"] == (
         "BOOT_MANAGER_OBJECT_QUERY_FAILED:LookupError",
     )
+
+
+
+@pytest.mark.skipif(os.name != "nt", reason="native BCD integration requires Windows")
+def test_native_windows_bcd_and_volume_device_mapping():
+    from rware.asp.providers.storage import WindowsStorageProvider
+
+    import win32com.client  # noqa: F401
+
+    snapshot = WindowsStorageProvider().discover()
+    provider = WindowsBootDependencyProvider(
+        bcd_provider=lambda: {},
+        firmware_provider=lambda: "UNKNOWN",
+        volume_device_map_provider=lambda _: {},
+    )
+
+    bcd = provider._native_bcd_snapshot()
+    device_map = provider._native_volume_device_map(snapshot)
+    system_partition = bcd["system_partition_device_path"]
+
+    assert bcd["bcd_store_opened"] is True
+    assert system_partition
+    assert bcd["system_disk_device_path"]
+    assert device_map
+    assert provider._resolve_device(system_partition, device_map) is not None
