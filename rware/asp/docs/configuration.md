@@ -63,3 +63,11 @@ El modo silencioso nunca debe suprimir:
 - Información imprescindible para evitar una acción destructiva o ambigua.
 
 El silencio de la interfaz no implica desactivar los registros internos requeridos para auditoría y diagnóstico.
+
+## 7. Descubrimiento de unidades
+
+El descubrimiento de unidades utilizará psutil como fuente común de información sobre particiones montadas, puntos de montaje, sistemas de archivos y datos de uso disponibles. El acceso a psutil estará encapsulado detrás de un adaptador y un contrato de proveedor.
+
+La clasificación de una unidad como principal o secundaria no será realizada exclusivamente por psutil. El proveedor específico del sistema operativo deberá completar el inventario con evidencia nativa y funcional para identificar el sistema operativo, el entorno de usuarios, las dependencias distribuidas y los límites de recorrido.
+
+El núcleo de ASP consumirá resultados normalizados y no dependerá directamente de APIs específicas de Windows o GNU/Linux. Los detalles del contrato y del procedimiento se definen en [storage-discovery.md](storage-discovery.md).
