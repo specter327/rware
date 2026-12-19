@@ -95,7 +95,7 @@ def test_provider_rejects_non_windows_snapshot():
 
 
 
-def test_native_bcd_snapshot_treats_zero_wmi_return_value_as_success(monkeypatch):
+def test_native_bcd_snapshot_treats_true_wmi_return_value_as_success(monkeypatch):
     import sys
     from types import ModuleType, SimpleNamespace
 
@@ -116,24 +116,24 @@ def test_native_bcd_snapshot_treats_zero_wmi_return_value_as_success(monkeypatch
             if self.kind == "bcd-class":
                 assert method_name == "OpenStore"
                 assert parameters.File == ""
-                return SimpleNamespace(ReturnValue=0, Store=store)
+                return SimpleNamespace(ReturnValue=1, Store=store)
             if self.kind == "store":
                 if method_name == "GetSystemPartition":
                     return SimpleNamespace(
-                        ReturnValue=0, Partition=r"\Device\HarddiskVolume2"
+                        ReturnValue=1, Partition=r"\Device\HarddiskVolume2"
                     )
                 if method_name == "GetSystemDisk":
                     return SimpleNamespace(
-                        ReturnValue=0, Disk=r"\Device\Harddisk0"
+                        ReturnValue=1, Disk=r"\Device\Harddisk0"
                     )
             if self.kind == "boot-manager":
                 if parameters.Type == WindowsBootDependencyProvider.BOOTMGR_DEFAULT_OBJECT:
                     return SimpleNamespace(
-                        ReturnValue=0, Element=SimpleNamespace(Id=default_loader_id)
+                        ReturnValue=1, Element=SimpleNamespace(Id=default_loader_id)
                     )
                 if parameters.Type == WindowsBootDependencyProvider.BOOTMGR_BCD_DEVICE:
                     return SimpleNamespace(
-                        ReturnValue=0,
+                        ReturnValue=1,
                         Element=SimpleNamespace(
                             Device=SimpleNamespace(
                                 DeviceType=2, AdditionalOptions=None, Path=""
@@ -143,7 +143,7 @@ def test_native_bcd_snapshot_treats_zero_wmi_return_value_as_success(monkeypatch
             if self.kind == "default-loader":
                 assert parameters.Type == WindowsBootDependencyProvider.OSLOADER_OS_DEVICE
                 return SimpleNamespace(
-                    ReturnValue=0,
+                    ReturnValue=1,
                     Element=SimpleNamespace(
                         Device=SimpleNamespace(
                             DeviceType=2,
@@ -187,7 +187,7 @@ def test_native_bcd_snapshot_treats_zero_wmi_return_value_as_success(monkeypatch
     assert result["default_os_device"]["path"] == r"\Device\HarddiskVolume3"
 
 
-def test_native_bcd_snapshot_rejects_nonzero_wmi_return_value(monkeypatch):
+def test_native_bcd_snapshot_rejects_false_wmi_return_value(monkeypatch):
     import sys
     from types import ModuleType, SimpleNamespace
 
@@ -196,7 +196,7 @@ def test_native_bcd_snapshot_rejects_nonzero_wmi_return_value(monkeypatch):
             return SimpleNamespace(InParameters=None)
 
         def ExecMethod_(self, method_name):
-            return SimpleNamespace(ReturnValue=5)
+            return SimpleNamespace(ReturnValue=0)
 
     client = ModuleType("win32com.client")
     client.GetObject = lambda moniker: SimpleNamespace(Get=lambda path: FakeTarget())
@@ -210,7 +210,7 @@ def test_native_bcd_snapshot_rejects_nonzero_wmi_return_value(monkeypatch):
     except OSError as exc:
         assert "system store" in str(exc)
     else:
-        raise AssertionError("nonzero WMI ReturnValue must be treated as failure")
+        raise AssertionError("false WMI ReturnValue must be treated as failure")
 
 
 def test_native_volume_device_map_queries_volume_guid_dos_device():
@@ -274,11 +274,11 @@ def test_optional_boot_manager_lookup_failure_preserves_system_partition(monkeyp
         def ExecMethod_(self, method_name):
             if method_name == "GetSystemPartition":
                 return SimpleNamespace(
-                    ReturnValue=0, Partition=r"\Device\HarddiskVolume2"
+                    ReturnValue=1, Partition=r"\Device\HarddiskVolume2"
                 )
             if method_name == "GetSystemDisk":
                 return SimpleNamespace(
-                    ReturnValue=0, Disk=r"\Device\Harddisk0"
+                    ReturnValue=1, Disk=r"\Device\Harddisk0"
                 )
             raise AssertionError(method_name)
 
@@ -291,7 +291,7 @@ def test_optional_boot_manager_lookup_failure_preserves_system_partition(monkeyp
         def ExecMethod_(self, method_name, parameters):
             assert method_name == "OpenStore"
             assert parameters.File == ""
-            return SimpleNamespace(ReturnValue=0, Store=store)
+            return SimpleNamespace(ReturnValue=1, Store=store)
 
     class Services:
         def Get(self, path):
