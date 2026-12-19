@@ -102,3 +102,75 @@ El descubrimiento de unidades utilizará la biblioteca psutil como fuente común
 El acceso a psutil estará encapsulado en un adaptador. psutil no determinará por sí sola si una unidad es principal o secundaria: los proveedores de plataforma combinarán sus resultados con mecanismos nativos y evidencia funcional para identificar el sistema operativo, el entorno de usuarios y las dependencias distribuidas entre volúmenes.
 
 El contrato, los modelos normalizados, la clasificación y las pruebas se especifican en [storage-discovery.md](storage-discovery.md).
+
+
+## 12. Capas de adaptabilidad y separación multiplataforma
+
+La arquitectura se organizará en capas para evitar que las particularidades de un sistema operativo contaminen las reglas comunes.
+
+### 12.1 Componentes agnósticos
+
+Pertenecen al núcleo agnóstico, entre otros:
+
+- Modelos y estructuras normalizadas.
+- Reglas de negocio y políticas funcionales.
+- Resolución y validación común de parámetros.
+- Orquestación de ASP-X y ASP-R.
+- Gestión de estados, progreso, cancelación e informes.
+- Resolución del ámbito a partir de resultados normalizados.
+- Integración con la API pública de fscryptography.
+- Metadatos y correspondencia de versiones/copia, en cuanto no dependan de mecanismos nativos.
+- Contratos de proveedores y tratamiento común de errores.
+
+Estos componentes no deben ejecutar llamadas nativas específicas ni contener lógica de plataforma distribuida en condicionales.
+
+### 12.2 Componentes dependientes del sistema operativo
+
+Se implementarán mediante adaptadores o proveedores específicos las capacidades que requieran conocimiento nativo, incluyendo:
+
+- Descubrimiento y resolución de volúmenes.
+- Identificación de la instalación del sistema operativo y del entorno de usuarios.
+- Identificación de dependencias de arranque, autenticación y servicios.
+- Inspección de atributos y metadatos propios del sistema de archivos.
+- Detección de actividad, bloqueos y archivos abiertos cuando dependa de APIs nativas.
+- Resolución de enlaces, reparse points, montajes y límites de recorrido.
+- Obtención de información nativa que no esté disponible de forma portable.
+
+Cada implementación traduce sus resultados al modelo común y declara sus capacidades. No debe modificar las reglas de negocio agnósticas.
+
+### 12.3 Capas de adaptabilidad
+
+La comunicación entre el núcleo y el sistema operativo seguirá este sentido:
+
+1. El núcleo invoca un contrato agnóstico.
+2. El mecanismo de resolución selecciona el proveedor compatible con la plataforma.
+3. El proveedor utiliza adaptadores comunes, como el adaptador psutil, y mecanismos nativos cuando sean necesarios.
+4. El proveedor traduce los resultados a modelos normalizados.
+5. El núcleo valida los resultados y aplica las reglas comunes.
+
+Las capas no deben permitir que un proveedor omita validaciones, amplíe el ámbito autorizado ni rebaje una clasificación conservadora.
+
+## 13. Contratos y ciclo de vida de proveedores
+
+Las capacidades dependientes de plataforma se expondrán mediante contratos explícitos. Se prevén, como mínimo, contratos independientes para:
+
+- Descubrimiento y resolución de almacenamiento.
+- Identificación de dependencias del sistema operativo.
+- Inspección de características del sistema de archivos.
+- Detección de actividad y mecanismos de consistencia cuando sean específicos de plataforma.
+
+Cada contrato definirá responsabilidades, operaciones, modelos de entrada/salida, errores normalizados, capacidades obligatorias y opcionales, versionado y condiciones de compatibilidad.
+
+Los proveedores serán implementaciones intercambiables del mismo contrato, no módulos que el núcleo invoque mediante nombres o estructuras particulares. La selección del proveedor debe comprobar la plataforma, versión y capacidades requeridas antes de iniciar operaciones.
+
+Si no existe un proveedor compatible, falta una capacidad obligatoria o el proveedor devuelve información insuficiente, ASP debe detener la operación afectada o aplicar el resultado conservador establecido. No se permite un fallback que convierta incertidumbre en elegibilidad.
+
+Windows y GNU/Linux tendrán proveedores independientes. Una plataforma adicional requerirá implementar los contratos, disponer de perfiles propios y superar la matriz de pruebas correspondiente; la arquitectura extensible no implica soporte automático.
+
+## 14. Descubrimiento de almacenamiento mediante psutil
+
+La biblioteca psutil será utilizada para el descubrimiento común de particiones montadas, puntos de montaje, sistemas de archivos y datos de uso disponibles. Su uso estará encapsulado en un adaptador común y no se expondrán tipos internos de psutil al núcleo.
+
+psutil no decide si una unidad es principal o secundaria. El proveedor de plataforma debe combinar la información común con evidencia nativa y funcional para identificar la instalación del sistema operativo, el entorno de usuarios y las dependencias distribuidas entre volúmenes.
+
+El contrato y las reglas detalladas se definen en [storage-discovery.md](storage-discovery.md).
