@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 
 from rware.asp.core.models import (
-    AccessPoint, EntryClassification, EntryMetadata, EntryRecord, EntryType,
+    AccessPoint, BoundaryDescriptor, EntryClassification, EntryMetadata, EntryRecord, EntryType,
     EvidenceConfidence, EvidenceOutcome, EvidenceRecord, EvidenceSource,
     IdentityStability, InspectionStatus, NativeIdentity, OperationResult,
     OperationStatus, ContinuationDecision, OperationSummary, ProviderCapability,
@@ -45,3 +45,25 @@ def test_fixture_provider_returns_normalized_snapshot_without_os_io():
     )
     provider = FixtureProvider(descriptor, volume, (entry,), (evidence,), operation)
     assert provider.scan() == (volume, (entry,), (evidence,), operation)
+
+
+def test_fixture_provider_rejects_dangling_evidence_references():
+    now = datetime.now(timezone.utc)
+    descriptor = ProviderDescriptor(
+        "provider", "1", "1", "FIXTURE", "any", "fixture.v1",
+        (ProviderCapability("inventory.fixture", True),), now,
+    )
+    volume = VolumeRecord(
+        "run", "volume",
+        NativeIdentity("provider", "fixture.volume", "vol", IdentityStability.SESSION_ONLY),
+        (AccessPoint("fixture://volume"),), None, VolumeTopology(), None,
+        InspectionStatus.PARTIAL, VolumeRole.UNKNOWN, (), (), "provider", now,
+    )
+    operation = OperationResult(
+        "run", "operation", "inventory.fixture", OperationStatus.SUCCESS,
+        ContinuationDecision.CONTINUE, now, now, ("volume",), (), ("missing",), (),
+        OperationSummary(0, 0, 0, 0, 0, True), "provider",
+    )
+    import pytest
+    with pytest.raises(ValueError, match="unknown evidence"):
+        FixtureProvider(descriptor, volume, (), (), operation)

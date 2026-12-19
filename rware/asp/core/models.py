@@ -102,6 +102,11 @@ def _text(value: str, name: str) -> None:
         raise ValueError(f"{name} must be a non-empty string")
 
 
+def _enum(value: Any, enum_type: type[Enum], name: str) -> None:
+    if not isinstance(value, enum_type):
+        raise ValueError(f"{name} must be a {enum_type.__name__} value")
+
+
 def _integer(value: int | None, name: str) -> None:
     if value is not None and (isinstance(value, bool) or not isinstance(value, int) or value < 0):
         raise ValueError(f"{name} must be a non-negative integer or None")
@@ -143,6 +148,7 @@ class NativeIdentity:
     def __post_init__(self):
         for name in ("provider_id", "namespace", "value"):
             _text(getattr(self, name), name)
+        _enum(self.stability, IdentityStability, "stability")
 
 
 @dataclass(frozen=True, slots=True)
@@ -156,7 +162,8 @@ class AccessPoint:
 
     def __post_init__(self):
         _text(self.path, "access point path")
-        if not isinstance(self.is_primary_access, bool) or self.accessible not in (True, False, None):
+        _enum(self.kind, AccessPointKind, "kind")
+        if not isinstance(self.is_primary_access, bool) or (self.accessible is not True and self.accessible is not False and self.accessible is not None):
             raise ValueError("invalid access point flags")
 
 
@@ -174,6 +181,10 @@ class VolumeTopology:
     child_volume_ids: tuple[str, ...] = ()
     alias_volume_ids: tuple[str, ...] = ()
     relations_complete: bool = False
+
+    def __post_init__(self):
+        if not isinstance(self.relations_complete, bool):
+            raise ValueError("relations_complete must be bool")
 
 
 @dataclass(frozen=True, slots=True)
@@ -220,6 +231,8 @@ class ProviderDescriptor:
         for name in ("provider_id", "provider_version", "contract_version", "platform", "architecture", "profile_id"):
             _text(getattr(self, name), name)
         _time(self.initialized_at, "initialized_at")
+        if any(not isinstance(item, ProviderCapability) for item in self.capabilities):
+            raise ValueError("capabilities must contain ProviderCapability values")
 
 
 @dataclass(frozen=True, slots=True)
@@ -243,6 +256,10 @@ class VolumeRecord:
         for name in ("run_id", "volume_id", "provider_id"):
             _text(getattr(self, name), name)
         _time(self.observed_at, "observed_at")
+        _enum(self.inspection_status, InspectionStatus, "inspection_status")
+        _enum(self.functional_role, VolumeRole, "functional_role")
+        if not isinstance(self.topology, VolumeTopology):
+            raise ValueError("topology must be VolumeTopology")
         if self.revalidated_at is not None:
             _time(self.revalidated_at, "revalidated_at")
         if self.functional_role is VolumeRole.SECONDARY:
@@ -276,7 +293,7 @@ class EntryMetadata:
             value = getattr(self, name)
             if value is not None:
                 _time(value, name)
-        if self.active not in (True, False, None) or self.system_dependency not in (True, False, None):
+        if (self.active is not True and self.active is not False and self.active is not None) or (self.system_dependency is not True and self.system_dependency is not False and self.system_dependency is not None):
             raise ValueError("activity and dependency flags must be bool or None")
         _safe_json(self.native_attributes, "native_attributes")
 
@@ -290,6 +307,14 @@ class BoundaryDescriptor:
     target_identity: NativeIdentity | None = None
     crossing_allowed: bool = False
     boundary_reasons: tuple[str, ...] = ()
+
+    def __post_init__(self):
+        for name in ("is_symbolic_link", "is_reparse_point", "is_mount_boundary", "is_virtual_filesystem"):
+            value = getattr(self, name)
+            if value is not True and value is not False and value is not None:
+                raise ValueError(f"{name} must be bool or None")
+        if not isinstance(self.crossing_allowed, bool):
+            raise ValueError("crossing_allowed must be bool")
 
 
 @dataclass(frozen=True, slots=True)
@@ -314,6 +339,9 @@ class EntryRecord:
         for name in ("run_id", "entry_id", "volume_id", "access_path"):
             _text(getattr(self, name), name)
         _time(self.observed_at, "observed_at")
+        _enum(self.entry_type, EntryType, "entry_type")
+        _enum(self.inspection_status, InspectionStatus, "inspection_status")
+        _enum(self.classification, EntryClassification, "classification")
         if self.revalidated_at is not None:
             _time(self.revalidated_at, "revalidated_at")
         if self.classification is EntryClassification.ELIGIBLE:
@@ -360,6 +388,8 @@ class EvidenceRecord:
         if self.subject_type not in {"VOLUME", "ENTRY", "RUN"}:
             raise ValueError("subject_type must be VOLUME, ENTRY or RUN")
         _time(self.observed_at, "observed_at")
+        _enum(self.outcome, EvidenceOutcome, "outcome")
+        _enum(self.confidence, EvidenceConfidence, "confidence")
         _safe_json(self.details)
 
 
@@ -377,6 +407,7 @@ class OperationIssue:
     def __post_init__(self):
         _text(self.code, "issue code")
         _text(self.message, "issue message")
+        _enum(self.severity, IssueSeverity, "severity")
         _safe_json(self.details)
 
 
@@ -392,6 +423,8 @@ class OperationSummary:
     def __post_init__(self):
         for name in ("discovered", "inspected", "classified", "skipped", "failed"):
             _integer(getattr(self, name), name)
+        if not isinstance(self.complete, bool):
+            raise ValueError("complete must be bool")
         if self.inspected > self.discovered or self.classified > self.inspected:
             raise ValueError("summary counters are inconsistent")
 
@@ -416,6 +449,8 @@ class OperationResult:
         for name in ("run_id", "operation_id", "operation"):
             _text(getattr(self, name), name)
         _time(self.started_at, "started_at")
+        _enum(self.status, OperationStatus, "status")
+        _enum(self.continuation, ContinuationDecision, "continuation")
         if self.finished_at is not None:
             _time(self.finished_at, "finished_at")
             if self.finished_at < self.started_at:

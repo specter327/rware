@@ -46,3 +46,8 @@ def test_eligible_requires_explicit_negative_activity_and_dependency():
 def test_invalid_metadata_size_is_rejected():
     with pytest.raises(ValueError):
         EntryMetadata(size_bytes=-1)
+
+
+def test_enum_fields_reject_plain_strings():
+    with pytest.raises(ValueError):
+        NativeIdentity("provider", "volume", "id", "STABLE")
