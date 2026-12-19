@@ -1,5 +1,5 @@
 name: rware tests
-# Integration matrix for the active fsresource-tree and fscryptography migration branches.
+# Cross-platform integration checks for the pinned filesystem and cryptography libraries.
 
 on:
   pull_request:
@@ -22,9 +22,107 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
-      - name: Install application and dependencies
+      - name: Install application and pinned dependencies
         run: |
           python -m pip install --upgrade pip
           python -m pip install ".[web]" pytest
       - name: Run application tests
         run: python -m pytest -q
+      - name: Verify installed dependency integration and CLI round-trip
+        shell: bash
+        run: |
+          python - <<'PY'
+          import os
+          import shutil
+          import subprocess
+          import tempfile
+          from pathlib import Path
+
+          import fscryptography
+          import fsresourcetree
+          import resourcetree
+          from fsresourcetree import Directory, resource_from_path
+
+          executable = shutil.which("rware")
+          if executable is None:
+              raise SystemExit("The installed rware console script was not found")
+
+          help_result = subprocess.run(
+              [executable, "--help"],
+              check=False,
+              capture_output=True,
+              text=True,
+          )
+          if help_result.returncode != 0:
+              raise SystemExit(help_result.stderr or "rware --help failed")
+
+          original_content = b"rware cross-platform dependency integration test\\x00\\xff"
+          with tempfile.TemporaryDirectory(prefix="rware-integration-") as temporary:
+              root = Path(temporary)
+              target = root / "target"
+              target.mkdir()
+              source = target / "integration.bin"
+              source.write_bytes(original_content)
+              logfile = root / "operation.log"
+
+              resource = resource_from_path(target)
+              try:
+                  if not isinstance(resource, Directory):
+                      raise AssertionError("fsresource-tree did not create a Directory")
+              finally:
+                  resource.close_provider()
+
+              environment = os.environ.copy()
+              environment["HOME"] = str(root)
+              environment["USERPROFILE"] = str(root)
+
+              encrypted = subprocess.run(
+                  [
+                      executable, "--target", str(target),
+                      "--operation", "encrypt", "--logfile", str(logfile),
+                  ],
+                  check=False,
+                  capture_output=True,
+                  text=True,
+                  env=environment,
+              )
+              if encrypted.returncode != 0:
+                  raise SystemExit(encrypted.stderr or encrypted.stdout or "Encryption failed")
+
+              key_lines = [
+                  line for line in encrypted.stdout.splitlines()
+                  if line.startswith("Base64 key: ")
+              ]
+              if len(key_lines) != 1:
+                  raise AssertionError("The CLI did not return exactly one generated Base64 key")
+
+              encrypted_path = target / "integration.bin.fscrypt"
+              if not encrypted_path.is_file() or source.exists():
+                  raise AssertionError("The CLI did not publish the encrypted file")
+
+              decrypted = subprocess.run(
+                  [
+                      executable, "--target", str(target),
+                      "--operation", "decrypt",
+                      "--key", key_lines[0].split(": ", 1)[1],
+                      "--logfile", str(logfile),
+                  ],
+                  check=False,
+                  capture_output=True,
+                  text=True,
+                  env=environment,
+              )
+              if decrypted.returncode != 0:
+                  raise SystemExit(decrypted.stderr or decrypted.stdout or "Decryption failed")
+
+              if not source.is_file() or source.read_bytes() != original_content:
+                  raise AssertionError("The decrypted content differs from the original")
+              if encrypted_path.exists():
+                  raise AssertionError("The encrypted intermediate file was not removed")
+
+          print("rware:", executable)
+          print("fsresource-tree:", fsresourcetree.__version__)
+          print("fscryptography:", fscryptography.__version__)
+          print("resourcetree:", resourcetree.__version__)
+          print("Installed CLI encryption/decryption round-trip: OK")
+          PY
