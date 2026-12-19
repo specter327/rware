@@ -274,11 +274,11 @@ def test_optional_boot_manager_lookup_failure_preserves_system_partition(monkeyp
         def ExecMethod_(self, method_name):
             if method_name == "GetSystemPartition":
                 return SimpleNamespace(
-                    ReturnValue=0, Partition=r"\\Device\\HarddiskVolume2"
+                    ReturnValue=0, Partition=r"\Device\HarddiskVolume2"
                 )
             if method_name == "GetSystemDisk":
                 return SimpleNamespace(
-                    ReturnValue=0, Disk=r"\\Device\\Harddisk0"
+                    ReturnValue=0, Disk=r"\Device\Harddisk0"
                 )
             raise AssertionError(method_name)
 
@@ -307,7 +307,7 @@ def test_optional_boot_manager_lookup_failure_preserves_system_partition(monkeyp
     monkeypatch.setitem(sys.modules, "win32com.client", client)
 
     result = WindowsBootDependencyProvider._native_bcd_snapshot()
-    assert result["system_partition_device_path"] == r"\\Device\\HarddiskVolume2"
+    assert result["system_partition_device_path"] == r"\Device\HarddiskVolume2"
     assert result["bcd_store_opened"] is True
     assert result["default_object_id"] is None
     assert result["optional_errors"] == (
