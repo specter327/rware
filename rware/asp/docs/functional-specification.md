@@ -65,7 +65,7 @@ ASP-X está orientado a ejecución mediante CLI o sin interfaz. No tendrá WebGU
 
 La clasificación es obligatoria y debe seguir la política normativa de [classification-policy.md](classification-policy.md). Las bases de datos, credenciales, secretos y configuraciones de aplicaciones son elegibles y no pueden excluirse por categoría, formato, ubicación o sensibilidad. ASP-X debe asegurar todos los archivos clasificados como ELIGIBLE. PROTECTED se reserva para dependencias esenciales del sistema operativo; ACTIVE permite únicamente un aplazamiento temporal cuando no pueda garantizarse una transformación consistente, con reintento posterior. UNSUPPORTED, UNKNOWN y ERROR deben reportarse con motivos identificables.
 
-Windows y GNU/Linux deben contar con perfiles independientes, versionados y validados. Hasta completar el perfil de una plataforma, ASP-X debe operar de forma conservadora respecto de las dependencias del sistema operativo, sin convertir los datos de aplicaciones en una categoría excluida.
+Windows y GNU/Linux deben contar con perfiles independientes, versionados y validados: [perfil Windows](profiles/windows.md) y [perfil GNU/Linux](profiles/gnu-linux.md). Hasta completar el perfil de una plataforma, ASP-X debe operar de forma conservadora respecto de las dependencias del sistema operativo, sin convertir los datos de aplicaciones en una categoría excluida.
 
 ### 4.3 Licencia de ASP-X
 
