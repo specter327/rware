@@ -1,5 +1,6 @@
 """ASP provider implementations."""
 from .base import InventoryProvider
+from .dependencies import DependencyAssessmentResult, LinuxSystemDependencyProvider
 from .fixture import FixtureProvider
 from .storage import (
     LinuxStorageProvider, MountObservation, StorageDiscoveryProvider,
@@ -10,4 +11,5 @@ __all__ = [
     "InventoryProvider", "FixtureProvider", "StorageDiscoveryProvider",
     "StorageSnapshot", "VolumeObservation", "MountObservation",
     "LinuxStorageProvider", "WindowsStorageProvider",
+    "DependencyAssessmentResult", "LinuxSystemDependencyProvider",
 ]

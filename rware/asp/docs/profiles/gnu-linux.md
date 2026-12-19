@@ -307,3 +307,14 @@ Las pruebas deben ejecutarse en máquinas virtuales, imágenes loopback y árbol
 - Resultados reproducibles de toda la matriz de pruebas.
 
 Hasta cerrar estos puntos, las dependencias del sistema operativo no verificadas deben clasificarse conservadoramente. Esta incertidumbre no autoriza a excluir bases de datos, credenciales ni configuraciones de aplicaciones como categorías.
+
+
+## 12. Primera fuente ejecutable de evidencia de dependencias
+
+`LinuxSystemDependencyProvider` correlaciona la raíz efectiva, directorios estándar del sistema, rutas de arranque existentes y homes de cuentas de usuario con los puntos de montaje del snapshot.
+
+Cuando una ruta funcional se resuelve a un volumen observado, emite evidencia positiva `VOLUME_PRIMARY_DEPENDENCY_ASSESSED` de confianza HIGH. Esto permite clasificar ese volumen como PRIMARY.
+
+La implementación no demuestra que los demás volúmenes sean exclusivamente de datos. No emite evidencia negativa de dependencia ni `data_only=true`. El análisis de servicios/controladores, configuración de arranque completa, almacenes de autenticación y perfiles redirigidos sigue pendiente; el resultado global permanece incompleto y los volúmenes sin evidencia positiva permanecen UNKNOWN.
+
+El detalle de alcance y limitaciones se especifica en [dependency-evidence-linux.md](dependency-evidence-linux.md).
