@@ -237,6 +237,8 @@ class WindowsSystemDependencyProvider:
             discovered = dict(paths)
         elif self._path_provider is not None:
             discovered = dict(self._path_provider())
+            if self._dependency_provider is not None:
+                discovered.update(self._dependency_provider(discovered))
         else:
             discovered = self._native_paths()
             if self._dependency_provider is not None:
