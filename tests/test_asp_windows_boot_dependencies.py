@@ -77,6 +77,40 @@ def test_bios_system_partition_is_not_mislabelled_as_efi():
     assert result.complete is False
 
 
+
+def test_bcd_disk_mismatch_blocks_primary_partition_evidence():
+    metadata = {
+        "windows:esp": {
+            "disk_number": 7,
+            "partition": {
+                "partition_style_name": "GPT",
+                "efi_system_partition": True,
+                "mbr_boot_indicator": None,
+            },
+            "correlations": {"consistent": True},
+        }
+    }
+    result = make_provider(partition_metadata=metadata).assess(
+        snapshot(), "run", "windows.test.v1", NOW
+    )
+    assert result.primary_volume_ids == ()
+    assert "BCD_SYSTEM_DISK_PARTITION_DISK_MISMATCH" in result.issues
+    assert not any(
+        item.code == "VOLUME_WINDOWS_SYSTEM_PARTITION_DEPENDENCY_ASSESSED"
+        for item in result.evidences
+    )
+
+
+def test_unavailable_partition_metadata_does_not_invent_esp_confirmation():
+    result = make_provider(partition_metadata={}).assess(
+        snapshot(), "run", "windows.test.v1", NOW
+    )
+    run = next(item for item in result.evidences if item.subject_type == "RUN")
+    volume = next(item for item in result.evidences if item.subject_type == "VOLUME")
+    assert run.details["efi_system_partition_confirmed"] is False
+    assert volume.details["partition_role"] == "UEFI_SYSTEM_PARTITION_UNVERIFIED"
+
+
 def test_unresolved_bcd_device_path_never_creates_negative_evidence():
     result = make_provider(mapping={}).assess(snapshot(), "run", "windows.test.v1", NOW)
     assert result.primary_volume_ids == ()
