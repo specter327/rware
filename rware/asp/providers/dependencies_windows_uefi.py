@@ -227,11 +227,21 @@ class WindowsUefiBootEntryProvider:
         }
         try:
             current = self._parse_uint16_variable(self._read("BootCurrent"), "BootCurrent")
-            next_option = self._parse_uint16_variable(self._read("BootNext"), "BootNext")
-            order_data = self._read("BootOrder")
-            if order_data is not None and len(order_data) % 2:
-                raise ValueError("BootOrder has an odd byte length")
-            order = tuple(struct.unpack("<" + "H" * (len(order_data) // 2), order_data)) if order_data else ()
+            try:
+                next_option = self._parse_uint16_variable(self._read("BootNext"), "BootNext")
+            except Exception as exc:
+                next_option = None
+                result["issues"].append("UEFI_BOOT_NEXT_UNAVAILABLE:" + type(exc).__name__)
+            try:
+                order_data = self._read("BootOrder")
+                if order_data is not None and len(order_data) % 2:
+                    raise ValueError("BootOrder has an odd byte length")
+                order = tuple(
+                    struct.unpack("<" + "H" * (len(order_data) // 2), order_data)
+                ) if order_data else ()
+            except Exception as exc:
+                order = ()
+                result["issues"].append("UEFI_BOOT_ORDER_UNAVAILABLE:" + type(exc).__name__)
             result.update({
                 "boot_current": current,
                 "boot_next": next_option,
