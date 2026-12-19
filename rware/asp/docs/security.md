@@ -2,15 +2,15 @@
 
 ## 1. Principios de seguridad
 
-ASP debe limitar sus operaciones a archivos de usuario autorizados y delegar el procesamiento criptográfico en fscryptography. La selección de una unidad no constituye autorización para modificar el volumen completo.
+ASP opera exclusivamente a nivel de archivos y delega el procesamiento criptográfico en fscryptography. ASP-X debe escanear ampliamente las unidades seleccionadas y asegurar todos los archivos elegibles, no solo una selección manual o una lista limitada de archivos de usuario. La clasificación debe excluir o proteger aquellos archivos cuya transformación pueda comprometer el arranque, la estabilidad o las funciones esenciales del sistema operativo. ASP-R debe escanear las unidades seleccionadas y detectar automáticamente los archivos asegurados, sin selección individual.
 
-Antes de iniciar una operación, ASP debe resolver y validar los parámetros, delimitar los archivos objetivo y comunicar el alcance efectivo de la ejecución.
+La selección de una unidad no constituye autorización para modificar sectores, particiones ni el volumen como dispositivo de bloques. Antes de iniciar una operación, ASP debe resolver y validar los parámetros, delimitar el ámbito efectivo y comunicarlo al usuario.
 
 ## 2. Autorización y alcance
 
 - No operar sobre dispositivos de bloques, sectores, particiones ni sistemas de archivos en bruto.
-- Excluir por defecto ubicaciones críticas del sistema operativo, arranque y componentes necesarios para iniciar el equipo.
-- No interpretar --all-units como autorización para procesar indiscriminadamente todos los archivos presentes en el equipo.
+- Proteger o excluir archivos cuya transformación pueda afectar al arranque, estabilidad, servicios esenciales, actualizaciones o recuperación del sistema operativo.
+- No interpretar --all-units como autorización para operar sobre sectores, particiones o dispositivos de bloques; sí implica escanear ampliamente los archivos de las unidades admitidas y aplicar a cada archivo la política de clasificación.
 - Aplicar una vista previa del alcance y confirmación explícita cuando la operación pueda afectar a un conjunto amplio de archivos.
 - Evitar seguir enlaces simbólicos o atravesar límites de recorrido de forma que se amplíe inadvertidamente el alcance autorizado.
 
