@@ -62,3 +62,12 @@ El diseño deberá mantener separados, como mínimo, los siguientes ámbitos:
 - Registro, progreso, cancelación y reporte de resultados.
 
 Esta separación es conceptual; los módulos y paquetes concretos se definirán durante el diseño técnico de v1.
+## 8. Fabricación de copias
+
+La fabricación de software distribuible se realizará mediante una herramienta interna de uso exclusivo del propietario. El propietario seleccionará la versión y el sistema producirá una pareja ASP-X/ASP-R de esa misma versión, asignándole una identificación única de copia.
+
+La pareja fabricada se registrará en un registro interno antes de quedar disponible para entrega. El registro podrá residir en un archivo o en una base de datos NoSQL; la elección tecnológica se mantiene pendiente.
+
+La herramienta de fabricación y el registro son componentes internos y no forman parte del software entregado al usuario. El propietario podrá distribuir la pareja producida una vez que su fabricación y registro hayan concluido correctamente.
+
+La arquitectura deberá separar la selección de versión, la fabricación de artefactos, la asignación de identidad, el registro y la entrega, de modo que un fallo parcial no convierta artefactos incompletos en una pareja distribuible.
