@@ -73,10 +73,7 @@ except ImportError:
 from fsresourcetree import Directory, File, resource_from_path
 import fscryptography
 
-try:
-    from demos.engine import AssuranceEngine
-except ModuleNotFoundError:
-    from engine import AssuranceEngine
+from .assurance import AssuranceEngine
 
 # Definicion de constantes
 ENCRYPTED_EXTENSION = ".fscrypt"
