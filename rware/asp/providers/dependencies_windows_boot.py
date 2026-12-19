@@ -58,10 +58,10 @@ class WindowsBootDependencyProvider:
 
     @staticmethod
     def _wmi_succeeded(result):
-        """WMI method ReturnValue is an HRESULT-style status: zero means success."""
+        """BCD WMI methods expose a boolean ReturnValue; true means success."""
         try:
-            return int(result.ReturnValue) == 0
-        except (AttributeError, TypeError, ValueError):
+            return bool(result.ReturnValue)
+        except AttributeError:
             return False
 
     @classmethod
