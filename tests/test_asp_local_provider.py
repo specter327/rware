@@ -73,9 +73,11 @@ def test_provider_does_not_cross_mount_boundary(tmp_path, monkeypatch):
     nested = root / "mounted"
     nested.mkdir(parents=True)
     (nested / "not-scanned.txt").write_text("outside-scope", encoding="utf-8")
-    original = type(root).is_mount
-    monkeypatch.setattr(type(root), "is_mount", lambda self: self == nested)
+    import rware.asp.providers.local as local_provider
+    monkeypatch.setattr(
+        local_provider, "_is_mount_boundary",
+        lambda path, info, root_device: path == nested,
+    )
     _, entries, _, operation = LocalReadOnlyProvider(root).scan()
     assert {entry.relative_path for entry in entries} == {"mounted"}
     assert any(issue.code == "MOUNT_BOUNDARY_SKIPPED" for issue in operation.issues)
-    monkeypatch.setattr(type(root), "is_mount", original)

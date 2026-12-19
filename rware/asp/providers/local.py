@@ -20,6 +20,17 @@ def _now():
     return datetime.now(timezone.utc)
 
 
+def _is_mount_boundary(path, info, root_device):
+    if info.st_dev != root_device:
+        return True
+    if os.name == "nt":
+        return False
+    try:
+        return path.is_mount()
+    except (OSError, NotImplementedError):
+        return False
+
+
 class LocalReadOnlyProvider:
     """Inventories an explicit directory without opening or changing file content."""
 
@@ -97,11 +108,9 @@ class LocalReadOnlyProvider:
                         kind = EntryType.SYMBOLIC_LINK
                     else:
                         kind = EntryType.SPECIAL
-                    try:
-                        is_mount = kind is EntryType.DIRECTORY and path.is_mount()
-                    except (OSError, NotImplementedError):
-                        is_mount = False
-                    mount_boundary = info.st_dev != root_device or is_mount
+                    mount_boundary = kind is EntryType.DIRECTORY and _is_mount_boundary(
+                        path, info, root_device
+                    )
                     record = EntryRecord(
                         self.run_id, entry_id, self.volume_id, str(path),
                         path.relative_to(self.root).as_posix(),
