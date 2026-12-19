@@ -74,7 +74,7 @@ class _FakeKernel32:
 
     @staticmethod
     def find_first(buffer, size):
-        buffer.value = r"\\?\Volume{12345678-1234-1234-1234-123456789abc}\"
+        buffer.value = "\\\\?\\Volume{12345678-1234-1234-1234-123456789abc}\\\\"
         return 123
 
     @staticmethod
