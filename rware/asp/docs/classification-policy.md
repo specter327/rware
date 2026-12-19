@@ -20,6 +20,7 @@ La política es obligatoria antes de cualquier transformación. No basta con que
 - **POL-008 — Sin operaciones de bajo nivel:** la clasificación y el procesamiento se realizan mediante el sistema de archivos y sobre archivos; nunca mediante sectores, particiones o dispositivos de bloques.
 - **POL-009 — No seguir enlaces de forma implícita:** los enlaces simbólicos y puntos de reanálisis deben tratarse según una política explícita que impida escapar del ámbito seleccionado o recorrer un destino inesperado.
 - **POL-010 — Trazabilidad:** cada archivo omitido o protegido debe tener una categoría y un motivo registrados, sin almacenar su contenido ni secretos.
+- **POL-011 — Datos de aplicaciones:** las bases de datos, credenciales, secretos, certificados y configuraciones pertenecientes a aplicaciones de usuario no se excluyen por su categoría, formato, sensibilidad o ubicación. Son elegibles por defecto, salvo que una dependencia esencial del propio sistema operativo justifique su protección.
 
 ## 3. Resultado de clasificación
 
@@ -29,14 +30,14 @@ Cada entrada descubierta debe recibir exactamente uno de estos resultados princi
 | --- | --- | --- |
 | ELIGIBLE | Archivo regular, estable y sin dependencia protegida conocida | Puede pasar a validación previa y aseguramiento |
 | PROTECTED | Archivo necesario para el sistema operativo o una función esencial | No transformar |
-| ACTIVE | Archivo abierto, bloqueado, en uso o susceptible de cambios durante la operación | Omitir en esta ejecución |
+| ACTIVE | Archivo abierto, bloqueado, en uso o susceptible de cambios durante la operación | Aplazar temporalmente si no puede obtenerse una vista consistente; conservarlo como pendiente de reintento |
 | UNSUPPORTED | Tipo de entrada o característica no admitida por el motor de archivos | No transformar |
 | UNKNOWN | No hay información suficiente para tomar una decisión segura | No transformar |
 | ERROR | No fue posible inspeccionar o clasificar correctamente | No transformar y reportar error |
 
 La clasificación debe registrar además uno o varios motivos normalizados, por ejemplo: OS_BOOT_DEPENDENCY, OS_LOGON_DEPENDENCY, SYSTEM_SERVICE_DEPENDENCY, ACTIVE_FILE, VIRTUAL_FILESYSTEM, SYMLINK, MOUNT_BOUNDARY, PERMISSION_DENIED, METADATA_UNAVAILABLE, UNSTABLE_FILE o UNSUPPORTED_ENTRY.
 
-PROTECTED, ACTIVE, UNSUPPORTED y UNKNOWN no son fallos criptográficos: son resultados de clasificación. ERROR indica que la inspección no pudo completarse y debe contribuir al resultado parcial o fallido de la ejecución.
+PROTECTED, ACTIVE, UNSUPPORTED y UNKNOWN no son fallos criptográficos: son resultados de clasificación. ACTIVE representa un aplazamiento de la ejecución actual por una condición técnica de estabilidad; no constituye una exclusión permanente ni cambia la elegibilidad por categoría del archivo. ASP-X debe registrar el aplazamiento y permitir su reintento cuando desaparezca la condición. ERROR indica que la inspección no pudo completarse y debe contribuir al resultado parcial o fallido de la ejecución.
 
 ## 4. Orden de evaluación
 
@@ -73,20 +74,24 @@ Como mínimo, ASP-X debe identificar y proteger los siguientes grupos cuando su 
 - Archivos compartidos o mapeados por procesos y servicios esenciales.
 - Componentes requeridos para administrar memoria, procesos, dispositivos, almacenamiento y sistemas de archivos.
 
-### 5.3 Inicio de sesión e identidad
+### 5.3 Inicio de sesión e identidad del sistema operativo
 
-- Bases de datos de cuentas, credenciales y autenticación del sistema.
-- Perfiles o almacenes que el sistema necesita para iniciar sesión y establecer una sesión funcional.
-- Configuración de políticas, permisos, ACL y relaciones de identidad.
-- Secretos, certificados y almacenes de claves utilizados por servicios esenciales.
+- Bases de datos de cuentas y autenticación propias del sistema operativo.
+- Perfiles o almacenes que el sistema operativo necesita para iniciar sesión y establecer una sesión funcional.
+- Configuración de políticas, permisos, ACL y relaciones de identidad del sistema operativo.
+- Secretos, certificados y almacenes de claves utilizados por componentes esenciales del sistema operativo.
 
-### 5.4 Servicios y configuración del sistema
+Esta categoría no incluye, por el mero hecho de ser credenciales o secretos, los almacenes de credenciales, contraseñas, tokens, certificados o claves pertenecientes a aplicaciones de usuario. Estos últimos deben procesarse conforme a la regla obligatoria de datos de aplicaciones de la sección 6.
 
-- Configuración que necesitan servicios esenciales para iniciar o mantenerse operativos.
-- Bases de datos de servicios, tareas programadas, políticas y configuración central.
-- Archivos de registro o estado cuando el sistema o un servicio los mantiene abiertos o los necesita para operar.
-- Bases de datos de paquetes, componentes instalados y estado de actualizaciones.
-- Configuración de red, almacenamiento, seguridad, auditoría y administración remota cuando sea necesaria para la continuidad operacional.
+### 5.4 Servicios y configuración del sistema operativo
+
+- Configuración que necesitan componentes y servicios esenciales del sistema operativo para iniciar o mantenerse operativos.
+- Bases de datos de servicios, tareas programadas, políticas y configuración central del sistema operativo.
+- Archivos de registro o estado cuando el sistema operativo los necesita para operar.
+- Bases de datos de paquetes, componentes instalados y estado de actualizaciones del sistema operativo.
+- Configuración de red, almacenamiento, seguridad, auditoría y administración remota cuando sea necesaria para la continuidad operacional del sistema operativo.
+
+La configuración de aplicaciones de usuario no pertenece a esta categoría protegida y se rige por la sección 6.
 
 ### 5.5 Archivos de estado dinámico y virtual
 
@@ -100,19 +105,21 @@ La pertenencia a una categoría no obliga a excluir para siempre todos los archi
 
 ## 6. Archivos de usuario y datos de aplicaciones
 
-ASP-X no debe equiparar automáticamente «ubicado en el perfil del usuario» con «seguro para transformar». Los perfiles pueden contener tanto documentos del usuario como bases de datos, credenciales, configuración de sesión, almacenes de claves y archivos que aplicaciones o servicios mantienen abiertos.
+ASP-X debe asegurar también los datos internos de las aplicaciones. La clasificación no puede limitarse a documentos visibles ni excluir datos por considerarlos sensibles, privados, operacionales o propios de una aplicación.
 
-- Los documentos, medios, archivos de proyecto, archivos comprimidos, copias de seguridad y demás datos de usuario son elegibles por defecto solo cuando no exista una dependencia operacional activa o una condición de inestabilidad.
-- Los archivos de configuración del perfil necesarios para iniciar sesión o mantener la sesión deben protegerse cuando su transformación pueda impedir esas funciones.
-- Las bases de datos de aplicaciones, buzones, almacenes de correo, perfiles de navegador, máquinas virtuales, contenedores y archivos de aplicaciones deben evaluarse por estado de uso y dependencias; no deben excluirse ni cifrarse indiscriminadamente por su extensión.
-- Los archivos abiertos o bloqueados deben omitirse durante esa ejecución si no existe un mecanismo seguro, validado y soportado para obtener una vista consistente.
-- Los archivos de datos que una aplicación necesita continuamente pueden ser elegibles únicamente si la plataforma y el diseño garantizan que la aplicación no los necesitará en su forma original mientras permanezcan asegurados. En caso contrario, deben protegerse u omitirse.
+- Las bases de datos de aplicaciones, archivos WAL/journal, buzones, almacenes de correo, perfiles de navegador, máquinas virtuales, contenedores y demás archivos de datos de aplicaciones son elegibles.
+- Las credenciales, contraseñas, tokens, cookies de autenticación, certificados, claves y demás secretos almacenados por aplicaciones son elegibles.
+- Los archivos de configuración, preferencias, perfiles, estado y parámetros de aplicaciones son elegibles.
+- Ninguno de esos grupos podrá incluirse en una lista de exclusión por extensión, nombre, ubicación, formato, sensibilidad o pertenencia a una aplicación.
+- La clasificación debe distinguir expresamente los datos de aplicaciones de los archivos que el sistema operativo necesita para arrancar, iniciar sesión o mantener sus funciones esenciales. Solo esta última dependencia del sistema operativo puede justificar PROTECTED.
+- La elegibilidad de los datos de aplicaciones no implica que ASP-X deba transformar de forma inconsistente un archivo que esté siendo modificado. Si un archivo está abierto, bloqueado o cambiando y no existe un mecanismo soportado para obtener una vista consistente, ASP-X debe aplazarlo temporalmente, registrar el motivo y reintentarlo cuando sea posible. Ese aplazamiento no constituye exclusión de la categoría.
+- Cuando sea necesario para procesar datos de aplicaciones activos, el diseño deberá evaluar mecanismos compatibles de coordinación, bloqueo, snapshot o cierre controlado. No se debe asumir que copiar o cifrar una base de datos activa sin coordinación produce un resultado recuperable.
 
-ASP-X no debe prometer que todas las aplicaciones del usuario seguirán funcionando después de asegurar sus datos. La garantía funcional de v1 se refiere a la continuidad del sistema operativo y de los componentes expresamente declarados esenciales en la matriz de compatibilidad. Las dependencias de aplicaciones de usuario deben identificarse, documentarse y protegerse cuando estén dentro de esa garantía.
+ASP-X no debe prometer que las aplicaciones de usuario seguirán funcionando mientras sus datos permanezcan asegurados. La garantía funcional de v1 se refiere a la continuidad del sistema operativo y de los componentes expresamente declarados esenciales en la matriz de compatibilidad. La política de elegibilidad de datos de aplicaciones es independiente de esa garantía: los datos se aseguran, aunque la aplicación no pueda utilizarlos mientras estén cifrados.
 
 ## 7. Perfiles de plataforma
 
-Las reglas generales de este documento no sustituyen una política específica por sistema operativo. Cada plataforma y versión declarada compatible debe tener un perfil versionado, revisado y probado.
+Las reglas generales de este documento no sustituyen una política específica por sistema operativo. Windows y GNU/Linux deben mantener perfiles independientes, versionados, revisados y probados; no se permite asumir que las reglas, rutas, servicios o mecanismos de inspección de uno son válidos para el otro. Los documentos de perfil son [Windows](profiles/windows.md) y [GNU/Linux](profiles/gnu-linux.md). Cada versión declarada compatible debe quedar vinculada a una revisión concreta de su perfil.
 
 Cada perfil debe definir, como mínimo:
 
@@ -225,7 +232,7 @@ La política define las garantías y categorías, pero no autoriza a inventar li
 - Fuente de datos para identificar procesos, servicios, archivos abiertos y dependencias.
 - Estrategia para archivos que cambian entre clasificación y transformación.
 - Política de preservación de ACL, flujos alternativos, atributos extendidos, timestamps y otros metadatos.
-- Política para archivos de usuario que son dependencias de aplicaciones activas.
+- Mecanismos de coordinación, bloqueo o snapshot para bases de datos y otros archivos de aplicaciones activos, sin convertirlos en exclusiones permanentes.
 - Formato versionado de reglas, prioridad y auditoría de cambios.
 - Criterios de aceptación para declarar que el sistema operativo conserva su funcionalidad.
 
