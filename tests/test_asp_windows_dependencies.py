@@ -115,3 +115,31 @@ def test_windows_system_root_and_nt_namespace_paths_are_normalized():
     assert provider._expand_environment_path(
         r"\??\D:\pagefile.sys", "D:\\Windows"
     ) == "D:\\pagefile.sys"
+
+
+def test_windows_dependency_probe_correlates_profiles_services_and_pagefile():
+    provider = WindowsSystemDependencyProvider(
+        path_provider=lambda: {
+            "WINDOWS_DIRECTORY": "C:\\Windows",
+            "SYSTEM_DIRECTORY": "C:\\Windows\\System32",
+            "USER_PROFILES_ROOT": "C:\\Users",
+        },
+        dependency_provider=lambda base: {
+            "USER_PROFILE:S-1-5-21-test": "E:\\Profiles\\alice",
+            "SERVICE_IMAGE:ExampleSvc": "E:\\Services\\example.exe",
+            "PAGEFILE:0": "E:\\pagefile.sys",
+        },
+    )
+    result = provider.assess(snapshot(), "run", "windows.test.v1", NOW)
+
+    assert result.primary_volume_ids == ("windows:data", "windows:system")
+    data_evidence = next(
+        item for item in result.evidences
+        if item.subject_type == "VOLUME" and item.subject_id == "windows:data"
+    )
+    assert set(data_evidence.details["dependency_kinds"]) == {
+        "USER_PROFILE:S-1-5-21-test",
+        "SERVICE_IMAGE:ExampleSvc",
+        "PAGEFILE:0",
+    }
+    assert result.complete is False
