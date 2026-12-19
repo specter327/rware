@@ -157,6 +157,8 @@ class WindowsPartitionMetadataProvider:
                 kernel, handle, self.IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS
             )
             extents = self._parse_volume_extents(extents_data, extents_size)
+            if len(extents) != 1:
+                raise ValueError("multi-extent volumes are not supported for partition identity")
             device_data, device_size = self._device_io_control(
                 kernel, handle, self.IOCTL_STORAGE_GET_DEVICE_NUMBER, 64
             )
@@ -170,8 +172,6 @@ class WindowsPartitionMetadataProvider:
         finally:
             close_handle(handle)
 
-        if len(extents) != 1:
-            raise ValueError("multi-extent volumes are not supported for partition identity")
         extent = extents[0]
         correlations = {
             "disk_number_matches": (
