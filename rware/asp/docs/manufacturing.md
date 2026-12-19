@@ -91,7 +91,6 @@ Quedan por especificar:
 - Tratamiento de reintentos y fabricaciones fallidas.
 - Procedimiento de entrega y confirmación de recepción.
 
-
 ## 9. Archivo interno de copias fabricadas
 
 Cada copia fabricada por el propietario debe conservarse íntegramente en el almacenamiento privado de fabricación, organizada en carpetas por identificación única de copia. El archivo interno debe preservar exactamente el software producido y distribuido, de modo que el propietario pueda volver a entregar la misma copia si el usuario pierde sus artefactos.
@@ -109,37 +108,6 @@ La estructura conceptual será:
 ```
 
 La estructura podrá contener manifiestos y metadatos auxiliares necesarios para identificar versión, plataforma, arquitectura, hashes y correspondencia de la pareja. Estos elementos no sustituyen los artefactos originales.
-
-Reglas obligatorias:
-
-- Cada `copy_id` identifica una única fabricación y no se reutiliza.
-- Se conserva la pareja exacta ASP-X/ASP-R que fue fabricada y distribuida.
-- No se reconstruirá una copia perdida fabricando nuevamente la misma versión: se recuperarán los artefactos originales archivados.
-- El archivo interno es privado y accesible únicamente al propietario y a los procesos internos autorizados.
-- El usuario no recibe acceso al archivo de copias ni al registro de fabricación.
-- La conservación debe permitir localizar y volver a entregar la copia correcta sin depender de que la versión siga disponible en el entorno de fabricación.
-- Una copia no se considera archivada ni disponible para reentrega hasta verificar que ambos artefactos y sus metadatos se conservaron íntegramente.
-
-El medio de almacenamiento, la política de respaldo, la retención, la protección contra alteraciones y el esquema definitivo de manifiestos quedan sujetos a especificación técnica.
-
-
-## 10. Archivo interno de copias fabricadas
-
-Cada copia fabricada por el propietario debe conservarse íntegramente en el almacenamiento privado de fabricación, organizada en carpetas por identificación única de copia. El archivo interno debe preservar exactamente el software producido y distribuido, de modo que el propietario pueda volver a entregar la misma copia si el usuario pierde sus artefactos.
-
-La estructura conceptual será:
-
-```text
-/copy/
-└── <copy_id>/
-    └── apps/
-        ├── aspx/
-        │   └── <platform>/<architecture>/<artifacts>
-        └── aspr/
-            └── <platform>/<architecture>/<artifacts>
-```
-
-La estructura podrá contener manifiestos y metadatos auxiliares para identificar versión, plataforma, arquitectura, hashes y correspondencia de la pareja. Estos elementos no sustituyen los artefactos originales.
 
 Reglas obligatorias:
 
