@@ -113,25 +113,48 @@ def _enable_firmware_read_privilege(kernel):
     class TOKEN_PRIVILEGES(ctypes.Structure):
         _fields_ = [("PrivilegeCount", ctypes.c_uint32), ("Privileges", LUID_AND_ATTRIBUTES * 1)]
 
+    class PREVIOUS_STATE(ctypes.Structure):
+        _fields_ = [("PrivilegeCount", ctypes.c_uint32), ("Privileges", LUID_AND_ATTRIBUTES * 1)]
+
+    kernel.GetCurrentProcess.restype = ctypes.c_void_p
+    kernel.OpenProcessToken.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.POINTER(ctypes.c_void_p)]
+    kernel.OpenProcessToken.restype = ctypes.c_int
+    kernel.LookupPrivilegeValueW.argtypes = [ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.POINTER(LUID)]
+    kernel.LookupPrivilegeValueW.restype = ctypes.c_int
+    kernel.AdjustTokenPrivileges.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_void_p]
+    kernel.AdjustTokenPrivileges.restype = ctypes.c_int
+    kernel.CloseHandle.argtypes = [ctypes.c_void_p]
+    kernel.CloseHandle.restype = ctypes.c_int
+
     token = ctypes.c_void_p()
-    if not kernel.OpenProcessToken(
-        kernel.GetCurrentProcess(), 0x0020 | 0x0008, ctypes.byref(token)
-    ):
+    if not kernel.OpenProcessToken(kernel.GetCurrentProcess(), 0x0020 | 0x0008, ctypes.byref(token)):
         raise ctypes.WinError(ctypes.get_last_error())
-    try:
-        luid = LUID()
-        if not kernel.LookupPrivilegeValueW(None, "SeSystemEnvironmentPrivilege", ctypes.byref(luid)):
-            raise ctypes.WinError(ctypes.get_last_error())
-        privileges = TOKEN_PRIVILEGES()
-        privileges.PrivilegeCount = 1
-        privileges.Privileges[0].Luid = luid
-        privileges.Privileges[0].Attributes = 0x00000002
-        ctypes.set_last_error(0)
-        if not kernel.AdjustTokenPrivileges(token, False, ctypes.byref(privileges), 0, None, None):
-            raise ctypes.WinError(ctypes.get_last_error())
+    luid = LUID()
+    if not kernel.LookupPrivilegeValueW(None, "SeSystemEnvironmentPrivilege", ctypes.byref(luid)):
         error = ctypes.get_last_error()
-        if error == 1300:
-            raise PermissionError(error, "SeSystemEnvironmentPrivilege is not assigned")
+        kernel.CloseHandle(token)
+        raise ctypes.WinError(error)
+    requested = TOKEN_PRIVILEGES()
+    requested.PrivilegeCount = 1
+    requested.Privileges[0].Luid = luid
+    requested.Privileges[0].Attributes = 0x00000002
+    previous = PREVIOUS_STATE()
+    returned = ctypes.c_uint32(ctypes.sizeof(previous))
+    ctypes.set_last_error(0)
+    if not kernel.AdjustTokenPrivileges(token, False, ctypes.byref(requested), ctypes.sizeof(previous), ctypes.byref(previous), ctypes.byref(returned)):
+        error = ctypes.get_last_error()
+        kernel.CloseHandle(token)
+        raise ctypes.WinError(error)
+    error = ctypes.get_last_error()
+    if error == 1300:
+        kernel.CloseHandle(token)
+        raise PermissionError(error, "SeSystemEnvironmentPrivilege is not assigned")
+    return token, previous
+
+
+def _restore_firmware_read_privilege(kernel, token, previous):
+    try:
+        kernel.AdjustTokenPrivileges(token, False, ctypes.byref(previous), 0, None, None)
     finally:
         kernel.CloseHandle(token)
 
@@ -151,24 +174,27 @@ class WindowsUefiBootEntryProvider:
 
     def _native_variable_reader(self, name):
         kernel = self._kernel32 or ctypes.WinDLL("kernel32", use_last_error=True)
-        _enable_firmware_read_privilege(kernel)
-        function = kernel.GetFirmwareEnvironmentVariableExW
-        function.argtypes = [
-            ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_void_p,
-            ctypes.c_uint32, ctypes.POINTER(ctypes.c_uint32),
-        ]
-        function.restype = ctypes.c_uint32
-        buffer = ctypes.create_string_buffer(self.MAX_VARIABLE_SIZE)
-        attributes = ctypes.c_uint32()
-        ctypes.set_last_error(0)
-        count = function(
-            name, self.GLOBAL_VARIABLE_GUID, buffer,
-            self.MAX_VARIABLE_SIZE, ctypes.byref(attributes),
-        )
-        if not count:
-            error = ctypes.get_last_error()
-            raise UefiVariableError(error, f"UEFI variable {name} could not be read")
-        return buffer.raw[:count]
+        token, previous = _enable_firmware_read_privilege(kernel)
+        try:
+            function = kernel.GetFirmwareEnvironmentVariableExW
+            function.argtypes = [
+                ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_void_p,
+                ctypes.c_uint32, ctypes.POINTER(ctypes.c_uint32),
+            ]
+            function.restype = ctypes.c_uint32
+            buffer = ctypes.create_string_buffer(self.MAX_VARIABLE_SIZE)
+            attributes = ctypes.c_uint32()
+            ctypes.set_last_error(0)
+            count = function(
+                name, self.GLOBAL_VARIABLE_GUID, buffer,
+                self.MAX_VARIABLE_SIZE, ctypes.byref(attributes),
+            )
+            if not count:
+                error = ctypes.get_last_error()
+                raise UefiVariableError(error, f"UEFI variable {name} could not be read")
+            return buffer.raw[:count]
+        finally:
+            _restore_firmware_read_privilege(kernel, token, previous)
 
     def _read(self, name):
         reader = self._variable_reader or self._native_variable_reader
