@@ -1,0 +1,337 @@
+from __future__ import annotations
+
+import ctypes
+import os
+from datetime import datetime, timezone
+from uuid import uuid4
+
+from ..core.models import (
+    EvidenceConfidence,
+    EvidenceOutcome,
+    EvidenceRecord,
+    EvidenceSource,
+)
+from .dependencies import DependencyAssessmentResult
+
+
+class WindowsBootDependencyProvider:
+    """Read-only BCD/system-partition evidence; never mounts hidden partitions."""
+
+    provider_id = "asp.dependencies.windows.boot"
+
+    BOOT_MANAGER_ID = "{9dea862c-5cdd-4e70-acc1-f32b344d4795}"
+    BOOTMGR_DEFAULT_OBJECT = 0x23000003
+    BOOTMGR_BCD_DEVICE = 0x21000022
+    OSLOADER_OS_DEVICE = 0x21000001
+    BCD_OBJECT_TYPE_APPLICATION = 0x10000000
+
+    def __init__(
+        self,
+        bcd_provider=None,
+        firmware_provider=None,
+        volume_device_map_provider=None,
+        kernel32=None,
+    ):
+        if (
+            os.name != "nt"
+            and bcd_provider is None
+            and firmware_provider is None
+            and volume_device_map_provider is None
+        ):
+            raise OSError("WindowsBootDependencyProvider requires Windows")
+        self._bcd_provider = bcd_provider
+        self._firmware_provider = firmware_provider
+        self._volume_device_map_provider = volume_device_map_provider
+        self._kernel32 = kernel32
+
+    @staticmethod
+    def _invoke_wmi(target, method_name, **parameters):
+        method = target.Methods_(method_name)
+        in_parameters = None
+        if method.InParameters is not None:
+            in_parameters = method.InParameters.SpawnInstance_()
+            for name, value in parameters.items():
+                setattr(in_parameters, name, value)
+        result = target.ExecMethod_(method_name, in_parameters)
+        return result
+
+    @classmethod
+    def _native_bcd_snapshot(cls):
+        try:
+            import win32com.client
+        except ImportError as exc:
+            raise RuntimeError(
+                "The optional pywin32 dependency is required for native BCD WMI access"
+            ) from exc
+
+        moniker = (
+            r"winmgmts:{impersonationLevel=Impersonate,(Backup,Restore)}!"
+            r"\\.\root\WMI"
+        )
+        services = win32com.client.GetObject(moniker)
+        bcd_class = services.Get("BcdStore")
+        opened = cls._invoke_wmi(bcd_class, "OpenStore", File="")
+        if not bool(getattr(opened, "ReturnValue", False)):
+            raise OSError("BCD system store could not be opened")
+        store = opened.Store
+
+        partition_result = cls._invoke_wmi(store, "GetSystemPartition")
+        disk_result = cls._invoke_wmi(store, "GetSystemDisk")
+        if not bool(getattr(partition_result, "ReturnValue", False)):
+            raise OSError("BCD system partition could not be resolved")
+        if not bool(getattr(disk_result, "ReturnValue", False)):
+            raise OSError("BCD system disk could not be resolved")
+
+        default_object_id = None
+        os_device = None
+        boot_manager_device = None
+        boot_manager = services.Get(
+            r"BcdObject.Id='{9dea862c-5cdd-4e70-acc1-f32b344d4795}',StoreFilePath=''"
+        )
+        try:
+            default_result = cls._invoke_wmi(
+                boot_manager, "GetElement", Type=cls.BOOTMGR_DEFAULT_OBJECT
+            )
+            if bool(getattr(default_result, "ReturnValue", False)):
+                default_object_id = getattr(default_result.Element, "Id", None)
+        except Exception:
+            default_object_id = None
+
+        try:
+            device_result = cls._invoke_wmi(
+                boot_manager, "GetElement", Type=cls.BOOTMGR_BCD_DEVICE
+            )
+            if bool(getattr(device_result, "ReturnValue", False)):
+                device = getattr(device_result.Element, "Device", None)
+                if device is not None:
+                    boot_manager_device = {
+                        "device_type": getattr(device, "DeviceType", None),
+                        "additional_options": getattr(device, "AdditionalOptions", None),
+                        "path": getattr(device, "Path", None),
+                    }
+        except Exception:
+            boot_manager_device = None
+
+        if default_object_id:
+            try:
+                loader = services.Get(
+                    "BcdObject.Id='{}',StoreFilePath=''".format(default_object_id)
+                )
+                os_device_result = cls._invoke_wmi(
+                    loader, "GetElement", Type=cls.OSLOADER_OS_DEVICE
+                )
+                if bool(getattr(os_device_result, "ReturnValue", False)):
+                    device = getattr(os_device_result.Element, "Device", None)
+                    if device is not None:
+                        os_device = {
+                            "device_type": getattr(device, "DeviceType", None),
+                            "additional_options": getattr(device, "AdditionalOptions", None),
+                            "path": getattr(device, "Path", None),
+                            "partition_identifier": getattr(device, "PartitionIdentifier", None),
+                            "disk_signature": getattr(device, "DiskSignature", None),
+                            "partition_style": getattr(device, "PartitionStyle", None),
+                        }
+            except Exception:
+                os_device = None
+
+        return {
+            "system_partition_device_path": partition_result.Partition,
+            "system_disk_device_path": disk_result.Disk,
+            "default_object_id": default_object_id,
+            "boot_manager_device": boot_manager_device,
+            "default_os_device": os_device,
+            "bcd_store_opened": True,
+        }
+
+    def _native_firmware(self):
+        kernel = self._kernel32 or ctypes.WinDLL("kernel32", use_last_error=True)
+
+        class FirmwareType(ctypes.c_int):
+            pass
+
+        function = kernel.GetFirmwareType
+        function.argtypes = [ctypes.POINTER(FirmwareType)]
+        function.restype = ctypes.c_int
+        value = FirmwareType()
+        if not function(ctypes.byref(value)):
+            error = ctypes.get_last_error()
+            raise OSError(error, "GetFirmwareType failed")
+        return {1: "BIOS", 2: "UEFI"}.get(value.value, "UNKNOWN")
+
+    def _native_volume_device_map(self, snapshot):
+        kernel = self._kernel32 or ctypes.WinDLL("kernel32", use_last_error=True)
+        query = kernel.QueryDosDeviceW
+        query.argtypes = [
+            ctypes.c_wchar_p,
+            ctypes.POINTER(ctypes.c_wchar),
+            ctypes.c_uint,
+        ]
+        query.restype = ctypes.c_uint
+        mapping = {}
+        for volume in snapshot.volumes:
+            native_name = volume.native_identity
+            if not isinstance(native_name, str):
+                continue
+            normalized = native_name.rstrip("\\")
+            if normalized.startswith("\\\\?\\"):
+                dos_name = normalized[4:]
+            else:
+                dos_name = normalized
+            if not dos_name.casefold().startswith("volume{"):
+                continue
+            buffer = ctypes.create_unicode_buffer(32768)
+            if not query(dos_name, buffer, len(buffer)):
+                continue
+            targets = tuple(item for item in buffer[:].split("\0") if item)
+            for target in targets:
+                mapping.setdefault(target.casefold(), []).append(volume.volume_id)
+        return mapping
+
+    @staticmethod
+    def _resolve_device(device_path, device_map):
+        if not isinstance(device_path, str) or not device_path.strip():
+            return None
+        matches = device_map.get(device_path.casefold(), ())
+        if len(matches) != 1:
+            return None
+        return matches[0]
+
+    def assess(self, snapshot, run_id, profile_id, observed_at=None):
+        if snapshot.platform.casefold() != "windows":
+            raise OSError("WindowsBootDependencyProvider requires a Windows snapshot")
+        if not isinstance(run_id, str) or not run_id.strip():
+            raise ValueError("run_id must be a non-empty string")
+        if not isinstance(profile_id, str) or not profile_id.strip():
+            raise ValueError("profile_id must be a non-empty string")
+        observed_at = observed_at or datetime.now(timezone.utc)
+        if observed_at.tzinfo is None or observed_at.utcoffset() is None:
+            raise ValueError("observed_at must be timezone-aware")
+
+        issues = []
+        try:
+            firmware = (
+                self._firmware_provider()
+                if self._firmware_provider is not None
+                else self._native_firmware()
+            )
+        except Exception as exc:
+            firmware = "UNKNOWN"
+            issues.append("FIRMWARE_TYPE_QUERY_FAILED:" + type(exc).__name__)
+
+        try:
+            bcd = (
+                dict(self._bcd_provider())
+                if self._bcd_provider is not None
+                else self._native_bcd_snapshot()
+            )
+        except Exception as exc:
+            bcd = {}
+            issues.append("BCD_SYSTEM_STORE_QUERY_FAILED:" + type(exc).__name__)
+
+        try:
+            device_map = (
+                dict(self._volume_device_map_provider(snapshot))
+                if self._volume_device_map_provider is not None
+                else self._native_volume_device_map(snapshot)
+            )
+        except Exception as exc:
+            device_map = {}
+            issues.append("VOLUME_DEVICE_IDENTITY_QUERY_FAILED:" + type(exc).__name__)
+
+        partition_path = bcd.get("system_partition_device_path")
+        disk_path = bcd.get("system_disk_device_path")
+        partition_volume = self._resolve_device(partition_path, device_map)
+        if partition_path and partition_volume is None:
+            issues.append("BCD_SYSTEM_PARTITION_VOLUME_UNRESOLVED")
+        if not partition_path:
+            issues.append("BCD_SYSTEM_PARTITION_UNAVAILABLE")
+
+        default_object_id = bcd.get("default_object_id")
+        if not default_object_id:
+            issues.append("BCD_DEFAULT_LOADER_UNAVAILABLE")
+
+        source = EvidenceSource(
+            provider_id=self.provider_id,
+            provider_version="1",
+            contract_version="1",
+            capability_id="system.dependencies.boot",
+            mechanism_id="windows-bcd-wmi-firmware-and-volume-device-map",
+        )
+        evidences = []
+        if partition_volume:
+            evidences.append(EvidenceRecord(
+                run_id=run_id,
+                evidence_id=uuid4().hex,
+                subject_type="VOLUME",
+                subject_id=partition_volume,
+                code="VOLUME_WINDOWS_SYSTEM_PARTITION_DEPENDENCY_ASSESSED",
+                outcome=EvidenceOutcome.CONFIRMED,
+                confidence=EvidenceConfidence.HIGH,
+                source=source,
+                observed_at=observed_at,
+                profile_id=profile_id,
+                details={
+                    "primary_dependency": True,
+                    "system_partition_device_path": partition_path,
+                    "system_disk_device_path": disk_path,
+                    "firmware_type": firmware,
+                    "partition_role": (
+                        "UEFI_SYSTEM_PARTITION_CANDIDATE"
+                        if firmware == "UEFI"
+                        else "BIOS_SYSTEM_PARTITION_CANDIDATE"
+                        if firmware == "BIOS"
+                        else "SYSTEM_PARTITION_UNCLASSIFIED"
+                    ),
+                    "bcd_default_object_id": default_object_id,
+                },
+                limitations=(
+                    "device path is correlated to a volume GUID through QueryDosDeviceW",
+                    "GPT partition type or MBR active flag is not independently verified",
+                    "firmware boot entry and BootNext are not correlated",
+                ),
+            ))
+
+        run_details = {
+            "firmware_type": firmware,
+            "bcd_store_opened": bool(bcd.get("bcd_store_opened")),
+            "system_partition_device_path": partition_path,
+            "system_disk_device_path": disk_path,
+            "system_partition_volume_id": partition_volume,
+            "default_object_id": default_object_id,
+            "boot_manager_device": bcd.get("boot_manager_device"),
+            "default_os_device": bcd.get("default_os_device"),
+            "efi_system_partition_confirmed": False,
+            "bios_mbr_chain_confirmed": False,
+            "active_boot_entry_confirmed": False,
+            "unassessed_categories": [
+                "FIRMWARE_BOOT_ENTRY_AND_BOOTNEXT_CORRELATION",
+                "GPT_ESP_PARTITION_TYPE_OR_MBR_ACTIVE_FLAG",
+                "BOOT_MANAGER_BINARY_AND_DEVICE_PATH_VALIDATION",
+                "ACTIVE_LOADER_SELECTION_VERSUS_CONFIGURED_DEFAULT",
+                "BITLOCKER_AND_PREBOOT_UNLOCK_DEPENDENCIES",
+            ],
+        }
+        evidences.append(EvidenceRecord(
+            run_id=run_id,
+            evidence_id=uuid4().hex,
+            subject_type="RUN",
+            subject_id=run_id,
+            code="WINDOWS_BCD_BOOT_DEPENDENCY_SCAN_INCOMPLETE",
+            outcome=EvidenceOutcome.INCONCLUSIVE,
+            confidence=EvidenceConfidence.UNASSESSED,
+            source=source,
+            observed_at=observed_at,
+            profile_id=profile_id,
+            details=run_details,
+            limitations=tuple(issues) + (
+                "the BCD system partition is a boot dependency, but its GPT/MBR role is not independently validated",
+                "configured default loader is not proof of the loader selected for the current boot",
+                "no hidden partition is mounted and no drive letter is assigned",
+            ),
+        ))
+        return DependencyAssessmentResult(
+            evidences=tuple(evidences),
+            primary_volume_ids=(partition_volume,) if partition_volume else (),
+            issues=tuple(issues),
+            complete=False,
+        )
