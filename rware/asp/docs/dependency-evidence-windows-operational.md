@@ -44,6 +44,8 @@ Se incorpora WindowsBootDependencyProvider, que consulta el proveedor BCD WMI of
 
 El acceso nativo requiere el extra opcional pywin32 para enlazar con WMI/COM y los privilegios Backup/Restore junto con impersonation. Si no están disponibles, el proveedor registra la consulta como no resuelta. No ejecuta bcdedit ni analiza texto localizado.
 
+Los métodos BCD WMI usados (`OpenStore`, `GetSystemPartition` y `GetSystemDisk`) declaran `ReturnValue` de tipo booleano: un valor verdadero indica éxito. La implementación interpreta ese contrato explícitamente; no trata cero como código de éxito HRESULT. La consulta del objeto Windows Boot Manager y de sus elementos es complementaria: si falla, conserva la evidencia ya obtenida de la partición de sistema y registra la limitación específica.
+
 La ruta NT del volumen de sistema se correlaciona con el nombre GUID de volumen mediante QueryDosDeviceW. El inventario de volúmenes permanece sin montar: los volúmenes sin letra ni punto de acceso siguen siendo identificables por su GUID y vínculo de dispositivo si la API lo permite.
 
 La evidencia positiva resultante identifica la partición de sistema como dependencia del ámbito principal. Si el firmware es UEFI se etiqueta como candidata a ESP; si es BIOS, como candidata a partición de sistema BIOS. No se afirma que la ESP esté confirmada hasta validar el tipo de partición GPT y la cadena de firmware. Tampoco se confirma el indicador activo MBR.
