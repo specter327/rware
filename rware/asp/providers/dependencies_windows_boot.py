@@ -12,6 +12,7 @@ from ..core.models import (
     EvidenceSource,
 )
 from .dependencies import DependencyAssessmentResult
+from .dependencies_windows_partition import WindowsPartitionMetadataProvider
 
 
 class WindowsBootDependencyProvider:
@@ -31,6 +32,7 @@ class WindowsBootDependencyProvider:
         firmware_provider=None,
         volume_device_map_provider=None,
         kernel32=None,
+        partition_metadata_provider=None,
     ):
         if (
             os.name != "nt"
@@ -43,6 +45,7 @@ class WindowsBootDependencyProvider:
         self._firmware_provider = firmware_provider
         self._volume_device_map_provider = volume_device_map_provider
         self._kernel32 = kernel32
+        self._partition_metadata_provider = partition_metadata_provider
 
     @staticmethod
     def _invoke_wmi(target, method_name, **parameters):
@@ -219,6 +222,18 @@ class WindowsBootDependencyProvider:
         return mapping
 
     @staticmethod
+    def _resolve_disk_number(device_path):
+        if not isinstance(device_path, str):
+            return None
+        import re
+        match = re.fullmatch(
+            r"\\Device\\Harddisk(\\d+)(?:\\Partition\\d+)?",
+            device_path.strip(),
+            flags=re.IGNORECASE,
+        )
+        return int(match.group(1)) if match else None
+
+    @staticmethod
     def _resolve_device(device_path, device_map):
         if not isinstance(device_path, str) or not device_path.strip():
             return None
@@ -269,6 +284,19 @@ class WindowsBootDependencyProvider:
             device_map = {}
             issues.append("VOLUME_DEVICE_IDENTITY_QUERY_FAILED:" + type(exc).__name__)
 
+        try:
+            if self._partition_metadata_provider is not None:
+                partition_metadata, partition_issues = self._partition_metadata_provider(snapshot)
+            else:
+                partition_metadata, partition_issues = (
+                    WindowsPartitionMetadataProvider(kernel32=self._kernel32).discover(snapshot)
+                )
+            partition_metadata = dict(partition_metadata)
+            issues.extend(partition_issues)
+        except Exception as exc:
+            partition_metadata = {}
+            issues.append("PARTITION_METADATA_QUERY_FAILED:" + type(exc).__name__)
+
         issues.extend(bcd.get("optional_errors", ()))
         partition_path = bcd.get("system_partition_device_path")
         disk_path = bcd.get("system_disk_device_path")
@@ -277,6 +305,48 @@ class WindowsBootDependencyProvider:
             issues.append("BCD_SYSTEM_PARTITION_VOLUME_UNRESOLVED")
         if not partition_path:
             issues.append("BCD_SYSTEM_PARTITION_UNAVAILABLE")
+
+        system_disk_number = self._resolve_disk_number(disk_path)
+        system_partition_metadata = partition_metadata.get(partition_volume)
+        partition_correlations = (
+            system_partition_metadata.get("correlations", {})
+            if system_partition_metadata else {}
+        )
+        disk_identity_consistent = (
+            system_disk_number is None
+            or (
+                system_partition_metadata is not None
+                and system_partition_metadata.get("disk_number") == system_disk_number
+            )
+        )
+        if system_disk_number is not None and system_partition_metadata is not None:
+            if not disk_identity_consistent:
+                issues.append("BCD_SYSTEM_DISK_PARTITION_DISK_MISMATCH")
+        partition_identity_consistent = bool(
+            system_partition_metadata
+            and partition_correlations.get("consistent")
+            and disk_identity_consistent
+        )
+        partition_data = (
+            system_partition_metadata.get("partition", {})
+            if system_partition_metadata else {}
+        )
+        efi_system_partition_confirmed = bool(
+            firmware == "UEFI"
+            and partition_identity_consistent
+            and partition_data.get("partition_style_name") == "GPT"
+            and partition_data.get("efi_system_partition") is True
+        )
+        bios_mbr_active_partition_confirmed = bool(
+            firmware == "BIOS"
+            and partition_identity_consistent
+            and partition_data.get("partition_style_name") == "MBR"
+            and partition_data.get("mbr_boot_indicator") is True
+        )
+        if system_partition_metadata is None and partition_volume:
+            issues.append("BCD_SYSTEM_PARTITION_METADATA_UNAVAILABLE")
+        elif system_partition_metadata and not partition_correlations.get("consistent"):
+            issues.append("BCD_SYSTEM_PARTITION_METADATA_CONTRADICTORY")
 
         default_object_id = bcd.get("default_object_id")
         if not default_object_id:
@@ -308,12 +378,19 @@ class WindowsBootDependencyProvider:
                     "system_disk_device_path": disk_path,
                     "firmware_type": firmware,
                     "partition_role": (
-                        "UEFI_SYSTEM_PARTITION_CANDIDATE"
+                        "UEFI_ESP_CONFIRMED"
+                        if efi_system_partition_confirmed
+                        else "UEFI_SYSTEM_PARTITION_UNVERIFIED"
                         if firmware == "UEFI"
-                        else "BIOS_SYSTEM_PARTITION_CANDIDATE"
+                        else "BIOS_MBR_ACTIVE_PARTITION_CONFIRMED"
+                        if bios_mbr_active_partition_confirmed
+                        else "BIOS_SYSTEM_PARTITION_UNVERIFIED"
                         if firmware == "BIOS"
                         else "SYSTEM_PARTITION_UNCLASSIFIED"
                     ),
+                    "partition_metadata": system_partition_metadata,
+                    "partition_identity_consistent": partition_identity_consistent,
+                    "system_disk_number": system_disk_number,
                     "bcd_default_object_id": default_object_id,
                 },
                 limitations=(
@@ -332,9 +409,13 @@ class WindowsBootDependencyProvider:
             "default_object_id": default_object_id,
             "boot_manager_device": bcd.get("boot_manager_device"),
             "default_os_device": bcd.get("default_os_device"),
-            "efi_system_partition_confirmed": False,
+            "efi_system_partition_confirmed": efi_system_partition_confirmed,
+            "bios_mbr_active_partition_confirmed": bios_mbr_active_partition_confirmed,
             "bios_mbr_chain_confirmed": False,
             "active_boot_entry_confirmed": False,
+            "system_partition_metadata": system_partition_metadata,
+            "system_disk_number": system_disk_number,
+            "partition_identity_consistent": partition_identity_consistent,
             "unassessed_categories": [
                 "FIRMWARE_BOOT_ENTRY_AND_BOOTNEXT_CORRELATION",
                 "GPT_ESP_PARTITION_TYPE_OR_MBR_ACTIVE_FLAG",
