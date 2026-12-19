@@ -21,8 +21,27 @@ La política es obligatoria antes de cualquier transformación. No basta con que
 - **POL-009 — No seguir enlaces de forma implícita:** los enlaces simbólicos y puntos de reanálisis deben tratarse según una política explícita que impida escapar del ámbito seleccionado o recorrer un destino inesperado.
 - **POL-010 — Trazabilidad:** cada archivo omitido o protegido debe tener una categoría y un motivo registrados, sin almacenar su contenido ni secretos.
 - **POL-011 — Datos de aplicaciones:** las bases de datos, credenciales, secretos, certificados y configuraciones pertenecientes a aplicaciones de usuario no se excluyen por su categoría, formato, sensibilidad o ubicación. Son elegibles por defecto, salvo que una dependencia esencial del propio sistema operativo justifique su protección.
+- **POL-012 — Tipo de unidad:** cada unidad debe clasificarse como principal o secundaria. La principal contiene el sistema operativo y el entorno de usuarios; la secundaria contiene exclusivamente datos. El perfil de clasificación debe aplicar políticas diferenciadas según ese tipo.
+- **POL-013 — Secundarias de datos:** en una unidad secundaria validada como exclusivamente de datos, ASP-X debe aplicar una política de aseguramiento más amplia y no trasladar automáticamente las exclusiones propias de la unidad principal. Se mantienen obligatoriamente las salvaguardas de consistencia, estabilidad, integridad, tipos de entrada y límites de recorrido.
+- **POL-014 — Validación del tipo:** el tipo de unidad no puede deducirse únicamente de una letra de unidad, ruta o punto de montaje. Si una unidad declarada secundaria contiene componentes del sistema operativo o del entorno de usuarios, debe detectarse la contradicción y evitar el procesamiento bajo una clasificación incorrecta.
 
-## 3. Resultado de clasificación
+## 3. Tipos de unidad y política aplicable
+
+### 3.1 Unidad principal
+
+La unidad principal contiene el sistema operativo y el entorno de usuarios. Ejemplos habituales son `C:\\` en Windows y `/` en GNU/Linux. Su clasificación debe aplicar el perfil completo de protección de arranque, autenticación, servicios, almacenamiento, recuperación y demás funciones esenciales del sistema operativo. También debe identificar los archivos del entorno de usuarios que el sistema necesita para iniciar sesión o mantener una sesión funcional.
+
+### 3.2 Unidades secundarias
+
+Una unidad secundaria contiene exclusivamente datos y no debe alojar el sistema operativo ni el entorno de usuarios. Ejemplos habituales son `E:\\` en Windows y volúmenes montados bajo `/mnt/media/*` en GNU/Linux. Tras validar que cumple esa condición, ASP-X puede aplicar una política más amplia: los archivos regulares de datos son elegibles sin aplicarles las exclusiones de sistema propias de la unidad principal.
+
+La clasificación secundaria no elimina las comprobaciones de consistencia. Las bases de datos y archivos de aplicaciones activos deben procesarse mediante un mecanismo que garantice una vista consistente; si no existe, se aplazan y quedan pendientes de reintento. También se respetan enlaces, montajes, permisos, atributos, tipos no soportados y cualquier dependencia esencial detectada. Si se encuentran archivos del sistema operativo o del entorno de usuarios en una unidad declarada secundaria, se debe registrar la contradicción y aplicar protección conservadora hasta resolver su clasificación.
+
+### 3.3 Identificación de unidades
+
+Las rutas y letras citadas son ejemplos convencionales, no identificadores universales. El perfil de cada sistema operativo debe definir cómo identificar la unidad principal, las unidades de datos, sus sistemas de archivos y los límites de montaje. En GNU/Linux, la ruta `/mnt/media/*` por sí sola no demuestra que cada montaje sea una unidad secundaria exclusivamente de datos.
+
+## 4. Resultado de clasificación
 
 Cada entrada descubierta debe recibir exactamente uno de estos resultados principales:
 
@@ -39,7 +58,7 @@ La clasificación debe registrar además uno o varios motivos normalizados, por 
 
 PROTECTED, ACTIVE, UNSUPPORTED y UNKNOWN no son fallos criptográficos: son resultados de clasificación. ACTIVE representa un aplazamiento de la ejecución actual por una condición técnica de estabilidad; no constituye una exclusión permanente ni cambia la elegibilidad por categoría del archivo. ASP-X debe registrar el aplazamiento y permitir su reintento cuando desaparezca la condición. ERROR indica que la inspección no pudo completarse y debe contribuir al resultado parcial o fallido de la ejecución.
 
-## 4. Orden de evaluación
+## 5. Orden de evaluación
 
 ASP-X debe aplicar las comprobaciones en el siguiente orden lógico:
 
@@ -55,7 +74,7 @@ ASP-X debe aplicar las comprobaciones en el siguiente orden lógico:
 
 La ausencia de evidencia de que un archivo sea crítico no basta, por sí sola, para declararlo elegible. La política debe disponer de una base de clasificación validada para la plataforma concreta.
 
-## 5. Categorías que deben protegerse
+## 6. Categorías que deben protegerse
 
 Como mínimo, ASP-X debe identificar y proteger los siguientes grupos cuando su transformación pueda afectar al sistema o a su capacidad de recuperación:
 
@@ -103,7 +122,7 @@ La configuración de aplicaciones de usuario no pertenece a esta categoría prot
 
 La pertenencia a una categoría no obliga a excluir para siempre todos los archivos de esa categoría. Obliga a protegerlos cuando exista dependencia operacional. Solo una regla específica, validada y probada para la plataforma puede autorizar una excepción.
 
-## 6. Archivos de usuario y datos de aplicaciones
+## 7. Archivos de usuario y datos de aplicaciones
 
 ASP-X debe asegurar también los datos internos de las aplicaciones. La clasificación no puede limitarse a documentos visibles ni excluir datos por considerarlos sensibles, privados, operacionales o propios de una aplicación.
 
@@ -117,7 +136,7 @@ ASP-X debe asegurar también los datos internos de las aplicaciones. La clasific
 
 ASP-X no debe prometer que las aplicaciones de usuario seguirán funcionando mientras sus datos permanezcan asegurados. La garantía funcional de v1 se refiere a la continuidad del sistema operativo y de los componentes expresamente declarados esenciales en la matriz de compatibilidad. La política de elegibilidad de datos de aplicaciones es independiente de esa garantía: los datos se aseguran, aunque la aplicación no pueda utilizarlos mientras estén cifrados.
 
-## 7. Perfiles de plataforma
+## 8. Perfiles de plataforma
 
 Las reglas generales de este documento no sustituyen una política específica por sistema operativo. Windows y GNU/Linux deben mantener perfiles independientes, versionados, revisados y probados; no se permite asumir que las reglas, rutas, servicios o mecanismos de inspección de uno son válidos para el otro. Los documentos de perfil son [Windows](profiles/windows.md) y [GNU/Linux](profiles/gnu-linux.md). Cada versión declarada compatible debe quedar vinculada a una revisión concreta de su perfil.
 
@@ -172,7 +191,7 @@ Si Termux/Android se declara como objetivo soportado, debe existir un perfil ind
 
 El perfil deberá distinguir el entorno privado de aplicaciones, el almacenamiento compartido, los datos administrados por Android, los componentes del sistema y los límites impuestos por permisos y sandbox. ASP-X no debe intentar atravesar el sandbox, obtener privilegios no disponibles ni procesar recursos del sistema Android fuera del acceso autorizado.
 
-## 8. Estado de archivos y estabilidad
+## 9. Estado de archivos y estabilidad
 
 La elegibilidad es temporal. Un archivo clasificado como elegible durante el escaneo puede dejar de serlo antes de la transformación.
 
@@ -189,7 +208,7 @@ Antes de transformar cada archivo, ASP-X debe:
 
 Si no puede realizar una comprobación, debe omitir el archivo o reportar error; nunca asumir que la condición sigue siendo válida.
 
-## 9. Registro y explicación de exclusiones
+## 10. Registro y explicación de exclusiones
 
 Por cada entrada inspeccionada, ASP-X debe conservar un resultado que permita explicar su tratamiento:
 
@@ -203,7 +222,7 @@ Por cada entrada inspeccionada, ASP-X debe conservar un resultado que permita ex
 
 Los registros no deben incluir contenido de archivos, claves, tokens, contraseñas ni secretos. Las rutas pueden revelar información sensible y deben tener acceso restringido y una política de conservación definida.
 
-## 10. Pruebas obligatorias
+## 11. Pruebas obligatorias
 
 Cada perfil de plataforma debe demostrar, en entornos desechables y antes de declararse compatible:
 
@@ -222,12 +241,12 @@ Cada perfil de plataforma debe demostrar, en entornos desechables y antes de dec
 
 La validación debe incluir escenarios con datos de usuario reales solo después de superar las pruebas aisladas; las primeras pruebas no se realizarán sobre la instalación principal ni sobre datos irreemplazables.
 
-## 11. Decisiones pendientes antes de implementar
+## 12. Decisiones pendientes antes de implementar
 
 La política define las garantías y categorías, pero no autoriza a inventar listas de rutas o reglas heurísticas sin validación. Antes de implementar ASP-X deben completarse:
 
-- Perfiles concretos por versión y edición de Windows.
-- Perfiles concretos por distribución y versión GNU/Linux.
+- Perfiles concretos por versión y edición de Windows, incluyendo identificación fiable de unidad principal y volúmenes secundarios de datos.
+- Perfiles concretos por distribución y versión GNU/Linux, incluyendo identificación de `/` y volúmenes secundarios montados.
 - Decisión de si Termux/Android forma parte de la primera versión distribuible o queda como objetivo posterior.
 - Fuente de datos para identificar procesos, servicios, archivos abiertos y dependencias.
 - Estrategia para archivos que cambian entre clasificación y transformación.
