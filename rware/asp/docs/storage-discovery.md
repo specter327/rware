@@ -122,7 +122,7 @@ Los campos ausentes deben representarse como desconocidos, no sustituirse por va
 
 La unidad principal contiene el sistema operativo y el entorno de usuarios. Puede estar compuesta funcionalmente por varios volúmenes. Por ello, el proveedor debe identificar las dependencias que participan en el arranque, autenticación, servicios y sesiones de usuario, aunque residan fuera del volumen que contiene la raíz o instalación principal.
 
-La clasificación no debe reducirse a `C:\\` en Windows ni a `/\` en GNU/Linux; son ejemplos convencionales.
+La clasificación no debe reducirse a `C:\\` en Windows ni a `/` en GNU/Linux; son ejemplos convencionales.
 
 ### 7.2 Unidad secundaria
 
