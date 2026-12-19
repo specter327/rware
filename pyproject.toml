@@ -1,0 +1,26 @@
+[project]
+name = "rware"
+version = "0.1.0"
+description = "Filesystem assurance and encryption application"
+readme = "README.md"
+license = "LicenseRef-Proprietary"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+dependencies = [
+  "fsresource-tree @ git+https://github.com/specter327/fsresource-tree.git@main",
+  "fscryptography @ git+https://github.com/specter327/fscryptography.git@464a63fbe422bac3f8034ae0c475107721955af3",
+]
+
+[project.optional-dependencies]
+web = ["starlette>=0.37", "uvicorn>=0.30"]
+
+[project.scripts]
+rware = "rware.app:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["rware", "rware.*"]
+
+[build-system]
+requires = ["setuptools>=77", "wheel"]
+build-backend = "setuptools.build_meta"
