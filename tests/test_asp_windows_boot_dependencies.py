@@ -106,7 +106,11 @@ def test_native_bcd_snapshot_treats_zero_wmi_return_value_as_success(monkeypatch
             self.kind = kind
 
         def Methods_(self, method_name):
-            return SimpleNamespace(InParameters=None)
+            class InputParameters:
+                @staticmethod
+                def SpawnInstance_():
+                    return SimpleNamespace()
+            return SimpleNamespace(InParameters=InputParameters())
 
         def ExecMethod_(self, method_name, parameters=None):
             if self.kind == "bcd-class":
@@ -116,11 +120,11 @@ def test_native_bcd_snapshot_treats_zero_wmi_return_value_as_success(monkeypatch
             if self.kind == "store":
                 if method_name == "GetSystemPartition":
                     return SimpleNamespace(
-                        ReturnValue=0, Partition=r"\\Device\\HarddiskVolume2"
+                        ReturnValue=0, Partition=r"\Device\HarddiskVolume2"
                     )
                 if method_name == "GetSystemDisk":
                     return SimpleNamespace(
-                        ReturnValue=0, Disk=r"\\Device\\Harddisk0"
+                        ReturnValue=0, Disk=r"\Device\Harddisk0"
                     )
             if self.kind == "boot-manager":
                 if parameters.Type == WindowsBootDependencyProvider.BOOTMGR_DEFAULT_OBJECT:
@@ -144,7 +148,7 @@ def test_native_bcd_snapshot_treats_zero_wmi_return_value_as_success(monkeypatch
                         Device=SimpleNamespace(
                             DeviceType=2,
                             AdditionalOptions=None,
-                            Path=r"\\Device\\HarddiskVolume3",
+                            Path=r"\Device\HarddiskVolume3",
                             PartitionIdentifier=None,
                             DiskSignature=None,
                             PartitionStyle=None,
@@ -177,10 +181,10 @@ def test_native_bcd_snapshot_treats_zero_wmi_return_value_as_success(monkeypatch
 
     result = WindowsBootDependencyProvider._native_bcd_snapshot()
     assert result["bcd_store_opened"] is True
-    assert result["system_partition_device_path"] == r"\\Device\\HarddiskVolume2"
-    assert result["system_disk_device_path"] == r"\\Device\\Harddisk0"
+    assert result["system_partition_device_path"] == r"\Device\HarddiskVolume2"
+    assert result["system_disk_device_path"] == r"\Device\Harddisk0"
     assert result["default_object_id"] == default_loader_id
-    assert result["default_os_device"]["path"] == r"\\Device\\HarddiskVolume3"
+    assert result["default_os_device"]["path"] == r"\Device\HarddiskVolume3"
 
 
 def test_native_bcd_snapshot_rejects_nonzero_wmi_return_value(monkeypatch):
@@ -216,7 +220,7 @@ def test_native_volume_device_map_queries_volume_guid_dos_device():
     class FakeFunction:
         def __call__(self, name, buffer, size):
             assert name == "Volume{SYSTEM}"
-            target = ctypes.create_unicode_buffer(r"\\Device\\HarddiskVolume2")
+            target = ctypes.create_unicode_buffer(r"\Device\HarddiskVolume2")
             ctypes.memmove(buffer, ctypes.addressof(target), ctypes.sizeof(target))
             return len(target)
 
@@ -249,5 +253,5 @@ def test_native_volume_device_map_queries_volume_guid_dos_device():
         True,
     )
     assert provider._native_volume_device_map(test_snapshot) == {
-        r"\\device\\harddiskvolume2": ["windows:system"]
+        r"\device\harddiskvolume2": ["windows:system"]
     }
