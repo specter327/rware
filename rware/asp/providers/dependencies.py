@@ -89,7 +89,7 @@ class LinuxSystemDependencyProvider:
         dependencies: dict[str, set[str]] = {}
 
         def resolve_volume(path: str):
-            if not os.path.isabs(path):
+            if not path.startswith("/"):
                 return None
             resolved = self._realpath(path)
             for mount_point, volume_id in mount_points:
