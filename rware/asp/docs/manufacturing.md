@@ -2,33 +2,38 @@
 
 ## 1. Actor y alcance
 
-La fabricación de copias distribuibles es una operación reservada al propietario. El usuario final no accede al software de fabricación, al repositorio de aplicaciones ni al código fuente.
+La fabricación de copias distribuibles es una operación reservada al propietario. El usuario final no accede a ASP-B, al repositorio de aplicaciones, a las herramientas internas ni al código fuente.
 
-El flujo describe la producción de una copia de la pareja ASP-X/ASP-R que posteriormente podrá entregarse al usuario. La fabricación se realizará mediante compilación nativa: el propietario deberá utilizar el sistema operativo y el hardware correspondientes a la plataforma y arquitectura objetivo para la que se produzcan los artefactos.
+ASP-B (ASP Builder) es la aplicación privada que coordina el proceso. Se ejecuta directamente desde código fuente, no se compila ni se empaqueta como artefacto distribuible. Su contrato y responsabilidades se detallan en [builder.md](builder.md).
+
+La fabricación de ASP-X y ASP-R se realizará mediante compilación nativa: para cada plataforma y arquitectura objetivo, el propietario deberá utilizar el sistema operativo y el hardware correspondientes.
 
 ## 2. Experiencia del propietario
 
 El flujo previsto es:
 
-1. El propietario accede al software interno de fabricación.
+1. El propietario ejecuta ASP-B desde su código fuente.
 2. Selecciona la versión de ASP que desea producir.
-3. El propietario ejecuta la fabricación nativa desde el sistema operativo y hardware correspondientes a la plataforma y arquitectura objetivo.
-4. El sistema fabrica una copia de ASP-X y ASP-R correspondiente a esa misma versión.
-5. Durante la fabricación se asigna a la copia una identificación única y se incorporan los metadatos obligatorios de versión e identificación de copia.
-6. El sistema registra la creación de la copia en el registro de fabricación.
-7. El propietario recibe la pareja de artefactos producidos y puede distribuirla al usuario.
+3. Selecciona la plataforma y arquitectura objetivo.
+4. ASP-B valida la disponibilidad de fuentes, recursos y entorno nativo.
+5. ASP-B coordina la fabricación de ASP-X y ASP-R de la misma versión.
+6. Se asigna una identificación única a la pareja y se incorporan los metadatos obligatorios.
+7. ASP-B verifica la correspondencia e integridad de ambos artefactos.
+8. ASP-B conserva los artefactos exactos en el archivo privado de copias.
+9. ASP-B registra la fabricación y solo entonces marca la pareja como disponible para entrega.
+10. El propietario obtiene la pareja distribuible y puede entregarla al usuario.
 
-La unidad de entrega es la pareja completa: ASP-X y ASP-R de la misma versión e identificación de fabricación. No se debe producir ni entregar una pareja con versiones incompatibles.
+La unidad de entrega es la pareja completa: ASP-X y ASP-R de la misma versión e identificación de copia. No se debe producir ni entregar una pareja con versiones incompatibles.
 
-## 3. Selección de versión
+## 3. Selección de versión y objetivo
 
-La versión se selecciona explícitamente antes de fabricar. El sistema debe comprobar que la versión seleccionada dispone de los componentes y recursos de fabricación requeridos.
+La versión se selecciona explícitamente antes de fabricar. ASP-B debe comprobar que la versión seleccionada dispone de los componentes y recursos de fabricación requeridos.
 
 La selección no debe modificar ni reemplazar las copias históricas ya fabricadas. Cada versión y cada copia producida deben poder identificarse de manera independiente.
 
-La compilación/fabricación debe ser nativa para el objetivo seleccionado. El propietario debe disponer y utilizar el sistema operativo correspondiente y hardware compatible con la plataforma y arquitectura objetivo. La fabricación de artefactos para objetivos diferentes deberá realizarse en sus respectivos entornos nativos; no se sustituirá este requisito por ejecutar la fabricación desde un sistema operativo o una arquitectura distintos.
+La fabricación debe ser nativa para el objetivo seleccionado. El propietario debe disponer y utilizar el sistema operativo correspondiente y hardware compatible con la plataforma y arquitectura objetivo. La fabricación de artefactos para objetivos diferentes deberá realizarse en sus respectivos entornos nativos; no se sustituirá este requisito por ejecutar la fabricación desde un sistema operativo o una arquitectura distintos.
 
-Las reglas de disponibilidad de versiones, validación de artefactos de entrada y autorización de fabricación se concretarán en el diseño técnico.
+Si ASP-B coordina un entorno de fabricación remoto, la fabricación efectiva deberá realizarse en el entorno nativo autorizado y ASP-B deberá verificar y registrar su identidad. La coordinación remota no convierte una compilación cruzada en fabricación nativa.
 
 ## 4. Identificación de copia y metadatos
 
@@ -40,7 +45,9 @@ Como mínimo, los metadatos deben permitir determinar:
 - La identificación única de la copia fabricada.
 - La correspondencia entre ASP-X y ASP-R que forman la pareja.
 
-El formato, ubicación y mecanismo de protección de los metadatos se definirán en la especificación técnica. La identificación de copia no debe reutilizarse para otra fabricación.
+ASP-B debe mantener un manifiesto interno que relacione la identidad de la copia con los artefactos, la plataforma, la arquitectura, el entorno de fabricación y los datos de integridad.
+
+El formato, ubicación y mecanismo de protección de los metadatos y manifiestos se definirán en la especificación técnica. La identificación de copia no debe reutilizarse para otra fabricación.
 
 ## 5. Registro de fabricación
 
@@ -53,45 +60,28 @@ El registro deberá permitir consultar, como mínimo:
 - Versión seleccionada.
 - Identificación única de copia.
 - Fecha y hora de fabricación.
+- Plataforma, arquitectura y entorno nativo utilizado.
 - Identidad de la pareja producida y relación entre sus dos artefactos.
-- Resultado de la fabricación.
-
-Se evaluará incorporar identificadores criptográficos o hashes de los artefactos para detectar sustituciones o alteraciones. Su obligatoriedad y el algoritmo aplicable se definirán en el diseño técnico.
+- Identificadores de integridad de cada artefacto.
+- Estado y resultado de la fabricación, archivo y disponibilidad.
 
 El registro no debe almacenar claves criptográficas de usuario, secretos de licencia ni otros datos sensibles que no sean necesarios para el control de fabricación.
 
 ## 6. Entrega
 
-Una vez fabricada y registrada correctamente, la pareja ASP-X/ASP-R queda disponible para que el propietario la distribuya al usuario.
+Una vez fabricada, verificada, archivada y registrada correctamente, la pareja ASP-X/ASP-R queda disponible para que el propietario la distribuya al usuario.
 
-La entrega debe conservar la correspondencia de versión y copia entre ambos artefactos. El usuario recibe únicamente el software distribuible utilizable; no recibe código fuente, herramientas internas ni acceso al registro privado de fabricación.
+La entrega debe conservar la correspondencia de versión y copia entre ambos artefactos. El usuario recibe únicamente el software distribuible utilizable; no recibe código fuente, ASP-B, herramientas internas, manifiestos privados ni acceso al registro de fabricación.
 
 ## 7. Fallos y consistencia
 
 Una fabricación incompleta o fallida no debe registrarse como una pareja lista para distribución.
 
-El proceso debe distinguir entre:
+El proceso debe distinguir entre los estados de solicitud, validación, fabricación, verificación, archivo, registro, disponibilidad, fallo e interrupción. Las transiciones y la reconciliación se definen en [builder.md](builder.md).
 
-- Fabricación iniciada.
-- Fabricación completada.
-- Fabricación fallida o incompleta.
-- Pareja registrada y disponible para entrega.
+No se permite que un artefacto aislado o una pareja incompleta alcance el estado disponible. Una caída del proceso debe reconciliar el estado real de los artefactos, el archivo y el registro antes de reanudar o descartar la fabricación.
 
-El diseño técnico deberá definir cómo se evita que una caída del proceso deje una pareja parcialmente producida marcada como válida, y cómo se reconcilia el estado de los artefactos con el registro.
-
-## 8. Decisiones pendientes
-
-Quedan por especificar:
-
-- Tecnología y esquema del registro: archivo o base de datos NoSQL.
-- Generación y formato de la identificación única de copia.
-- Formato, ubicación y validación de metadatos.
-- Integridad y verificación de los artefactos fabricados.
-- Política de conservación, respaldo y recuperación del registro.
-- Tratamiento de reintentos y fabricaciones fallidas.
-- Procedimiento de entrega y confirmación de recepción.
-
-## 9. Archivo interno de copias fabricadas
+## 8. Archivo interno de copias fabricadas
 
 Cada copia fabricada por el propietario debe conservarse íntegramente en el almacenamiento privado de fabricación, organizada en carpetas por identificación única de copia. El archivo interno debe preservar exactamente el software producido y distribuido, de modo que el propietario pueda volver a entregar la misma copia si el usuario pierde sus artefactos.
 
@@ -119,4 +109,17 @@ Reglas obligatorias:
 - La conservación debe permitir localizar y volver a entregar la copia correcta sin depender de que la versión siga disponible en el entorno de fabricación.
 - Una copia no se considera archivada ni disponible para reentrega hasta verificar que ambos artefactos y sus metadatos se conservaron íntegramente.
 
-El medio de almacenamiento, la política de respaldo, la retención, la protección contra alteraciones y el esquema definitivo de manifiestos quedan sujetos a especificación técnica.
+ASP-B es responsable de coordinar el archivo y verificar la integridad antes de una reentrega. El medio de almacenamiento, la política de respaldo, la retención, la protección contra alteraciones y el esquema definitivo de manifiestos quedan sujetos a especificación técnica.
+
+## 9. Decisiones pendientes
+
+Quedan por especificar:
+
+- Tecnología y esquema del registro: archivo o base de datos NoSQL.
+- Generación y formato de la identificación única de copia.
+- Formato, ubicación y validación de metadatos.
+- Algoritmo de hash y protección del manifiesto.
+- Política de conservación, respaldo y recuperación del registro y del archivo.
+- Tratamiento de reintentos y fabricaciones fallidas.
+- Mecanismo de delegación a entornos nativos.
+- Procedimiento de entrega y confirmación de recepción.
