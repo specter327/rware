@@ -92,3 +92,162 @@ def test_provider_rejects_non_windows_snapshot():
         pass
     else:
         raise AssertionError("non-Windows snapshot must be rejected")
+
+
+
+def test_native_bcd_snapshot_treats_zero_wmi_return_value_as_success(monkeypatch):
+    import sys
+    from types import ModuleType, SimpleNamespace
+
+    default_loader_id = "{default-loader}"
+
+    class FakeTarget:
+        def __init__(self, kind):
+            self.kind = kind
+
+        def Methods_(self, method_name):
+            return SimpleNamespace(InParameters=None)
+
+        def ExecMethod_(self, method_name, parameters=None):
+            if self.kind == "bcd-class":
+                assert method_name == "OpenStore"
+                assert parameters.File == ""
+                return SimpleNamespace(ReturnValue=0, Store=store)
+            if self.kind == "store":
+                if method_name == "GetSystemPartition":
+                    return SimpleNamespace(
+                        ReturnValue=0, Partition=r"\\Device\\HarddiskVolume2"
+                    )
+                if method_name == "GetSystemDisk":
+                    return SimpleNamespace(
+                        ReturnValue=0, Disk=r"\\Device\\Harddisk0"
+                    )
+            if self.kind == "boot-manager":
+                if parameters.Type == WindowsBootDependencyProvider.BOOTMGR_DEFAULT_OBJECT:
+                    return SimpleNamespace(
+                        ReturnValue=0, Element=SimpleNamespace(Id=default_loader_id)
+                    )
+                if parameters.Type == WindowsBootDependencyProvider.BOOTMGR_BCD_DEVICE:
+                    return SimpleNamespace(
+                        ReturnValue=0,
+                        Element=SimpleNamespace(
+                            Device=SimpleNamespace(
+                                DeviceType=2, AdditionalOptions=None, Path=""
+                            )
+                        ),
+                    )
+            if self.kind == "default-loader":
+                assert parameters.Type == WindowsBootDependencyProvider.OSLOADER_OS_DEVICE
+                return SimpleNamespace(
+                    ReturnValue=0,
+                    Element=SimpleNamespace(
+                        Device=SimpleNamespace(
+                            DeviceType=2,
+                            AdditionalOptions=None,
+                            Path=r"\\Device\\HarddiskVolume3",
+                            PartitionIdentifier=None,
+                            DiskSignature=None,
+                            PartitionStyle=None,
+                        )
+                    ),
+                )
+            raise AssertionError((self.kind, method_name))
+
+    store = FakeTarget("store")
+    bcd_class = FakeTarget("bcd-class")
+    boot_manager = FakeTarget("boot-manager")
+    loader = FakeTarget("default-loader")
+
+    class FakeServices:
+        def Get(self, path):
+            if path == "BcdStore":
+                return bcd_class
+            if "9dea862c-5cdd-4e70-acc1-f32b344d4795" in path:
+                return boot_manager
+            if default_loader_id in path:
+                return loader
+            raise AssertionError(path)
+
+    client = ModuleType("win32com.client")
+    client.GetObject = lambda moniker: FakeServices()
+    package = ModuleType("win32com")
+    package.client = client
+    monkeypatch.setitem(sys.modules, "win32com", package)
+    monkeypatch.setitem(sys.modules, "win32com.client", client)
+
+    result = WindowsBootDependencyProvider._native_bcd_snapshot()
+    assert result["bcd_store_opened"] is True
+    assert result["system_partition_device_path"] == r"\\Device\\HarddiskVolume2"
+    assert result["system_disk_device_path"] == r"\\Device\\Harddisk0"
+    assert result["default_object_id"] == default_loader_id
+    assert result["default_os_device"]["path"] == r"\\Device\\HarddiskVolume3"
+
+
+def test_native_bcd_snapshot_rejects_nonzero_wmi_return_value(monkeypatch):
+    import sys
+    from types import ModuleType, SimpleNamespace
+
+    class FakeTarget:
+        def Methods_(self, method_name):
+            return SimpleNamespace(InParameters=None)
+
+        def ExecMethod_(self, method_name):
+            return SimpleNamespace(ReturnValue=5)
+
+    client = ModuleType("win32com.client")
+    client.GetObject = lambda moniker: SimpleNamespace(Get=lambda path: FakeTarget())
+    package = ModuleType("win32com")
+    package.client = client
+    monkeypatch.setitem(sys.modules, "win32com", package)
+    monkeypatch.setitem(sys.modules, "win32com.client", client)
+
+    try:
+        WindowsBootDependencyProvider._native_bcd_snapshot()
+    except OSError as exc:
+        assert "system store" in str(exc)
+    else:
+        raise AssertionError("nonzero WMI ReturnValue must be treated as failure")
+
+
+def test_native_volume_device_map_queries_volume_guid_dos_device():
+    import ctypes
+    from types import SimpleNamespace
+
+    class FakeFunction:
+        def __call__(self, name, buffer, size):
+            assert name == "Volume{SYSTEM}"
+            target = ctypes.create_unicode_buffer(r"\\Device\\HarddiskVolume2")
+            ctypes.memmove(buffer, ctypes.addressof(target), ctypes.sizeof(target))
+            return len(target)
+
+    kernel32 = SimpleNamespace(QueryDosDeviceW=FakeFunction())
+    provider = WindowsBootDependencyProvider(
+        bcd_provider=lambda: {},
+        firmware_provider=lambda: "UEFI",
+        volume_device_map_provider=lambda _: {},
+        kernel32=kernel32,
+    )
+    volume = VolumeObservation(
+        "windows:system",
+        r"\\?\Volume{SYSTEM}",
+        "STABLE",
+        (),
+        "NTFS",
+        None,
+        "UNKNOWN",
+        "PARTIAL",
+        (),
+        (),
+        False,
+    )
+    test_snapshot = StorageSnapshot(
+        "asp.storage.windows.volume-api",
+        "Windows",
+        "AMD64",
+        (volume,),
+        (),
+        True,
+    )
+    assert provider._native_volume_device_map(test_snapshot) == {
+        r"\\device\\harddiskvolume2": ["windows:system"]
+    }
