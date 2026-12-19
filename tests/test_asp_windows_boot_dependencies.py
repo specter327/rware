@@ -323,7 +323,7 @@ def test_optional_boot_manager_lookup_failure_preserves_system_partition(monkeyp
 def test_native_windows_bcd_and_volume_device_mapping():
     from rware.asp.providers.storage import WindowsStorageProvider
 
-    import win32com.client  # noqa: F401
+    pytest.importorskip("win32com.client")
 
     snapshot = WindowsStorageProvider().discover()
     provider = WindowsBootDependencyProvider(
