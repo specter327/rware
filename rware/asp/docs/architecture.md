@@ -17,9 +17,9 @@ ASP y fscryptography deben permanecer desacoplados: ASP consume la API pública 
 
 ## 3. Unidad de operación
 
-La unidad de operación es siempre el archivo. Una unidad de almacenamiento seleccionada es únicamente un ámbito de descubrimiento de archivos; no es un objetivo de cifrado de bloques.
+La unidad de operación es siempre el archivo. Una unidad de almacenamiento seleccionada es únicamente un ámbito de descubrimiento y procesamiento de archivos; no es un objetivo de cifrado de bloques.
 
-ASP no debe abrir dispositivos de bloques ni modificar sectores, particiones, tablas de particiones o estructuras de sistemas de archivos en bruto. El recorrido y procesamiento deben limitarse a archivos de usuario autorizados.
+ASP no debe abrir dispositivos de bloques ni modificar sectores, particiones, tablas de particiones o estructuras de sistemas de archivos en bruto. ASP-X debe escanear ampliamente las unidades seleccionadas y asegurar todos los archivos elegibles, aplicando reglas de clasificación que protejan los archivos cuya transformación pueda comprometer el arranque, la estabilidad o las funciones esenciales del sistema operativo. ASP-R debe escanear la unidad seleccionada y detectar automáticamente los archivos asegurados, sin selección individual.
 
 ## 4. Versionado y correspondencia
 
