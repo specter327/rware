@@ -36,3 +36,16 @@ La enumeración de SCM es configuración registrada, no una prueba completa de e
 La consulta es de solo lectura. No ejecuta comandos externos, no modifica el Registro, no monta volúmenes, no asigna letras y no abre contenido de los archivos de servicio. Los proveedores de firmware y SCM son inyectables para pruebas deterministas en runners Windows y Ubuntu.
 
 La integración nativa debe validarse adicionalmente en máquinas Windows desechables y con configuraciones BIOS/UEFI variadas. La prueba unitaria del contrato no sustituye esa validación.
+
+
+## Fase BCD y partición de sistema
+
+Se incorpora WindowsBootDependencyProvider, que consulta el proveedor BCD WMI oficial en modo de solo lectura. Abre el almacén de sistema y consulta GetSystemPartition y GetSystemDisk. También intenta recuperar el objeto predeterminado configurado del Windows Boot Manager y su elemento OSDevice. El objeto predeterminado se registra como configuración BCD; no se afirma que sea necesariamente el cargador seleccionado en el arranque actual.
+
+El acceso nativo requiere el extra opcional pywin32 para enlazar con WMI/COM y los privilegios Backup/Restore junto con impersonation. Si no están disponibles, el proveedor registra la consulta como no resuelta. No ejecuta bcdedit ni analiza texto localizado.
+
+La ruta NT del volumen de sistema se correlaciona con el nombre GUID de volumen mediante QueryDosDeviceW. El inventario de volúmenes permanece sin montar: los volúmenes sin letra ni punto de acceso siguen siendo identificables por su GUID y vínculo de dispositivo si la API lo permite.
+
+La evidencia positiva resultante identifica la partición de sistema como dependencia del ámbito principal. Si el firmware es UEFI se etiqueta como candidata a ESP; si es BIOS, como candidata a partición de sistema BIOS. No se afirma que la ESP esté confirmada hasta validar el tipo de partición GPT y la cadena de firmware. Tampoco se confirma el indicador activo MBR.
+
+El proveedor devuelve complete=false y no produce evidencia negativa. Siguen pendientes la entrada de firmware NVRAM/BootNext, la selección real del cargador, la validación GPT/MBR y BitLocker/pre-boot unlock.
