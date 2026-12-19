@@ -62,3 +62,17 @@ def test_provider_does_not_traverse_symlink_directory(tmp_path):
     _, entries, _, _ = LocalReadOnlyProvider(root).scan()
     assert len(entries) == 1
     assert entries[0].entry_type.value == "SYMBOLIC_LINK"
+
+
+
+def test_provider_does_not_cross_mount_boundary(tmp_path, monkeypatch):
+    root = tmp_path / "root"
+    nested = root / "mounted"
+    nested.mkdir(parents=True)
+    (nested / "not-scanned.txt").write_text("outside-scope", encoding="utf-8")
+    original = type(root).is_mount
+    monkeypatch.setattr(type(root), "is_mount", lambda self: self == nested)
+    _, entries, _, operation = LocalReadOnlyProvider(root).scan()
+    assert {entry.relative_path for entry in entries} == {"mounted"}
+    assert any(issue.code == "MOUNT_BOUNDARY_SKIPPED" for issue in operation.issues)
+    monkeypatch.setattr(type(root), "is_mount", original)

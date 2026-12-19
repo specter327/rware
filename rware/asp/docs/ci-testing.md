@@ -154,3 +154,9 @@ La primera etapa de CI del MVP debe validar:
 La segunda etapa ampliará la matriz a SystemDependencyProvider, FilesystemProvider y ActivityProvider. Las pruebas de ASP-B se incorporarán cuando exista su primer módulo ejecutable desde código fuente.
 
 La CI se considerará parte permanente del ciclo de desarrollo, no una validación final previa a la distribución.
+
+## 9. Workflow inicial implementado
+
+El workflow `.github/workflows/asp-core.yml` ejecuta la suite del núcleo en `ubuntu-latest` y `windows-latest`, con Python 3.11, 3.12, 3.13 y 3.14. Comprueba los modelos, validación, serialización, clasificador, proveedor local de solo lectura y arranque de la CLI.
+
+Esta primera matriz no constituye todavía conformidad de proveedores nativos de almacenamiento ni valida el descubrimiento completo de volúmenes. Los workflows de contrato e integración nativa se incorporarán cuando existan esas implementaciones.

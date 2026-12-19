@@ -416,3 +416,16 @@ Una vez aceptado este contrato, el MVP debe implementar los modelos y sus prueba
 7. Después, proveedores nativos en runners de Windows y GNU/Linux.
 
 El MVP no realizará transformaciones ni llamará a operaciones de escritura de `fscryptography`.
+
+## 14. CLI de inventario del MVP
+
+Desde la raíz del repositorio:
+
+```console
+python -m rware.asp --root ./directorio-de-prueba
+python -m rware.asp --root ./directorio-de-prueba --output ./inventory.json
+```
+
+Tras instalar el proyecto, también está disponible el comando `asp-inventory`.
+
+El usuario debe indicar expresamente un directorio. La herramienta genera un documento JSON con proveedor, volumen, entradas, evidencias y resultado de operación. El proveedor local mantiene los roles de volumen en `UNKNOWN` y no marca archivos como `ELIGIBLE` porque todavía no realiza el análisis nativo de dependencias del sistema operativo ni de actividad. El informe no debe interpretarse como autorización para cifrar.

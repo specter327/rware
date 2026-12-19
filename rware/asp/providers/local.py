@@ -97,7 +97,11 @@ class LocalReadOnlyProvider:
                         kind = EntryType.SYMBOLIC_LINK
                     else:
                         kind = EntryType.SPECIAL
-                    mount_boundary = info.st_dev != root_device or (kind is EntryType.DIRECTORY and path.is_mount())
+                    try:
+                        is_mount = kind is EntryType.DIRECTORY and path.is_mount()
+                    except (OSError, NotImplementedError):
+                        is_mount = False
+                    mount_boundary = info.st_dev != root_device or is_mount
                     record = EntryRecord(
                         self.run_id, entry_id, self.volume_id, str(path),
                         path.relative_to(self.root).as_posix(),
@@ -107,7 +111,7 @@ class LocalReadOnlyProvider:
                         EntryMetadata(
                             size_bytes=info.st_size if kind is not EntryType.DIRECTORY else 0,
                             modified_at=datetime.fromtimestamp(info.st_mtime, timezone.utc),
-                            changed_at=datetime.fromtimestamp(info.st_ctime, timezone.utc),
+                            changed_at=(datetime.fromtimestamp(info.st_ctime, timezone.utc) if os.name != "nt" else None),
                             mode=stat.S_IMODE(mode), link_count=info.st_nlink,
                         ),
                         BoundaryDescriptor(

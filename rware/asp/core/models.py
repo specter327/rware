@@ -321,8 +321,8 @@ class EntryRecord:
                 raise ValueError("only regular files can be ELIGIBLE")
             if self.inspection_status is not InspectionStatus.COMPLETE:
                 raise ValueError("ELIGIBLE requires complete inspection")
-            if self.metadata.active is not False or self.metadata.system_dependency is not False:
-                raise ValueError("ELIGIBLE requires explicit negative activity and dependency evidence")
+            if self.metadata.active is not False or self.metadata.system_dependency is not False or not self.evidence_ids:
+                raise ValueError("ELIGIBLE requires explicit negative activity, dependency and supporting evidence")
 
 
 @dataclass(frozen=True, slots=True)
