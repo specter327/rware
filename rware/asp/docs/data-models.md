@@ -441,3 +441,9 @@ python -m rware.asp --root ./directorio-de-prueba --output ./inventory.json
 Tras instalar el proyecto, también está disponible el comando `asp-inventory`.
 
 El usuario debe indicar expresamente un directorio. La herramienta genera un documento JSON con proveedor, volumen, entradas, evidencias y resultado de operación. El proveedor local mantiene los roles de volumen en `UNKNOWN` y no marca archivos como `ELIGIBLE` porque todavía no realiza el análisis nativo de dependencias del sistema operativo ni de actividad. El informe no debe interpretarse como autorización para cifrar.
+
+## 15. Modelos de observación nativa de almacenamiento
+
+La implementación inicial añade `MountObservation`, `VolumeObservation` y `StorageSnapshot` en `rware/asp/providers/storage.py`. Son modelos de observación de proveedor, no sustitutos de `VolumeRecord` ni una clasificación funcional definitiva.
+
+Las observaciones preservan identidad nativa y relaciones sin convertir rutas en identidades. Los roles permanecen `UNKNOWN`; la inspección de volumen permanece `PARTIAL` hasta que las fases de correlación del perfil aporten evidencia suficiente. Una enumeración técnicamente correcta no equivale a una topología funcional completa.

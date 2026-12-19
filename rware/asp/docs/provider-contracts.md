@@ -288,3 +288,15 @@ Una vez alcanzada esa madurez, el primer MVP será deliberadamente de solo lectu
 La siguiente etapa añadirá pruebas de revalidación y actividad. La integración con fscryptography y cualquier transformación real se habilitarán únicamente después de validar los resultados del MVP de solo lectura en entornos desechables.
 
 El MVP es una herramienta de validación del diseño y no constituye una versión distribuible ni una declaración de compatibilidad de ASP.
+
+
+## 11. Contrato ejecutable de descubrimiento de almacenamiento
+
+La primera implementación concreta se encuentra en `rware/asp/providers/storage.py`:
+
+- `StorageDiscoveryProvider.discover()` devuelve un `StorageSnapshot` inmutable.
+- `VolumeObservation` conserva identidad nativa, puntos de acceso, filesystem, relaciones de montaje, estado, rol y limitaciones.
+- `MountObservation` conserva cada montaje nativo sin fusionar registros que compartan identidad de dispositivo.
+- `LinuxStorageProvider` y `WindowsStorageProvider` encapsulan las fuentes nativas.
+- El proveedor no asigna PRIMARY ni SECONDARY. La clasificación sigue perteneciendo al núcleo y requiere evidencias del perfil de plataforma.
+- Este contrato de descubrimiento no sustituye `InventoryProvider`; ambos cubren fases distintas.

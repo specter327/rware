@@ -246,3 +246,13 @@ Antes de cerrar la implementación deben definirse:
 - Matriz de versiones y configuraciones soportadas.
 - Correspondencia exacta entre las capacidades del contrato y las operaciones requeridas por cada perfil.
 - Mecanismos de detección de cambios de topología y frecuencia de revalidación.
+
+
+## 10. Primera implementación de proveedores nativos
+
+La implementación inicial ejecutable se describe en [native-storage-providers.md](native-storage-providers.md). Añade un contrato de descubrimiento separado del inventario de entradas:
+
+- GNU/Linux: lectura y análisis de `/proc/self/mountinfo`, preservando mount ID, parent ID, major:minor, raíz, punto de montaje, opciones, filesystem y origen.
+- Windows: enumeración de volúmenes GUID y puntos de acceso mediante APIs Win32 documentadas.
+- Ambos proveedores devuelven observaciones y limitaciones; mantienen el rol funcional en `UNKNOWN` y no autorizan procesamiento.
+- La cobertura parcial, errores de enumeración y relaciones no resueltas impiden avanzar a clasificación PRIMARY/SECONDARY.
