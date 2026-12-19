@@ -57,7 +57,7 @@ def make_provider(bcd=None, firmware="UEFI", mapping=None, partition_metadata=No
 
 def test_resolve_bcd_system_disk_number():
     assert WindowsBootDependencyProvider._resolve_disk_number(
-        r"\Device\Harddisk17\\Partition0"
+        r"\Device\Harddisk17\Partition0"
     ) == 17
     assert WindowsBootDependencyProvider._resolve_disk_number(
         r"\Device\HarddiskVolume17"
