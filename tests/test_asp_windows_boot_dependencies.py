@@ -25,22 +25,34 @@ def snapshot():
 
 
 def make_provider(bcd=None, firmware="UEFI", mapping=None, partition_metadata=None):
+    if partition_metadata is None:
+        partition_metadata = {
+            "windows:esp": {
+                "disk_number": 0,
+                "partition": {
+                    "partition_style_name": "MBR" if firmware == "BIOS" else "GPT",
+                    "efi_system_partition": firmware != "BIOS",
+                    "mbr_boot_indicator": firmware == "BIOS",
+                },
+                "correlations": {"consistent": True},
+            }
+        }
     return WindowsBootDependencyProvider(
         bcd_provider=lambda: (bcd if bcd is not None else {
             "bcd_store_opened": True,
-            "system_partition_device_path": r"\Device\HarddiskVolume2",
-            "system_disk_device_path": r"\Device\Harddisk0",
+            "system_partition_device_path": r"\\Device\\HarddiskVolume2",
+            "system_disk_device_path": r"\\Device\\Harddisk0",
             "default_object_id": "{default-loader}",
             "boot_manager_device": {"device_type": 2, "path": None},
-            "default_os_device": {"device_type": 2, "path": r"\Device\HarddiskVolume3"},
+            "default_os_device": {"device_type": 2, "path": r"\\Device\\HarddiskVolume3"},
         }),
         firmware_provider=lambda: firmware,
         volume_device_map_provider=lambda _: (mapping if mapping is not None else {
-            r"\device\harddiskvolume2": ("windows:esp",),
-            r"\device\harddiskvolume3": ("windows:system",),
+            r"\\device\\harddiskvolume2": ("windows:esp",),
+            r"\\device\\harddiskvolume3": ("windows:system",),
         }),
+        partition_metadata_provider=lambda _: (partition_metadata, ()),
     )
-
 
 def test_bcd_system_partition_maps_hidden_volume_without_mount_point():
     result = make_provider().assess(snapshot(), "run", "windows.test.v1", NOW)
