@@ -39,6 +39,6 @@ jobs:
       - name: Install test runner
         run: python -m pip install --upgrade pip pytest
       - name: Run ASP core MVP tests
-        run: python -m pytest -q tests/test_asp_models.py tests/test_asp_serialization.py tests/test_asp_classifier.py tests/test_asp_local_provider.py tests/test_asp_fixture_provider.py tests/test_asp_storage_discovery.py tests/test_asp_storage_normalization.py tests/test_asp_linux_dependencies.py tests/test_asp_windows_dependencies.py tests/test_asp_windows_operational_dependencies.py
+        run: python -m pytest -q tests/test_asp_models.py tests/test_asp_serialization.py tests/test_asp_classifier.py tests/test_asp_local_provider.py tests/test_asp_fixture_provider.py tests/test_asp_storage_discovery.py tests/test_asp_storage_normalization.py tests/test_asp_linux_dependencies.py tests/test_asp_windows_dependencies.py tests/test_asp_windows_operational_dependencies.py tests/test_asp_windows_boot_dependencies.py
       - name: Verify CLI entry point
         run: python -m rware.asp --help
