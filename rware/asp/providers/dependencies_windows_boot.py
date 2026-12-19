@@ -314,11 +314,11 @@ class WindowsBootDependencyProvider:
         )
         disk_identity_consistent = (
             system_disk_number is None
-            or (
-                system_partition_metadata is not None
-                and system_partition_metadata.get("disk_number") == system_disk_number
-            )
+            or system_partition_metadata is None
+            or system_partition_metadata.get("disk_number") == system_disk_number
         )
+        if system_disk_number is not None and system_partition_metadata is None:
+            issues.append("BCD_SYSTEM_DISK_CORRELATION_UNVERIFIED")
         if system_disk_number is not None and system_partition_metadata is not None:
             if not disk_identity_consistent:
                 issues.append("BCD_SYSTEM_DISK_PARTITION_DISK_MISMATCH")
@@ -444,7 +444,7 @@ class WindowsBootDependencyProvider:
         ))
         return DependencyAssessmentResult(
             evidences=tuple(evidences),
-            primary_volume_ids=(partition_volume,) if partition_volume else (),
+            primary_volume_ids=(partition_volume,) if partition_volume and disk_identity_consistent else (),
             issues=tuple(issues),
             complete=False,
         )
