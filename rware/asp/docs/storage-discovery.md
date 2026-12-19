@@ -4,7 +4,7 @@
 
 Este documento define el descubrimiento de unidades de almacenamiento que ASP-X y ASP-R utilizarán como ámbitos de exploración de archivos. El descubrimiento identifica volúmenes y puntos de acceso; no autoriza operaciones sobre discos, sectores, particiones ni dispositivos de bloques.
 
-La biblioteca **psutil** será el mecanismo de descubrimiento de unidades de almacenamiento. ASP deberá consumir su API pública y mantener el uso de psutil encapsulado detrás de un contrato de proveedor, sin propagar sus tipos internos al núcleo agnóstico de ASP.
+La biblioteca **psutil** será el mecanismo común inicial para descubrir particiones montadas y uso de almacenamiento. Su interacción estará encapsulada detrás de un adaptador y de los contratos de proveedor definidos en [provider-contracts.md](provider-contracts.md).
 
 ## 2. Principios
 
@@ -12,8 +12,8 @@ La biblioteca **psutil** será el mecanismo de descubrimiento de unidades de alm
 - La información obtenida mediante psutil es evidencia de descubrimiento, no una clasificación semántica automática de unidad principal o secundaria.
 - La identificación de unidad principal/secundaria debe combinar la información de psutil con el perfil específico del sistema operativo, la identidad del sistema instalado, los puntos de montaje, la configuración y las dependencias detectadas.
 - Una ruta, letra, etiqueta, tipo de sistema de archivos o punto de montaje aislado no basta para clasificar una unidad.
-- El núcleo de ASP no debe depender directamente de APIs específicas de Windows o GNU/Linux.
-- Los proveedores específicos de plataforma deben implementar el mismo contrato y traducir las particularidades del sistema operativo a modelos agnósticos.
+- El núcleo de ASP no debe depender directamente de APIs específicas de Windows o GNU/Linux ni de tipos internos de psutil.
+- Los proveedores específicos de plataforma deben implementar los contratos comunes y traducir las particularidades del sistema operativo a modelos agnósticos.
 - Si la identificación es incompleta, contradictoria o no verificable, la unidad no debe tratarse como secundaria de datos. Se aplicará una resolución conservadora y se registrará el motivo.
 - La unidad es un ámbito de descubrimiento. Las operaciones criptográficas siempre se realizan sobre archivos mediante fscryptography.
 
@@ -40,63 +40,30 @@ psutil no determina por sí sola:
 
 Estas decisiones corresponden a los proveedores de plataforma y a las políticas de clasificación.
 
-## 4. Arquitectura por capas
+## 4. Arquitectura de descubrimiento
 
-La solución debe separar los siguientes niveles:
+El descubrimiento se compone de cuatro responsabilidades:
 
-### 4.1 Núcleo agnóstico
+1. **Adaptador psutil:** consulta las interfaces públicas de psutil y normaliza sus resultados. No clasifica unidades.
+2. **StorageProvider:** enriquece el inventario con identidad y topología nativas, identifica la instalación activa y valida volúmenes candidatos a secundarios.
+3. **SystemDependencyProvider:** aporta evidencia sobre componentes de arranque, autenticación, servicios y entorno de usuarios.
+4. **Orquestador agnóstico:** combina los resultados, detecta contradicciones y produce un inventario normalizado.
 
-Contiene modelos, reglas y orquestación que no dependen de un sistema operativo concreto:
+Las firmas, modelos, capacidades, errores y reglas de selección de proveedores se definen en [provider-contracts.md](provider-contracts.md). Este documento conserva las reglas específicas del descubrimiento y clasificación de almacenamiento.
 
-- Modelo normalizado de unidad.
-- Identidad lógica y física disponible.
-- Clasificación principal/secundaria/desconocida.
-- Resolución de selección de unidades.
-- Validación de límites y contradicciones.
-- Contrato común de proveedor.
-- Políticas de fallo seguro y trazabilidad.
+## 5. Uso normativo de psutil
 
-El núcleo no debe importar módulos de Windows, Linux ni psutil directamente.
+La implementación utilizará las interfaces públicas de psutil como fuente común inicial:
 
-### 4.2 Adaptador común de psutil
+- `psutil.disk_partitions(all=True)` para obtener el inventario de particiones y montajes reportados por la plataforma.
+- `psutil.disk_usage(mountpoint)` para consultar capacidad, uso y espacio libre cuando el punto de montaje sea accesible y la operación esté soportada.
+- Otras interfaces públicas de psutil únicamente cuando aporten información necesaria al contrato.
 
-Encapsula la interacción con psutil y transforma sus resultados a estructuras internas normalizadas. No debe decidir por sí mismo si una unidad es principal o secundaria.
+El adaptador debe tolerar diferencias entre plataformas, permisos insuficientes, puntos de montaje inaccesibles, errores transitorios y campos no disponibles. No debe asumir que todos los volúmenes o sistemas de archivos aparecen en todas las plataformas.
 
-### 4.3 Proveedores específicos del sistema operativo
+psutil proporciona un inventario común, pero no garantiza identificar todos los dispositivos físicos ni determinar la función de cada volumen. No se dependerá de atributos privados ni de estructuras internas de psutil.
 
-Cada proveedor implementa el contrato común y aporta las capacidades específicas necesarias para:
-
-- identificar el sistema operativo activo y su unidad principal;
-- reconocer componentes de arranque y recuperación;
-- identificar el entorno de usuarios, incluso si se distribuye entre varios volúmenes;
-- validar unidades candidatas a secundarias;
-- detectar dependencias del sistema operativo en volúmenes separados;
-- reconocer montajes especiales, pseudo-filesystems y límites propios de la plataforma;
-- resolver identificadores, rutas y atributos mediante mecanismos nativos cuando psutil no sea suficiente.
-
-Se mantendrán implementaciones independientes para Windows y GNU/Linux. macOS no se considerará soportado hasta disponer de proveedor y pruebas específicos.
-
-### 4.4 Orquestador de descubrimiento
-
-Coordina el adaptador de psutil y el proveedor de plataforma. Combina sus resultados, detecta contradicciones y produce un inventario normalizado con clasificación, evidencia, estado y motivos.
-
-## 5. Contrato de proveedor
-
-El diseño deberá formalizar un contrato común, denominado conceptualmente `StorageProvider`. Como mínimo, el contrato debe permitir:
-
-- identificar la plataforma y versión del proveedor;
-- enumerar unidades/volúmenes detectables;
-- normalizar los resultados de psutil;
-- obtener detalles nativos adicionales de una unidad;
-- identificar la unidad principal y sus dependencias;
-- evaluar si una unidad candidata contiene exclusivamente datos;
-- identificar límites de montaje y recursos especiales;
-- devolver resultados con evidencia, nivel de certeza y motivos;
-- comunicar capacidades no disponibles y errores sin ocultarlos.
-
-Las operaciones específicas de cada plataforma no deben filtrarse al núcleo como ramas condicionales dispersas. Deben quedar confinadas a la implementación del proveedor.
-
-El contrato deberá definir tipos de entrada y salida, errores, capacidades opcionales, versionado y reglas de compatibilidad antes de implementar los proveedores de producción.
+La versión mínima y el rango de versiones admitidas de psutil deberán fijarse y validarse en la matriz de compatibilidad.
 
 ## 6. Modelo normalizado de unidad
 
@@ -108,7 +75,7 @@ Cada unidad descubierta deberá representarse mediante un modelo agnóstico que 
 - Sistema de archivos.
 - Opciones y características de montaje relevantes.
 - Capacidad y espacio disponible, si pueden obtenerse.
-- Tipo funcional: PRINCIPAL, SECUNDARIA, UNKNOWN.
+- Tipo funcional: PRINCIPAL, SECUNDARIA o UNKNOWN.
 - Estado de descubrimiento y accesibilidad.
 - Evidencias utilizadas para clasificarla.
 - Motivos de incertidumbre o contradicción.
@@ -151,7 +118,7 @@ Las unidades no admitidas, inaccesibles o no clasificables deben aparecer en el 
 
 El inventario de unidades no autoriza a cruzar automáticamente montajes, enlaces, junctions, bind mounts ni límites equivalentes. El recorrido de archivos debe aplicar las reglas de clasificación y confinamiento definidas en `classification-policy.md` y en el perfil de plataforma.
 
-El descubrimiento no debe abrir ni modificar dispositivos de bloques. El procesamiento posterior recibe rutas/identificadores de archivos a través de las abstracciones permitidas y delega el contenido criptográfico a fscryptography.
+El descubrimiento no debe abrir ni modificar dispositivos de bloques. El procesamiento posterior recibe rutas e identidades de archivos a través de las abstracciones permitidas y delega el contenido criptográfico a fscryptography.
 
 ## 10. Pruebas
 
@@ -176,59 +143,9 @@ Las pruebas iniciales se realizarán en VMs y volúmenes desechables. No se util
 Antes de cerrar la implementación deben definirse:
 
 - Versión mínima y política de actualización de psutil.
-- Modelo exacto de datos normalizados.
-- Firma formal del contrato StorageProvider.
 - Estrategias nativas de identificación de la instalación y entorno de usuarios en Windows y GNU/Linux.
 - Identificadores estables y resolución de volúmenes.
 - Tratamiento de volúmenes cifrados, desconectados o no montados.
 - Semántica de clasificación cuando el sistema operativo distribuye sus dependencias entre varios volúmenes.
 - Matriz de versiones y configuraciones soportadas.
-
-
-## 12. Uso normativo de psutil
-
-La implementación utilizará las interfaces públicas de psutil como fuente común inicial:
-
-- `psutil.disk_partitions(all=True)` para obtener el inventario de particiones y montajes reportados por la plataforma.
-- `psutil.disk_usage(mountpoint)` para consultar capacidad, uso y espacio libre cuando el punto de montaje sea accesible y la operación esté soportada.
-- Otras interfaces públicas de psutil únicamente cuando aporten información necesaria al contrato.
-
-El adaptador debe tolerar diferencias entre plataformas, permisos insuficientes, puntos de montaje inaccesibles, errores transitorios y campos no disponibles. No debe asumir que todos los volúmenes o sistemas de archivos aparecen en todas las plataformas.
-
-psutil proporciona un inventario común, pero no garantiza identificar todos los dispositivos físicos ni determinar la función de cada volumen. La identificación de la instalación del sistema operativo, volúmenes de arranque, perfiles de usuario, dependencias distribuidas y relaciones entre volúmenes corresponde al proveedor de plataforma. No se dependerá de atributos privados ni de estructuras internas de psutil.
-
-La versión mínima y el rango de versiones admitidas de psutil deberán fijarse y validarse en la matriz de compatibilidad.
-
-## 13. Contrato formal y resultados del proveedor
-
-El contrato de proveedor deberá especificar, como mínimo:
-
-- Identidad de plataforma, versión del proveedor y versión del contrato.
-- Operaciones de enumeración, enriquecimiento, clasificación y revalidación.
-- Modelo normalizado de entrada y salida.
-- Evidencias utilizadas para clasificar unidades.
-- Capacidades obligatorias y opcionales.
-- Errores normalizados y condiciones de resultado parcial.
-- Comportamiento ante proveedor ausente o incompatible.
-
-El núcleo consumirá exclusivamente el contrato. No importará implementaciones concretas ni contendrá condicionales dispersos por plataforma. Las implementaciones Windows y GNU/Linux serán independientes y deberán superar sus propias pruebas.
-
-La ausencia de un proveedor o de una capacidad obligatoria debe producir un error controlado o una clasificación conservadora. Nunca debe habilitar la política amplia de unidad secundaria mediante fallback implícito.
-
-## 14. Revalidación de identidad y topología
-
-La identidad de una unidad no puede depender únicamente de una ruta de montaje. Si una unidad se desmonta, remonta, cambia de identidad, cambia de sistema de archivos o presenta un punto de montaje distinto durante la ejecución, ASP debe detener el procesamiento de esa unidad y revalidar el ámbito.
-
-No se debe continuar usando una ruta que ahora pueda referirse a otro volumen. Si no puede confirmarse la continuidad de identidad, la unidad pasa a estado UNKNOWN o ERROR y no se inician nuevas transformaciones sobre ella.
-
-## 15. Pruebas adicionales
-
-Además de las pruebas ya enumeradas, deben verificarse:
-
-- Inventario obtenido mediante `disk_partitions(all=True)`.
-- Consulta de uso mediante `disk_usage()` cuando sea aplicable.
-- Campos ausentes, excepciones y resultados parciales del adaptador psutil.
-- Compatibilidad con la versión mínima y versiones admitidas de psutil.
-- Cambios de topología entre descubrimiento y procesamiento.
-- Proveedor ausente, incompatible o sin una capacidad obligatoria.
-- Consistencia entre inventario psutil y evidencia nativa de plataforma.
+- Correspondencia exacta entre las capacidades del contrato y las operaciones requeridas por cada perfil.
