@@ -357,7 +357,7 @@ class WindowsBootDependencyProvider:
             provider_version="1",
             contract_version="1",
             capability_id="system.dependencies.boot",
-            mechanism_id="windows-bcd-wmi-firmware-and-volume-device-map",
+            mechanism_id="windows-bcd-wmi-firmware-volume-device-and-partition-ioctls",
         )
         evidences = []
         if partition_volume:
@@ -395,7 +395,7 @@ class WindowsBootDependencyProvider:
                 },
                 limitations=(
                     "device path is correlated to a volume GUID through QueryDosDeviceW",
-                    "GPT partition type or MBR active flag is not independently verified",
+                    "partition metadata is not complete for multi-extent or unsupported dynamic volumes",
                     "firmware boot entry and BootNext are not correlated",
                 ),
             ))
@@ -417,8 +417,17 @@ class WindowsBootDependencyProvider:
             "system_disk_number": system_disk_number,
             "partition_identity_consistent": partition_identity_consistent,
             "unassessed_categories": [
+                *(
+                    ["GPT_ESP_PARTITION_TYPE"]
+                    if firmware == "UEFI" and not efi_system_partition_confirmed
+                    else []
+                ),
+                *(
+                    ["MBR_ACTIVE_PARTITION_FLAG"]
+                    if firmware == "BIOS" and not bios_mbr_active_partition_confirmed
+                    else []
+                ),
                 "FIRMWARE_BOOT_ENTRY_AND_BOOTNEXT_CORRELATION",
-                "GPT_ESP_PARTITION_TYPE_OR_MBR_ACTIVE_FLAG",
                 "BOOT_MANAGER_BINARY_AND_DEVICE_PATH_VALIDATION",
                 "ACTIVE_LOADER_SELECTION_VERSUS_CONFIGURED_DEFAULT",
                 "BITLOCKER_AND_PREBOOT_UNLOCK_DEPENDENCIES",
@@ -437,8 +446,8 @@ class WindowsBootDependencyProvider:
             profile_id=profile_id,
             details=run_details,
             limitations=tuple(issues) + (
-                "the BCD system partition is a boot dependency, but its GPT/MBR role is not independently validated",
                 "configured default loader is not proof of the loader selected for the current boot",
+                "UEFI ESP or MBR active-flag confirmation does not prove the complete firmware-to-loader execution chain",
                 "no hidden partition is mounted and no drive letter is assigned",
             ),
         ))
