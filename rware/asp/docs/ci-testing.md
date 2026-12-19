@@ -1,0 +1,156 @@
+# ASP — Integración continua y estrategia de pruebas
+
+## 1. Objetivo
+
+ASP utilizará GitHub Actions y runners de GitHub para ejecutar pruebas automatizadas de forma continua. La integración continua debe detectar regresiones en el núcleo agnóstico, contratos, proveedores, clasificación, ASP-B y las aplicaciones ASP-X/ASP-R conforme se incorpore su implementación.
+
+La existencia de workflows no constituye por sí sola evidencia de compatibilidad. Los resultados deben asociarse a commits, plataformas, arquitecturas, versiones de Python y perfiles probados.
+
+## 2. Eventos de ejecución
+
+Los workflows de ASP deberán ejecutarse, como mínimo, en:
+
+- Pull requests dirigidos a las ramas de integración autorizadas.
+- Pushes a las ramas de desarrollo e integración configuradas.
+- Ejecución manual mediante `workflow_dispatch`.
+- Ejecuciones programadas para pruebas ampliadas cuando la duración o el coste lo justifiquen.
+
+Los cambios documentales pueden ejecutar validaciones de formato y enlaces sin exigir pruebas funcionales que todavía no tengan implementación. Los cambios de código deben ejecutar las suites afectadas y las pruebas de regresión correspondientes.
+
+Los workflows de ASP deben poder distinguirse de los workflows existentes de rware. No se debe modificar accidentalmente la cobertura ni los comandos de pruebas de rware.
+
+## 3. Runners y plataformas iniciales
+
+La validación inicial utilizará runners nativos de GitHub Actions para Windows y GNU/Linux:
+
+- `windows-latest` para pruebas del proveedor Windows.
+- `ubuntu-latest` para pruebas del proveedor GNU/Linux.
+
+Cada proveedor se prueba en su plataforma nativa. Las pruebas específicas de una plataforma no deben simularse como evidencia de conformidad de la otra.
+
+La matriz de versiones de Python, versiones de Windows, distribuciones GNU/Linux y arquitecturas se fijará en los perfiles de plataforma y en la configuración de CI cuando se determine la matriz oficial de soporte.
+
+No se declarará soporte de macOS por incluir un runner de macOS. Android/Termux requerirá una estrategia de runner y hardware compatible; no se considerará validado por una ejecución Linux genérica.
+
+## 4. Niveles de prueba
+
+### 4.1 Validación estática y documental
+
+- Sintaxis y formato de archivos de configuración.
+- Enlaces internos de la documentación.
+- Consistencia de identificadores y referencias cuando existan herramientas para validarlos.
+- Análisis estático y comprobación de tipos cuando se incorporen al proyecto.
+
+### 4.2 Pruebas unitarias del núcleo
+
+- Modelos normalizados.
+- Validación de datos.
+- Clasificación agnóstica.
+- Reglas de elegibilidad y protección.
+- Resolución de capacidades.
+- Manejo de errores y resultados parciales.
+- Estados, cancelación y reintentos.
+- Serialización de reportes.
+
+Estas pruebas deben ejecutarse sin depender de APIs nativas ni de unidades reales.
+
+### 4.3 Pruebas de contrato
+
+Cada implementación debe superar una suite común de conformidad para:
+
+- Descriptor y versión de contrato.
+- Declaración de capacidades.
+- Tipos de resultado normalizados.
+- Evidencias y procedencia.
+- Traducción de errores.
+- Resultados parciales.
+- Revalidación de identidad.
+- Detección de límites.
+- Liberación de recursos.
+
+La suite común se ejecutará contra cada proveedor en su runner nativo.
+
+### 4.4 Pruebas de integración por plataforma
+
+- Descubrimiento de unidades mediante psutil.
+- Enriquecimiento con información nativa.
+- Identificación de unidad principal, secundaria y desconocida.
+- Montajes y límites del sistema de archivos.
+- Tipos de entrada y metadatos.
+- Actividad y consistencia de archivos.
+- Cambios de topología y desconexión.
+- Reportes con evidencia trazable.
+
+### 4.5 Pruebas de ASP-B
+
+ASP-B se prueba ejecutando su código fuente, nunca mediante un binario fabricado de ASP-B. Las pruebas utilizarán entradas, herramientas simuladas y directorios temporales.
+
+Se verificarán el flujo de fabricación, identidad de pareja, metadatos, hashes, estados, registro, archivo y reentrega. La CI no tendrá acceso a claves de producción, licencias reales, registros privados de fabricación ni al archivo de copias de producción.
+
+### 4.6 Pruebas de ASP-X y ASP-R
+
+Cuando se incorpore la implementación, se probarán por separado:
+
+- ASP-X: selección, clasificación, autorización, aplazamiento, reintentos, integridad y ejecución controlada.
+- ASP-R: detección automática, verificación criptográfica, recuperación y preservación de datos no compatibles.
+
+Las pruebas destructivas o de transformación se limitarán a árboles temporales, volúmenes virtuales desechables o imágenes de disco de prueba. Nunca se ejecutarán contra el sistema operativo del runner ni contra datos reales.
+
+## 5. Política de seguridad de CI
+
+- Los workflows no deben operar sobre discos físicos ni particiones del runner.
+- No se ejecutarán pruebas de aseguramiento sobre directorios del sistema, perfiles reales ni rutas fuera del sandbox temporal.
+- Las pruebas de clasificación del sistema utilizarán fixtures y entornos controlados.
+- Las pruebas de volúmenes usarán VHD/VHDX, imágenes loopback u otros dispositivos virtuales desechables solo cuando el runner permita su uso seguro.
+- No se requieren privilegios elevados para la suite ordinaria. Una prueba que los requiera debe aislarse y justificarse.
+- No se almacenarán claves criptográficas, licencias de producción, secretos ni credenciales privadas en logs o artefactos de CI.
+- Los permisos de `GITHUB_TOKEN` se limitarán al mínimo necesario; las pruebas ordinarias serán de solo lectura.
+- No se ejecutará código no confiable de pull requests con secretos disponibles.
+- Los artefactos de prueba no contendrán datos personales ni material de producción.
+
+## 6. Resultados y criterios de aceptación
+
+Cada ejecución debe dejar visible:
+
+- Commit probado.
+- Workflow y job.
+- Runner y sistema operativo.
+- Versión de Python.
+- Proveedor y versión de contrato.
+- Perfil y capacidades ejercitadas.
+- Pruebas ejecutadas, omitidas y fallidas.
+- Motivo de cualquier omisión.
+
+Un proveedor no se considera conforme si no supera las pruebas obligatorias de su perfil. Una prueba omitida no equivale a una prueba aprobada.
+
+Los fallos de pruebas obligatorias deben impedir que el cambio se considere validado. Las excepciones temporales deben documentarse, tener alcance y responsable explícitos y no convertirse en una aprobación implícita.
+
+## 7. Organización de workflows
+
+La implementación podrá separar workflows por responsabilidad, evitando duplicar matrices innecesariamente:
+
+- `asp-quality.yml`: validación estática y documental.
+- `asp-core-tests.yml`: pruebas unitarias del núcleo agnóstico.
+- `asp-provider-contracts.yml`: suite de conformidad en runners Windows y GNU/Linux.
+- `asp-platform-integration.yml`: integración nativa por plataforma.
+- `asp-builder-tests.yml`: pruebas de ASP-B desde código fuente.
+- `asp-application-tests.yml`: pruebas funcionales de ASP-X y ASP-R.
+
+Los nombres son una propuesta organizativa. La implementación podrá consolidar workflows si conserva separación, trazabilidad y cobertura.
+
+## 8. Desarrollo incremental del CI
+
+No se crearán workflows funcionales que aparenten probar componentes todavía inexistentes. A medida que se implementen contratos y MVP, se incorporarán las suites y workflows correspondientes.
+
+La primera etapa de CI del MVP debe validar:
+
+1. Núcleo de modelos y clasificación.
+2. Adaptador psutil.
+3. Contrato StorageProvider.
+4. Proveedores nativos Windows y GNU/Linux.
+5. Reportes de inventario y evidencias.
+6. Pruebas de seguridad que garanticen que el MVP no modifica archivos ni cruza límites no autorizados.
+
+La segunda etapa ampliará la matriz a SystemDependencyProvider, FilesystemProvider y ActivityProvider. Las pruebas de ASP-B se incorporarán cuando exista su primer módulo ejecutable desde código fuente.
+
+La CI se considerará parte permanente del ciclo de desarrollo, no una validación final previa a la distribución.
