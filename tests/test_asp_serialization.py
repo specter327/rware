@@ -23,6 +23,11 @@ def test_unsupported_schema_is_rejected():
         parse_document('{"schema_version":7,"run_id":"x"}')
 
 
+def test_boolean_schema_version_is_rejected():
+    with pytest.raises(ValueError, match="unsupported"):
+        parse_document('{"schema_version":true,"run_id":"x"}')
+
+
 def test_invalid_json_is_rejected():
     with pytest.raises(ValueError, match="invalid JSON"):
         parse_document("{")

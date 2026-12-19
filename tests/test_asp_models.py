@@ -2,9 +2,9 @@ from datetime import datetime, timezone
 import pytest
 
 from rware.asp.core.models import (
-    AccessPoint, EntryClassification, EntryMetadata, EntryRecord, EntryType,
-    IdentityStability, InspectionStatus, NativeIdentity, VolumeRecord,
-    VolumeRole, VolumeTopology,
+    AccessPoint, BoundaryDescriptor, EntryClassification, EntryMetadata,
+    EntryRecord, EntryType, IdentityStability, InspectionStatus,
+    NativeIdentity, VolumeRecord, VolumeRole, VolumeTopology,
 )
 
 NOW = datetime.now(timezone.utc)
@@ -32,17 +32,15 @@ def test_secondary_accepts_complete_supporting_data():
 def test_non_regular_entry_cannot_be_eligible(kind):
     with pytest.raises(ValueError):
         EntryRecord("run", "entry", "vol", "/root/x", "x", None, kind,
-                    EntryMetadata(active=False, system_dependency=False), __import__(
-                        "rware.asp.core.models", fromlist=["BoundaryDescriptor"]
-                    ).BoundaryDescriptor(), InspectionStatus.COMPLETE, EntryClassification.ELIGIBLE,
-                    (), (), NOW)
+                    EntryMetadata(active=False, system_dependency=False), BoundaryDescriptor(),
+                    InspectionStatus.COMPLETE, EntryClassification.ELIGIBLE, (), (), NOW)
 
 
 def test_eligible_requires_explicit_negative_activity_and_dependency():
     with pytest.raises(ValueError):
         EntryRecord("run", "entry", "vol", "/root/x", "x", None, EntryType.REGULAR_FILE,
-                    EntryMetadata(), __import__("rware.asp.core.models", fromlist=["BoundaryDescriptor"]).BoundaryDescriptor(),
-                    InspectionStatus.COMPLETE, EntryClassification.ELIGIBLE, (), (), NOW)
+                    EntryMetadata(), BoundaryDescriptor(), InspectionStatus.COMPLETE,
+                    EntryClassification.ELIGIBLE, (), (), NOW)
 
 
 def test_invalid_metadata_size_is_rejected():

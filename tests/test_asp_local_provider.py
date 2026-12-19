@@ -46,3 +46,19 @@ def test_provider_rejects_symlink_root(tmp_path):
         pass
     else:
         raise AssertionError("symbolic-link root was accepted")
+
+
+def test_provider_does_not_traverse_symlink_directory(tmp_path):
+    root = tmp_path / "root"
+    outside = tmp_path / "outside"
+    root.mkdir()
+    outside.mkdir()
+    (outside / "private.txt").write_text("not-in-scope", encoding="utf-8")
+    link = root / "external"
+    try:
+        link.symlink_to(outside, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        return
+    _, entries, _, _ = LocalReadOnlyProvider(root).scan()
+    assert len(entries) == 1
+    assert entries[0].entry_type.value == "SYMBOLIC_LINK"
