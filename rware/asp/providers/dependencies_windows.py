@@ -74,7 +74,11 @@ class WindowsSystemDependencyProvider:
 
     @staticmethod
     def _normalize(path):
-        return ntpath.normcase(ntpath.normpath(path)).rstrip("\\\\")
+        normalized = ntpath.normcase(ntpath.normpath(path))
+        drive, tail = ntpath.splitdrive(normalized)
+        if drive and tail == "\\":
+            return drive + "\\"
+        return normalized.rstrip("\\")
 
     @classmethod
     def _resolve_volume(cls, path, access_points):
@@ -83,7 +87,8 @@ class WindowsSystemDependencyProvider:
         for volume_id, points in access_points.items():
             for point in points:
                 normalized = cls._normalize(point)
-                if candidate == normalized or candidate.startswith(normalized + "\\\\"):
+                boundary = normalized if normalized.endswith("\\") else normalized + "\\"
+                if candidate == normalized or candidate.startswith(boundary):
                     matches.append((len(normalized), volume_id))
         if not matches:
             return None
