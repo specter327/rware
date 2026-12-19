@@ -41,7 +41,7 @@ def parse_document(payload: str) -> dict[str, Any]:
         raise ValueError("invalid JSON document") from exc
     if not isinstance(document, dict):
         raise ValueError("document root must be an object")
-    if document.get("schema_version") != SCHEMA_VERSION:
+    if isinstance(document.get("schema_version"), bool) or document.get("schema_version") != SCHEMA_VERSION:
         raise ValueError("unsupported ASP schema version")
     if not isinstance(document.get("run_id"), str) or not document["run_id"]:
         raise ValueError("document run_id is missing or invalid")
