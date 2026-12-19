@@ -131,54 +131,17 @@ No se permite sustituir una capacidad ausente por una aproximación no validada 
 
 ## 7. Modelos de resultado normalizados
 
-Los nombres siguientes son conceptuales. La implementación definirá tipos concretos, manteniendo la semántica.
+Los modelos de intercambio son normativos y se definen en [data-models.md](data-models.md). Ese documento fija los campos, enumeraciones, invariantes, relaciones, serialización y criterios de aceptación de:
 
-### 7.1 ProviderDescriptor
+- `ProviderDescriptor`: identidad, plataforma, arquitectura, versión de contrato, perfil y capacidades declaradas.
+- `VolumeRecord`: identidad y topología de volumen, puntos de acceso, sistema de archivos, rol funcional y evidencias.
+- `EntryRecord`: identidad y metadatos de entrada, tipo, límites, estado de inspección y clasificación.
+- `EvidenceRecord`: observación, resultado, certeza, procedencia, perfil y limitaciones.
+- `OperationResult`: estado, decisión de continuidad, registros asociados, incidencias y resumen reconciliable.
 
-Incluye identidad, plataforma, arquitectura, versión del proveedor, versión del contrato, perfil y conjunto de capacidades.
+Los proveedores producen observaciones y modelos normalizados; el núcleo conserva la responsabilidad de aplicar las políticas y decidir la clasificación. Ningún proveedor puede asignar por sí solo `ELIGIBLE` ni autorizar `SECONDARY` sin satisfacer los invariantes de los modelos.
 
-### 7.2 VolumeRecord
-
-Incluye:
-
-- Identificador de volumen dentro de la ejecución.
-- Identificadores nativos disponibles.
-- Uno o varios puntos de montaje/acceso.
-- Sistema de archivos y opciones relevantes.
-- Capacidad y espacio disponible cuando sean consultables.
-- Estado de accesibilidad.
-- Tipo funcional: `PRIMARY`, `SECONDARY` o `UNKNOWN`.
-- Evidencias y motivos de clasificación.
-- Identidad del proveedor que produjo el registro.
-
-### 7.3 EntryRecord
-
-Incluye ruta de acceso, identidad disponible, tipo de entrada, atributos relevantes, volumen asociado, límites detectados, estado de inspección y evidencias.
-
-### 7.4 EvidenceRecord
-
-Toda evidencia debe identificar:
-
-- Código de evidencia estable.
-- Resultado observado.
-- Fuente o mecanismo que la produjo.
-- Recurso al que se refiere.
-- Nivel de certeza definido por el perfil.
-- Momento de observación.
-- Limitaciones o errores asociados.
-
-La certeza no sustituye el estado. Un resultado puede ser parcial o inválido aunque incluya evidencia.
-
-### 7.5 OperationResult
-
-Toda operación debe poder comunicar:
-
-- Estado: correcto, parcial, no disponible o error.
-- Datos normalizados, si los hay.
-- Evidencias y advertencias.
-- Código de error normalizado.
-- Detalle técnico seguro para el registro.
-- Indicación de si el resultado permite continuar según la política común.
+Este documento define cuándo y cómo los proveedores producen esos registros. [data-models.md](data-models.md) es la referencia única para la estructura detallada, evitando definiciones divergentes entre contratos.
 
 ## 8. Errores y resultados parciales
 
