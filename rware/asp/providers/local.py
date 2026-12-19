@@ -164,7 +164,7 @@ class LocalReadOnlyProvider:
             NativeIdentity(self.provider_id, "local.device", str(root_device), IdentityStability.SESSION_ONLY),
             (AccessPoint(str(self.root), AccessPointKind.MOUNT_POINT, True, True),),
             FilesystemDescriptor(), VolumeTopology(relations_complete=False), None,
-            InspectionStatus.COMPLETE if complete else InspectionStatus.PARTIAL,
+            InspectionStatus.PARTIAL,
             VolumeRole.UNKNOWN, ("PLATFORM_DEPENDENCIES_NOT_ASSESSED",),
             (volume_evidence_id,), self.provider_id, self.started,
         )
