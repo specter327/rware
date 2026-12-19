@@ -160,3 +160,19 @@ La CI se considerará parte permanente del ciclo de desarrollo, no una validaci�
 El workflow `.github/workflows/asp-core.yml` ejecuta la suite del núcleo en `ubuntu-latest` y `windows-latest`, con Python 3.11, 3.12, 3.13 y 3.14. Comprueba los modelos, validación, serialización, clasificador, proveedor local de solo lectura y arranque de la CLI.
 
 Esta primera matriz no constituye todavía conformidad de proveedores nativos de almacenamiento ni valida el descubrimiento completo de volúmenes. Los workflows de contrato e integración nativa se incorporarán cuando existan esas implementaciones.
+
+## 10. Validación de distribuciones GNU/Linux
+
+La matriz inicial de CI usa `ubuntu-latest` como runner nativo de integración. Ese runner permite validar el código en la imagen concreta proporcionada por GitHub, pero no representa una prueba de compatibilidad universal con GNU/Linux.
+
+La selección de distribuciones, versiones, arquitecturas, perfiles versionados y estados de soporte se define en [gnu-linux-distribution-matrix.md](gnu-linux-distribution-matrix.md).
+
+Cuando se aprueben las primeras combinaciones de producto, CI deberá separar:
+- pruebas unitarias y de contrato basadas en fixtures;
+- pruebas nativas del runner, registrando la distribución real;
+- pruebas de userspace en contenedores para los casos que puedan validarse así;
+- pruebas en máquinas virtuales para firmware, arranque, particiones y topología;
+- pruebas en hardware físico cuando el nivel de soporte lo requiera.
+
+Las imágenes de CI deben fijarse a versiones concretas o digests reproducibles. Los contenedores no sustituyen la validación de firmware, NVRAM, cadena de arranque ni identidad del host. Los resultados se asocian siempre al perfil, commit, versión de ASP y combinación exacta probada.
+
