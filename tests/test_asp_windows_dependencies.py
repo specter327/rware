@@ -14,12 +14,12 @@ def snapshot():
         volumes=(
             VolumeObservation(
                 "windows:system", r"\\\\?\\Volume{SYSTEM}\\", "STABLE",
-                ("C:\\\\",), "NTFS", None, "UNKNOWN", "PARTIAL",
+                ("C:\\",), "NTFS", None, "UNKNOWN", "PARTIAL",
                 (), (), False,
             ),
             VolumeObservation(
                 "windows:data", r"\\\\?\\Volume{DATA}\\", "STABLE",
-                ("E:\\\\",), "NTFS", None, "UNKNOWN", "PARTIAL",
+                ("E:\\",), "NTFS", None, "UNKNOWN", "PARTIAL",
                 (), (), False,
             ),
         ),
@@ -31,10 +31,10 @@ def snapshot():
 def test_windows_dependency_provider_confirms_active_system_paths_only():
     provider = WindowsSystemDependencyProvider(
         path_provider=lambda: {
-            "WINDOWS_DIRECTORY": "C:\\\\Windows",
-            "SYSTEM_WINDOWS_DIRECTORY": "C:\\\\Windows",
-            "SYSTEM_DIRECTORY": "C:\\\\Windows\\\\System32",
-            "USER_PROFILES_ROOT": "C:\\\\Users",
+            "WINDOWS_DIRECTORY": "C:\\Windows",
+            "SYSTEM_WINDOWS_DIRECTORY": "C:\\Windows",
+            "SYSTEM_DIRECTORY": "C:\\Windows\\System32",
+            "USER_PROFILES_ROOT": "C:\\Users",
         }
     )
     result = provider.assess(snapshot(), "run", "windows.test.v1", NOW)
@@ -54,8 +54,8 @@ def test_windows_dependency_provider_confirms_active_system_paths_only():
 
 def test_windows_data_volume_is_not_declared_secondary():
     provider = WindowsSystemDependencyProvider(
-        path_provider=lambda: {"WINDOWS_DIRECTORY": "C:\\\\Windows",
-                               "SYSTEM_DIRECTORY": "C:\\\\Windows\\\\System32"}
+        path_provider=lambda: {"WINDOWS_DIRECTORY": "C:\\Windows",
+                               "SYSTEM_DIRECTORY": "C:\\Windows\\System32"}
     )
     result = provider.assess(snapshot(), "run", "windows.test.v1", NOW)
 
@@ -70,8 +70,8 @@ def test_windows_data_volume_is_not_declared_secondary():
 
 def test_windows_unresolved_path_is_reported_without_negative_evidence():
     provider = WindowsSystemDependencyProvider(
-        path_provider=lambda: {"WINDOWS_DIRECTORY": "Z:\\\\Windows",
-                               "SYSTEM_DIRECTORY": "Z:\\\\Windows\\\\System32"}
+        path_provider=lambda: {"WINDOWS_DIRECTORY": "Z:\\Windows",
+                               "SYSTEM_DIRECTORY": "Z:\\Windows\\System32"}
     )
     result = provider.assess(snapshot(), "run", "windows.test.v1", NOW)
 
@@ -82,9 +82,9 @@ def test_windows_unresolved_path_is_reported_without_negative_evidence():
 
 def test_windows_volume_resolution_prefers_longest_mount_path():
     points = {
-        "parent": (r"C:\\",),
-        "child": (r"C:\\Users\\",),
+        "parent": (r"C:\",),
+        "child": (r"C:\Users\",),
     }
     assert WindowsSystemDependencyProvider._resolve_volume(
-        r"c:\\users\\alice", points
+        r"c:\users\alice", points
     ) == "child"
