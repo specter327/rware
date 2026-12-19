@@ -117,6 +117,7 @@ def test_windows_system_root_and_nt_namespace_paths_are_normalized():
     ) == "D:\\pagefile.sys"
 
 
+
 def test_windows_dependency_probe_correlates_profiles_services_and_pagefile():
     provider = WindowsSystemDependencyProvider(
         path_provider=lambda: {
