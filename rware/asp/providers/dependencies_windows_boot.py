@@ -52,8 +52,17 @@ class WindowsBootDependencyProvider:
             in_parameters = method.InParameters.SpawnInstance_()
             for name, value in parameters.items():
                 setattr(in_parameters, name, value)
-        result = target.ExecMethod_(method_name, in_parameters)
-        return result
+        if in_parameters is None:
+            return target.ExecMethod_(method_name)
+        return target.ExecMethod_(method_name, in_parameters)
+
+    @staticmethod
+    def _wmi_succeeded(result):
+        """WMI method ReturnValue is an HRESULT-style status: zero means success."""
+        try:
+            return int(result.ReturnValue) == 0
+        except (AttributeError, TypeError, ValueError):
+            return False
 
     @classmethod
     def _native_bcd_snapshot(cls):
@@ -71,15 +80,15 @@ class WindowsBootDependencyProvider:
         services = win32com.client.GetObject(moniker)
         bcd_class = services.Get("BcdStore")
         opened = cls._invoke_wmi(bcd_class, "OpenStore", File="")
-        if not bool(getattr(opened, "ReturnValue", False)):
+        if not cls._wmi_succeeded(opened):
             raise OSError("BCD system store could not be opened")
         store = opened.Store
 
         partition_result = cls._invoke_wmi(store, "GetSystemPartition")
         disk_result = cls._invoke_wmi(store, "GetSystemDisk")
-        if not bool(getattr(partition_result, "ReturnValue", False)):
+        if not cls._wmi_succeeded(partition_result):
             raise OSError("BCD system partition could not be resolved")
-        if not bool(getattr(disk_result, "ReturnValue", False)):
+        if not cls._wmi_succeeded(disk_result):
             raise OSError("BCD system disk could not be resolved")
 
         default_object_id = None
@@ -92,7 +101,7 @@ class WindowsBootDependencyProvider:
             default_result = cls._invoke_wmi(
                 boot_manager, "GetElement", Type=cls.BOOTMGR_DEFAULT_OBJECT
             )
-            if bool(getattr(default_result, "ReturnValue", False)):
+            if cls._wmi_succeeded(default_result):
                 default_object_id = getattr(default_result.Element, "Id", None)
         except Exception:
             default_object_id = None
@@ -101,7 +110,7 @@ class WindowsBootDependencyProvider:
             device_result = cls._invoke_wmi(
                 boot_manager, "GetElement", Type=cls.BOOTMGR_BCD_DEVICE
             )
-            if bool(getattr(device_result, "ReturnValue", False)):
+            if cls._wmi_succeeded(device_result):
                 device = getattr(device_result.Element, "Device", None)
                 if device is not None:
                     boot_manager_device = {
@@ -120,7 +129,7 @@ class WindowsBootDependencyProvider:
                 os_device_result = cls._invoke_wmi(
                     loader, "GetElement", Type=cls.OSLOADER_OS_DEVICE
                 )
-                if bool(getattr(os_device_result, "ReturnValue", False)):
+                if cls._wmi_succeeded(os_device_result):
                     device = getattr(os_device_result.Element, "Device", None)
                     if device is not None:
                         os_device = {
