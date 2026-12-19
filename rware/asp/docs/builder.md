@@ -1,0 +1,142 @@
+# ASP-B — ASP Builder
+
+## 1. Identidad y naturaleza
+
+ASP-B (ASP Builder) es la aplicación privada de fabricación de ASP. Es una herramienta interna reservada al propietario y se utiliza directamente desde su código fuente.
+
+ASP-B no se compila, no se empaqueta como ejecutable distribuible y no forma parte de la pareja entregada al usuario. Su ejecución requiere el entorno de desarrollo y el intérprete/dependencias definidos para la herramienta. El código fuente de ASP-B permanece privado y no se entrega al usuario final.
+
+ASP-B no es ASP-X ni ASP-R y no participa en las operaciones de aseguramiento o recuperación de archivos del usuario.
+
+## 2. Objetivo
+
+ASP-B coordina el proceso controlado de fabricación de parejas ASP-X/ASP-R. Su responsabilidad es producir artefactos distribuibles verificables, registrar su identidad y conservar exactamente la pareja fabricada para futuras reentregas.
+
+La fabricación de los artefactos de destino debe cumplir el requisito de compilación nativa. ASP-B no debe convertir la fabricación cruzada en una alternativa al uso del sistema operativo y hardware correspondientes a cada plataforma y arquitectura objetivo.
+
+## 3. Actor y control de acceso
+
+- El único actor autorizado para utilizar ASP-B es el propietario.
+- ASP-B y sus fuentes, configuración interna, herramientas auxiliares y registros no se distribuyen al usuario.
+- Los procesos de fabricación deben ejecutarse con permisos mínimos suficientes.
+- ASP-B no debe incluir secretos de producción en el código fuente ni en los registros ordinarios.
+- La autorización de uso de ASP-B es independiente de las licencias que ASP-X valide durante su operación.
+
+La autenticación del propietario, el almacenamiento de credenciales y la protección del entorno de fabricación quedan sujetos a una especificación de seguridad interna.
+
+## 4. Responsabilidades
+
+ASP-B coordina, como mínimo:
+
+1. Selección explícita de la versión de ASP.
+2. Selección de plataforma y arquitectura objetivo.
+3. Validación de disponibilidad e integridad de los recursos de entrada.
+4. Comprobación del entorno nativo de fabricación.
+5. Preparación y ejecución del proceso de fabricación de ASP-X y ASP-R.
+6. Asignación de un identificador único de copia.
+7. Incorporación de metadatos de versión e identificación de copia.
+8. Verificación de que ambos artefactos forman una pareja coherente.
+9. Cálculo y comprobación de identificadores de integridad de los artefactos.
+10. Registro de fabricación.
+11. Archivo inmutable de la pareja exacta.
+12. Publicación interna como disponible para entrega, solo tras completar y verificar todos los pasos anteriores.
+13. Localización y reentrega de una copia previamente archivada, sin reconstruirla.
+
+ASP-B coordina estas operaciones; no debe implementar por sí mismo algoritmos criptográficos de fscryptography ni alterar el comportamiento funcional de ASP-X/ASP-R.
+
+## 5. Fabricación nativa
+
+Cada artefacto debe fabricarse en un entorno nativo correspondiente a su plataforma y arquitectura objetivo. ASP-B debe identificar y registrar, como mínimo, el sistema operativo, la arquitectura, la versión del entorno de fabricación y las herramientas relevantes.
+
+No debe declarar como nativa una fabricación cruzada ni ocultar que el entorno no corresponde al objetivo.
+
+Si ASP-B se ejecuta desde un entorno que no coincide con el objetivo, debe delegar la fabricación a un entorno nativo autorizado y verificar el resultado recibido. Esa delegación no elimina el requisito de que la fabricación efectiva ocurra en el sistema operativo y hardware correspondientes.
+
+Las plataformas y arquitecturas admitidas se habilitarán únicamente después de definir sus procedimientos y superar las pruebas de fabricación.
+
+## 6. Pareja y ciclo de fabricación
+
+La unidad indivisible de fabricación es la pareja formada por ASP-X y ASP-R de la misma versión. Ambos artefactos comparten el mismo identificador de copia.
+
+Estados mínimos:
+
+- `REQUESTED`: solicitud de fabricación creada.
+- `VALIDATING`: comprobaciones previas en curso.
+- `BUILDING`: fabricación en curso.
+- `VERIFYING`: validación de artefactos y correspondencia.
+- `ARCHIVING`: conservación de los artefactos exactos.
+- `REGISTERING`: registro de la fabricación.
+- `AVAILABLE`: pareja completa, archivada y registrada, lista para entrega.
+- `FAILED`: proceso fallido; no distribuible.
+- `INTERRUPTED`: proceso interrumpido; requiere reconciliación antes de reanudarse o descartarse.
+
+No se permite que un artefacto aislado o una pareja incompleta alcance el estado `AVAILABLE`.
+
+El procedimiento de recuperación ante interrupciones debe verificar el estado real de los artefactos y del registro antes de continuar. No debe reutilizar un identificador de copia si la fabricación ya produjo artefactos asociados a él.
+
+## 7. Identidad, metadatos e integridad
+
+Cada pareja fabricada recibe un identificador único e irrepetible. La identificación se incorpora a ambos artefactos junto con la versión de software.
+
+ASP-B debe producir un manifiesto interno que relacione:
+
+- Identificador de copia.
+- Versión de ASP.
+- Identidad de ASP-X y ASP-R.
+- Plataforma y arquitectura objetivo.
+- Identidad del entorno de fabricación.
+- Hash criptográfico de cada artefacto.
+- Resultado de las verificaciones.
+- Estado de archivo y registro.
+
+El algoritmo de hash, el formato del manifiesto y su mecanismo de protección se definirán en el diseño técnico. El manifiesto interno no debe contener claves de usuario ni secretos de licencia.
+
+Los metadatos de identificación no sustituyen los mecanismos de verificación criptográfica de los archivos asegurados por fscryptography.
+
+## 8. Archivo y reentrega
+
+ASP-B debe conservar los artefactos exactos que se entregaron. La estructura conceptual se define en [manufacturing.md](manufacturing.md).
+
+Una reentrega recupera la pareja archivada por su identificador de copia y verifica su integridad antes de ponerla a disposición del propietario. No se vuelve a compilar una versión histórica para simular la copia original.
+
+La política de respaldo, redundancia, retención y recuperación del archivo se definirá por separado.
+
+## 9. Registro
+
+ASP-B registra las transiciones de estado y el resultado de cada fabricación. El registro es privado, pertenece al propietario y no se entrega con ASP-X/ASP-R.
+
+El registro no es una dependencia operativa de ASP-R: la recuperación de archivos previamente asegurados no debe requerir acceso al registro interno ni a ASP-B.
+
+La tecnología del registro —archivo estructurado o base de datos NoSQL— queda pendiente de decisión.
+
+## 10. Pruebas de ASP-B
+
+Las pruebas de ASP-B se ejecutarán desde el código fuente y en entornos de prueba aislados. Como mínimo deben verificar:
+
+- Validación de versiones y objetivos.
+- Rechazo de entornos no nativos.
+- Asignación única de identificadores.
+- Asociación de una misma identidad a ASP-X y ASP-R.
+- Rechazo de parejas con versiones distintas.
+- Verificación de hashes y metadatos.
+- Transiciones válidas de estado.
+- Ausencia de estado disponible ante fallo o interrupción.
+- Archivo exacto y reentrega de los mismos bytes.
+- Detección de alteración, pérdida o sustitución de artefactos archivados.
+- Reconciliación segura de procesos interrumpidos.
+- Ausencia de secretos en registros y manifiestos.
+
+Las pruebas unitarias no ejecutarán una fabricación real ni accederán a credenciales, licencias o archivos de producción. Las pruebas de fabricación nativa utilizarán artefactos de prueba y entornos desechables.
+
+## 11. Decisiones pendientes
+
+- Estructura del código fuente y módulos internos de ASP-B.
+- Interfaz de uso del propietario.
+- Método de autenticación y autorización.
+- Mecanismo de delegación a entornos nativos.
+- Herramientas de compilación y empaquetado por objetivo.
+- Formato y algoritmo de identificación de copias.
+- Hash, manifiesto y protección de integridad.
+- Tecnología del registro.
+- Reconciliación, respaldo y retención del archivo.
+- Flujo de aprobación y entrega al usuario.
