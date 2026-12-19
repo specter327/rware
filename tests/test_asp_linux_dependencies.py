@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import datetime, timezone
 
 from rware.asp.core.storage import classify_volume, normalize_storage_snapshot
@@ -74,8 +75,15 @@ def test_unresolved_system_path_is_reported_and_scan_stays_incomplete():
         path_exists=lambda path: True,
         realpath=lambda path: "/outside/unmapped",
     )
+    sample = snapshot()
+    sample = replace(
+        sample,
+        mount_observations=tuple(
+            item for item in sample.mount_observations if item.mount_point != "/"
+        ),
+    )
     result = provider.assess(
-        snapshot(), "run", "gnu-linux.test.v1", NOW,
+        sample, "run", "gnu-linux.test.v1", NOW,
         system_paths=("/",), home_paths=(),
     )
 
