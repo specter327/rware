@@ -2,7 +2,7 @@
 
 ## 1. Principios de seguridad
 
-ASP opera exclusivamente a nivel de archivos y delega el procesamiento criptográfico en fscryptography. ASP-X debe escanear ampliamente las unidades seleccionadas y asegurar todos los archivos elegibles, no solo una selección manual o una lista limitada de archivos de usuario. La clasificación debe excluir o proteger aquellos archivos cuya transformación pueda comprometer el arranque, la estabilidad o las funciones esenciales del sistema operativo. ASP-R debe escanear las unidades seleccionadas y detectar automáticamente los archivos asegurados, sin selección individual.
+ASP opera exclusivamente a nivel de archivos y delega el procesamiento criptográfico en fscryptography. ASP-X debe escanear ampliamente las unidades seleccionadas y asegurar todos los archivos elegibles, incluidos los datos internos de aplicaciones. Las bases de datos, credenciales, secretos y configuraciones de aplicaciones no son categorías de exclusión. La clasificación solo debe proteger los archivos cuya transformación pueda comprometer el arranque, la estabilidad o las funciones esenciales del sistema operativo. Una condición de uso activo que impida obtener una vista consistente puede aplazar temporalmente el archivo, pero no excluirlo permanentemente. ASP-R debe escanear las unidades seleccionadas y detectar automáticamente los archivos asegurados, sin selección individual.
 
 La selección de una unidad no constituye autorización para modificar sectores, particiones ni el volumen como dispositivo de bloques. Antes de iniciar una operación, ASP debe resolver y validar los parámetros, delimitar el ámbito efectivo y comunicarlo al usuario.
 
@@ -14,7 +14,7 @@ La selección de una unidad no constituye autorización para modificar sectores,
 - Aplicar una vista previa del alcance y confirmación explícita cuando la operación pueda afectar a un conjunto amplio de archivos.
 - Evitar seguir enlaces simbólicos o atravesar límites de recorrido de forma que se amplíe inadvertidamente el alcance autorizado.
 
-La política de clasificación establece las categorías, el comportamiento conservador ante incertidumbre, los perfiles Windows y GNU/Linux y las pruebas mínimas. Ninguna plataforma debe declararse compatible hasta validar su perfil correspondiente.
+La política de clasificación establece las categorías, el tratamiento obligatorio de datos de aplicaciones y las pruebas mínimas. Windows y GNU/Linux disponen de perfiles separados en [profiles/windows.md](profiles/windows.md) y [profiles/gnu-linux.md). Ninguna plataforma debe declararse compatible hasta validar su propio perfil.
 
 ## 3. Recuperación y custodia de claves
 
