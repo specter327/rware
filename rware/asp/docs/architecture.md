@@ -1,0 +1,64 @@
+# ASP — Arquitectura del producto
+
+## 1. Propósito
+
+ASP es un producto compuesto por dos aplicaciones complementarias: ASP-X (ASP Executor), que asegura archivos, y ASP-R (ASP Recovery), que recupera los archivos asegurados por la pareja compatible.
+
+ASP coordina la selección, validación, preparación y ejecución de las operaciones. El procesamiento criptográfico de contenido se delega en la biblioteca fscryptography.
+
+## 2. Límites de responsabilidad
+
+- **ASP-X:** identifica el conjunto de archivos autorizado, valida los parámetros efectivos y ejecuta el aseguramiento mediante fscryptography.
+- **ASP-R:** identifica archivos asegurados compatibles y ejecuta su recuperación mediante fscryptography.
+- **fscryptography:** proporciona las operaciones criptográficas y las garantías de procesamiento de archivos. ASP no debe reimplementar esos mecanismos.
+- **Capa de interfaz:** expone las modalidades CLI y web sin alterar las reglas de seguridad ni el contrato de ejecución.
+
+ASP y fscryptography deben permanecer desacoplados: ASP consume la API pública de la biblioteca y no depende de sus módulos internos.
+
+## 3. Unidad de operación
+
+La unidad de operación es siempre el archivo. Una unidad de almacenamiento seleccionada es únicamente un ámbito de descubrimiento de archivos; no es un objetivo de cifrado de bloques.
+
+ASP no debe abrir dispositivos de bloques ni modificar sectores, particiones, tablas de particiones o estructuras de sistemas de archivos en bruto. El recorrido y procesamiento deben limitarse a archivos de usuario autorizados.
+
+## 4. Versionado y correspondencia
+
+ASP-X y ASP-R se fabrican y distribuyen como una pareja de la misma versión entera: v1, v2, v3, etc.
+
+- Cada versión es una línea de producto identificable y no se presupone compatibilidad entre versiones.
+- ASP-R de una versión solo recupera archivos producidos por la versión correspondiente de ASP-X.
+- Cada pareja distribuida debe conservarse como artefacto inmutable para permitir la recuperación histórica.
+- No se sustituirán las parejas antiguas por una única pareja más reciente.
+
+## 5. Plataformas y artefactos previstos
+
+| Plataforma | ASP-X | ASP-R |
+| --- | --- | --- |
+| Windows | aspx.exe | aspr.exe |
+| GNU/Linux | aspx | aspr |
+| Termux / Android | aspx.py | aspr.py |
+
+Windows y GNU/Linux son las plataformas iniciales de validación. macOS queda fuera del soporte inicial y requerirá validación específica antes de declararse compatible.
+
+Los artefactos se prepararán para distribución portable y autocontenida. PyInstaller y la compilación nativa podrán utilizarse según la plataforma. Los scripts de Termux podrán apoyarse en una preparación automática del entorno.
+
+## 6. Metadatos de fabricación
+
+Los programas y los archivos procesados portarán metadatos que incluyan, como mínimo, la versión de software y la identificación de copia generada durante la fabricación.
+
+El formato, ubicación, integridad, privacidad y procedimiento de validación de esos metadatos quedan pendientes de especificación técnica. Los metadatos de control no deben confundirse con la evidencia criptográfica de que un archivo está asegurado ni sustituir las verificaciones de fscryptography.
+
+## 7. Componentes internos
+
+El diseño deberá mantener separados, como mínimo, los siguientes ámbitos:
+
+- Interfaz de usuario y CLI/web.
+- Resolución y validación de parámetros de ejecución.
+- Descubrimiento y selección de archivos.
+- Orquestación de ASP-X y ASP-R.
+- Integración con fscryptography.
+- Identidad de versión y copia de fabricación.
+- Licenciamiento y validación local.
+- Registro, progreso, cancelación y reporte de resultados.
+
+Esta separación es conceptual; los módulos y paquetes concretos se definirán durante el diseño técnico de v1.
