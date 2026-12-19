@@ -2,18 +2,19 @@
 
 ## 1. Propósito
 
-ASP es un producto compuesto por dos aplicaciones complementarias: ASP-X (ASP Executor), que asegura archivos, y ASP-R (ASP Recovery), que recupera los archivos asegurados por la pareja compatible.
+ASP es un producto compuesto por dos aplicaciones complementarias: ASP-X (ASP Executor), que asegura archivos, y ASP-R (ASP Recovery), que recupera los archivos asegurados por la pareja compatible. ASP-B (ASP Builder) es la herramienta privada que utiliza el propietario para fabricar y conservar las parejas distribuibles.
 
 ASP coordina la selección, validación, preparación y ejecución de las operaciones. El procesamiento criptográfico de contenido se delega en la biblioteca fscryptography.
 
-## 2. Límites de responsabilidad
+## 2. Aplicaciones y límites de responsabilidad
 
 - **ASP-X:** identifica el conjunto de archivos autorizado, valida los parámetros efectivos y ejecuta el aseguramiento mediante fscryptography.
 - **ASP-R:** identifica archivos asegurados compatibles y ejecuta su recuperación mediante fscryptography.
+- **ASP-B:** aplicación privada de fabricación, ejecutada directamente desde código fuente por el propietario. Coordina la fabricación, identificación, verificación, registro, archivo y reentrega de parejas ASP-X/ASP-R. No se compila ni se distribuye.
 - **fscryptography:** proporciona las operaciones criptográficas y las garantías de procesamiento de archivos. ASP no debe reimplementar esos mecanismos.
-- **Capa de interfaz:** expone las modalidades CLI y web sin alterar las reglas de seguridad ni el contrato de ejecución.
+- **Capa de interfaz:** expone las modalidades de ASP-X y ASP-R sin alterar las reglas de seguridad ni el contrato de ejecución.
 
-ASP y fscryptography deben permanecer desacoplados: ASP consume la API pública de la biblioteca y no depende de sus módulos internos.
+ASP-B no forma parte de la pareja distribuida y no interviene en el aseguramiento ni recuperación del usuario. ASP y fscryptography deben permanecer desacoplados: ASP consume la API pública de la biblioteca y no depende de sus módulos internos.
 
 ## 3. Unidad de operación
 
@@ -29,6 +30,7 @@ ASP-X y ASP-R se fabrican y distribuyen como una pareja de la misma versión ent
 - ASP-R de una versión solo recupera archivos producidos por la versión correspondiente de ASP-X.
 - Cada pareja distribuida debe conservarse como artefacto inmutable para permitir la recuperación histórica.
 - No se sustituirán las parejas antiguas por una única pareja más reciente.
+- ASP-B y sus versiones internas no forman parte del versionado distribuible de ASP-X/ASP-R; su compatibilidad con los formatos y procesos de fabricación se controlará internamente.
 
 ## 5. Plataformas y artefactos previstos
 
@@ -54,26 +56,25 @@ El formato, ubicación, integridad, privacidad y procedimiento de validación de
 
 El diseño deberá mantener separados, como mínimo, los siguientes ámbitos:
 
-- Interfaz de usuario y CLI/web.
+- Interfaz y lógica de ASP-B.
+- Interfaz de usuario y CLI/web de ASP-X y ASP-R.
 - Resolución y validación de parámetros de ejecución.
 - Descubrimiento y selección de archivos.
 - Orquestación de ASP-X y ASP-R.
 - Integración con fscryptography.
 - Identidad de versión y copia de fabricación.
 - Licenciamiento y validación local.
-- Registro, progreso, cancelación y reporte de resultados.
+- Registro, progreso, cancelación y reporte.
 
-Esta separación es conceptual; los módulos y paquetes concretos se definirán durante el diseño técnico de v1.
+Esta separación es conceptual; los módulos y paquetes concretos se definirán durante el diseño técnico de v1. ASP-B tendrá su propio ciclo de vida privado y no se incluirá en los artefactos distribuibles.
 
-## 8. Fabricación de copias
+## 8. Fabricación de copias y ASP-B
 
-La fabricación de software distribuible se realizará mediante una herramienta interna de uso exclusivo del propietario y mediante compilación nativa. Para fabricar una pareja destinada a una plataforma y arquitectura determinadas, el propietario deberá utilizar el sistema operativo y el hardware correspondientes a ese objetivo. El propietario seleccionará la versión y el sistema producirá una pareja ASP-X/ASP-R de esa misma versión, asignándole una identificación única de copia.
+ASP-B es la aplicación interna que ejecuta el propietario desde código fuente. No se compila, empaqueta ni entrega al usuario. Su función es coordinar la fabricación nativa de ASP-X/ASP-R, asignar una identidad única de copia, incorporar metadatos, verificar la pareja, registrar el resultado y conservar los artefactos exactos para su reentrega.
 
-La pareja fabricada se registrará en un registro interno antes de quedar disponible para entrega. El registro podrá residir en un archivo o en una base de datos NoSQL; la elección tecnológica se mantiene pendiente.
+El propietario selecciona la versión y el objetivo. La fabricación efectiva de cada artefacto debe ocurrir en el sistema operativo y hardware correspondientes a su plataforma y arquitectura. ASP-B no puede declarar como nativa una fabricación cruzada. Si coordina entornos remotos, debe comprobar y registrar la identidad del entorno nativo que realizó la fabricación.
 
-La herramienta de fabricación y el registro son componentes internos y no forman parte del software entregado al usuario. El propietario podrá distribuir la pareja producida una vez que su fabricación y registro hayan concluido correctamente.
-
-La arquitectura deberá separar la selección de versión, la fabricación de artefactos, la asignación de identidad, el registro y la entrega, de modo que un fallo parcial no convierta artefactos incompletos en una pareja distribuible.
+Los estados, responsabilidades, controles y pruebas de ASP-B se especifican en [builder.md](builder.md). La estructura del archivo y el registro de copias se detallan en [manufacturing.md](manufacturing.md).
 
 ## 9. Separación agnóstica y dependiente de plataforma
 
@@ -98,3 +99,12 @@ La arquitectura extensible no declara soporte automático para macOS ni para otr
 El descubrimiento común utilizará psutil mediante un adaptador encapsulado. psutil aporta información sobre particiones montadas, puntos de montaje, sistemas de archivos y uso disponible; no determina por sí misma si una unidad es principal o secundaria.
 
 Los proveedores de plataforma combinan esa información con evidencia nativa y funcional para identificar la instalación del sistema operativo, el entorno de usuarios y las dependencias distribuidas entre volúmenes. El contrato y el procedimiento se detallan en [storage-discovery.md](storage-discovery.md).
+
+## 12. Integración continua y pruebas
+
+ASP utilizará GitHub Actions y runners nativos de Windows y GNU/Linux para validar continuamente el núcleo, los contratos, los proveedores y las aplicaciones a medida que se implementen.
+
+La CI de ASP será independiente de las pruebas existentes de rware y no se considerará prueba de compatibilidad una ejecución en una plataforma distinta de la que implementa el proveedor. Los workflows, matrices, niveles de prueba, políticas de seguridad y criterios de aceptación se definen en [ci-testing.md](ci-testing.md).
+
+Los cambios de código deben superar las pruebas obligatorias de su ámbito antes de considerarse validados. Los cambios documentales podrán ejecutar validaciones documentales mientras los componentes funcionales correspondientes aún no existan.
+
