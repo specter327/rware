@@ -45,14 +45,16 @@ Queda fuera del alcance de ASP operar directamente sobre:
 
 La selección de una unidad de almacenamiento únicamente delimita el conjunto de archivos que ASP podrá examinar y procesar. No autoriza operaciones de cifrado sobre la estructura de la unidad ni sobre sus sectores.
 
-Las operaciones de ASP-X y ASP-R deberán respetar los límites del sistema de archivos y excluir los recursos que no correspondan a archivos de usuario autorizados.
+ASP-X deberá escanear de forma amplia los archivos de las unidades seleccionadas y asegurar todos los que resulten elegibles conforme a la política de clasificación y protección del sistema operativo. Se excluirán o protegerán los archivos cuya transformación pueda comprometer el arranque, la estabilidad o las funciones esenciales del sistema. ASP-R escaneará la unidad seleccionada y detectará automáticamente los archivos asegurados, sin exigir selección individual. Ambas aplicaciones respetarán los límites del sistema de archivos.
 
 ## 5. Relación entre ASP-X y ASP-R
 
 ASP se compone de dos aplicaciones distribuibles:
 
-- **ASP-X (ASP Executor):** asegura los archivos autorizados.
-- **ASP-R (ASP Recovery):** recupera los archivos asegurados.
+- **ASP-X (ASP Executor):** escanea las unidades seleccionadas y asegura automáticamente todos los archivos elegibles, protegiendo los componentes necesarios para mantener operativo el sistema operativo. Su interfaz será CLI o ejecución sin interfaz.
+- **ASP-R (ASP Recovery):** escanea las unidades seleccionadas, detecta automáticamente los archivos asegurados y los recupera sin selección individual. Ofrece CLI y WebGUI.
+
+ASP-X requiere una licencia vigente. ASP-R puede recuperar archivos aunque la licencia de ASP-X haya expirado; la recuperación sigue requiriendo la clave criptográfica correcta y una versión compatible.
 
 Ambas aplicaciones constituyen una pareja de la misma versión exacta. La versión de ASP-R debe corresponder exactamente con la versión de ASP-X que generó los archivos que se van a recuperar.
 
