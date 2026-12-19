@@ -63,18 +63,11 @@ ASP-X está orientado a ejecución mediante CLI o sin interfaz. No tendrá WebGU
 
 ### 4.2 Clasificación y protección del sistema operativo
 
-La política de clasificación es una condición central del producto, no una optimización opcional. El propósito es alcanzar la máxima cobertura posible sin inutilizar el sistema operativo.
+La clasificación es obligatoria y debe seguir la política normativa de [classification-policy.md](classification-policy.md). Esta política define los resultados de clasificación, el orden de evaluación, las categorías protegidas, el tratamiento de archivos de usuario, los perfiles por plataforma y las pruebas requeridas.
 
-Como mínimo, la clasificación deberá distinguir:
+ASP-X debe asegurar todos los archivos clasificados como ELIGIBLE. Debe proteger u omitir los archivos PROTECTED, ACTIVE, UNSUPPORTED y UNKNOWN, y reportar los errores de inspección como ERROR. La ausencia de evidencia de criticidad no constituye por sí sola evidencia suficiente de elegibilidad.
 
-1. Archivos elegibles para aseguramiento.
-2. Archivos del sistema que pueden permanecer accesibles y funcionales sin transformación.
-3. Archivos críticos protegidos cuya transformación podría afectar el arranque, inicio de sesión, servicios esenciales, controladores, bibliotecas en uso, actualizaciones o mecanismos de recuperación.
-4. Archivos que no pueden evaluarse de forma fiable y que, por seguridad, deben omitirse.
-
-Los criterios concretos por sistema operativo, versión, ubicación, permisos, procesos y tipos de archivo deberán documentarse y probarse antes de declarar soporte para esa plataforma. Ante una clasificación ambigua o una dependencia operacional no resuelta, ASP-X debe priorizar la continuidad del sistema y omitir el archivo, dejando constancia del motivo.
-
-La exclusión de un archivo no equivale a afirmar que el archivo no pertenece al ámbito general del producto; significa que no es seguro transformarlo bajo las condiciones actuales.
+Cada plataforma y versión declarada compatible debe contar con un perfil de clasificación versionado y validado. Hasta completar ese perfil, ASP-X debe operar de forma conservadora y no transformar archivos cuya elegibilidad no pueda justificarse.
 
 ### 4.3 Licencia de ASP-X
 
@@ -201,7 +194,7 @@ Las pruebas iniciales deben ejecutarse en entornos controlados y desechables, co
 
 Esta especificación fija el comportamiento esperado, pero no determina todavía los mecanismos concretos. Antes de implementar v1 deberán definirse:
 
-- Política de clasificación por sistema operativo y plataforma, incluyendo rutas, procesos, servicios y archivos esenciales protegidos.
+- Completar y validar los perfiles de plataforma definidos en classification-policy.md, incluyendo rutas, procesos, servicios y archivos esenciales protegidos.
 - Definición precisa de unidad principal y unidades admitidas por --all-units.
 - Tratamiento de archivos abiertos, bloqueados, dispersos, grandes, de sistema, ocultos, temporales y con atributos especiales.
 - Formato y ubicación de metadatos de versión e identificación de copia en los archivos.
