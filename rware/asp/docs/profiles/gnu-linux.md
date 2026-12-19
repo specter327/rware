@@ -318,3 +318,12 @@ Cuando una ruta funcional se resuelve a un volumen observado, emite evidencia po
 La implementación no demuestra que los demás volúmenes sean exclusivamente de datos. No emite evidencia negativa de dependencia ni `data_only=true`. El análisis de servicios/controladores, configuración de arranque completa, almacenes de autenticación y perfiles redirigidos sigue pendiente; el resultado global permanece incompleto y los volúmenes sin evidencia positiva permanecen UNKNOWN.
 
 El detalle de alcance y limitaciones de la implementación actual se especifica en [dependency-evidence-linux.md](dependency-evidence-linux.md). La especificación de ampliación operativa, todavía pendiente de implementación, se encuentra en [dependency-evidence-linux-operational.md](dependency-evidence-linux-operational.md).
+
+## 13. Matriz de distribuciones y declaración de compatibilidad
+
+Este perfil no declara soporte genérico para GNU/Linux. La selección de distribuciones, versiones, arquitecturas y configuraciones se rige por [gnu-linux-distribution-matrix.md](../gnu-linux-distribution-matrix.md).
+
+La matriz define los estados de soporte, el descriptor de plataforma, los requisitos de cada perfil, las pruebas necesarias y el proceso de aprobación. Hasta que el propietario seleccione y apruebe una combinación concreta, su estado permanece `UNSELECTED` o el estado de trabajo que corresponda.
+
+La ejecución de pruebas en `ubuntu-latest` no demuestra compatibilidad con todas las distribuciones. Las derivadas, versiones y arquitecturas requieren validación independiente o una justificación explícita dentro de un perfil versionado. La falta de una capacidad obligatoria mantiene la clasificación en `UNKNOWN`; no autoriza a clasificar una unidad como `SECONDARY`.
+
