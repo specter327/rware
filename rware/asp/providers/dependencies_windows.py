@@ -6,6 +6,7 @@ import ctypes
 import ntpath
 import os
 import platform
+import re
 
 from ..core.models import EvidenceConfidence, EvidenceOutcome, EvidenceRecord, EvidenceSource
 from .dependencies import DependencyAssessmentResult
@@ -16,10 +17,11 @@ class WindowsSystemDependencyProvider:
 
     provider_id = "asp.dependencies.windows.profile"
 
-    def __init__(self, path_provider=None, kernel32=None, userenv=None):
+    def __init__(self, path_provider=None, kernel32=None, userenv=None, dependency_provider=None):
         if os.name != "nt" and path_provider is None:
             raise OSError("WindowsSystemDependencyProvider requires Windows")
         self._path_provider = path_provider
+        self._dependency_provider = dependency_provider
         if path_provider is None:
             self._kernel32 = kernel32 or ctypes.WinDLL("kernel32", use_last_error=True)
             self._userenv = userenv or ctypes.WinDLL("userenv", use_last_error=True)
@@ -73,6 +75,129 @@ class WindowsSystemDependencyProvider:
         return paths
 
     @staticmethod
+    def _extract_executable(command):
+        if not isinstance(command, str) or not command.strip():
+            return None
+        value = command.strip()
+        if value.startswith('"'):
+            match = re.match(r'^"([^"]+)"', value)
+            return match.group(1) if match else None
+        return value.split(None, 1)[0]
+
+    def _native_dependency_paths(self, base_paths):
+        """Read configured Windows dependencies without opening file contents."""
+        import winreg
+
+        paths = dict(base_paths)
+        windows_dir = base_paths["WINDOWS_DIRECTORY"]
+        system_dir = base_paths["SYSTEM_DIRECTORY"]
+        registry = winreg.ConnectRegistry(None, winreg.HKEY_LOCAL_MACHINE)
+
+        def read_value(key, name, default=None):
+            try:
+                return winreg.QueryValueEx(key, name)[0]
+            except OSError:
+                return default
+
+        profile_key = winreg.OpenKey(
+            registry,
+            r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList",
+        )
+        try:
+            index = 0
+            while True:
+                try:
+                    sid = winreg.EnumKey(profile_key, index)
+                except OSError:
+                    break
+                index += 1
+                try:
+                    with winreg.OpenKey(profile_key, sid) as item:
+                        profile_path = read_value(item, "ProfileImagePath")
+                    if isinstance(profile_path, str) and profile_path:
+                        paths["USER_PROFILE:" + sid] = self._expand_environment_path(
+                            profile_path, windows_dir
+                        )
+                except OSError:
+                    continue
+        finally:
+            winreg.CloseKey(profile_key)
+
+        services_key = winreg.OpenKey(
+            registry, r"SYSTEM\CurrentControlSet\Services"
+        )
+        try:
+            index = 0
+            while True:
+                try:
+                    service_name = winreg.EnumKey(services_key, index)
+                except OSError:
+                    break
+                index += 1
+                try:
+                    with winreg.OpenKey(services_key, service_name) as item:
+                        image_path = read_value(item, "ImagePath")
+                        if isinstance(image_path, str):
+                            executable = self._extract_executable(image_path)
+                            if executable:
+                                paths["SERVICE_IMAGE:" + service_name] = (
+                                    self._expand_environment_path(executable, windows_dir)
+                                )
+                        try:
+                            with winreg.OpenKey(item, "Parameters") as parameters:
+                                service_dll = read_value(parameters, "ServiceDll")
+                            if isinstance(service_dll, str) and service_dll:
+                                paths["SERVICE_DLL:" + service_name] = (
+                                    self._expand_environment_path(service_dll, windows_dir)
+                                )
+                        except OSError:
+                            pass
+                except OSError:
+                    continue
+        finally:
+            winreg.CloseKey(services_key)
+
+        memory_key = winreg.OpenKey(
+            registry,
+            r"SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management",
+        )
+        try:
+            pagefiles = read_value(memory_key, "PagingFiles", ())
+            for index, item in enumerate(pagefiles if isinstance(pagefiles, (tuple, list)) else ()):
+                pagefile = str(item).strip().split(None, 1)[0]
+                if pagefile:
+                    paths[f"PAGEFILE:{index}"] = pagefile
+        finally:
+            winreg.CloseKey(memory_key)
+
+        config_dir = ntpath.join(system_dir, "config")
+        for hive in ("SYSTEM", "SOFTWARE", "SAM", "SECURITY", "DEFAULT"):
+            paths["SYSTEM_HIVE:" + hive] = ntpath.join(config_dir, hive)
+
+        paths["HIBERNATION_FILE"] = ntpath.join(windows_dir, "hiberfil.sys")
+        return paths
+
+    def _expand_environment_path(self, path, windows_dir):
+        if path.startswith(r"\SystemRoot\"):
+            return ntpath.join(windows_dir, path[len(r"\SystemRoot\"):])
+        if path.startswith(r"\??\"):
+            path = path[4:]
+        if os.name == "nt" and self._path_provider is None:
+            function = self._kernel32.ExpandEnvironmentStringsW
+            function.argtypes = [
+                ctypes.c_wchar_p, ctypes.POINTER(ctypes.c_wchar), ctypes.c_uint
+            ]
+            function.restype = ctypes.c_uint
+            size = 32768
+            buffer = ctypes.create_unicode_buffer(size)
+            result = function(path, buffer, size)
+            if result and result <= size:
+                return buffer.value
+        return path.replace("%SystemRoot%", windows_dir).replace(
+            "%SYSTEMROOT%", windows_dir
+        )
+
+    @staticmethod
     def _normalize(path):
         normalized = ntpath.normcase(ntpath.normpath(path))
         drive, tail = ntpath.splitdrive(normalized)
@@ -108,9 +233,16 @@ class WindowsSystemDependencyProvider:
         if observed_at.tzinfo is None or observed_at.utcoffset() is None:
             raise ValueError("observed_at must be timezone-aware")
 
-        discovered = dict(paths if paths is not None else (
-            self._path_provider() if self._path_provider is not None else self._native_paths()
-        ))
+        if paths is not None:
+            discovered = dict(paths)
+        elif self._path_provider is not None:
+            discovered = dict(self._path_provider())
+        else:
+            discovered = self._native_paths()
+            if self._dependency_provider is not None:
+                discovered.update(self._dependency_provider(discovered))
+            else:
+                discovered = self._native_dependency_paths(discovered)
         required = {"WINDOWS_DIRECTORY", "SYSTEM_DIRECTORY", "USER_PROFILES_ROOT"}
         missing = sorted(required - discovered.keys())
         issues = [f"REQUIRED_SYSTEM_PATH_UNAVAILABLE:{name}" for name in missing]
@@ -176,8 +308,8 @@ class WindowsSystemDependencyProvider:
                 "primary_volume_count": len(dependencies),
                 "queried_path_count": len(discovered),
                 "unassessed_categories": [
-                    "UEFI_AND_BIOS_BOOT_CHAIN",
-                    "BCD_BOOT_CONFIGURATION",
+                    "BCD_AND_BOOT_VOLUME_CORRELATION",
+                    "UEFI_ESP_AND_BIOS_MBR_BOOT_CHAIN",
                     "SYSTEM_SERVICES_AND_DRIVERS",
                     "SYSTEM_AUTHENTICATION_AND_SECURITY_STORES",
                     "REDIRECTED_ROAMING_AND_MOBILE_USER_PROFILES",
