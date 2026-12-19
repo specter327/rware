@@ -420,8 +420,8 @@ class OperationResult:
             _time(self.finished_at, "finished_at")
             if self.finished_at < self.started_at:
                 raise ValueError("finished_at precedes started_at")
-        if self.status is OperationStatus.SUCCESS and (self.issues or not self.summary.complete):
-            raise ValueError("SUCCESS requires complete results and no issues")
+        if self.status is OperationStatus.SUCCESS and (any(issue.severity in {IssueSeverity.ERROR, IssueSeverity.CRITICAL} for issue in self.issues) or not self.summary.complete):
+            raise ValueError("SUCCESS requires complete results and no errors")
         if self.status is OperationStatus.PARTIAL and self.summary.complete:
             raise ValueError("PARTIAL cannot have a complete summary")
         if self.continuation is ContinuationDecision.CONTINUE and not self.summary.complete:
