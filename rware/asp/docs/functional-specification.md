@@ -63,7 +63,7 @@ ASP-X está orientado a ejecución mediante CLI o sin interfaz. No tendrá WebGU
 
 ### 4.2 Clasificación y protección del sistema operativo
 
-La clasificación es obligatoria y debe seguir la política normativa de [classification-policy.md](classification-policy.md). Las bases de datos, credenciales, secretos y configuraciones de aplicaciones son elegibles y no pueden excluirse por categoría, formato, ubicación o sensibilidad. ASP-X debe asegurar todos los archivos clasificados como ELIGIBLE. PROTECTED se reserva para dependencias esenciales del sistema operativo; ACTIVE permite únicamente un aplazamiento temporal cuando no pueda garantizarse una transformación consistente, con reintento posterior. UNSUPPORTED, UNKNOWN y ERROR deben reportarse con motivos identificables.
+La clasificación es obligatoria y debe seguir la política normativa de [classification-policy.md](classification-policy.md). Las bases de datos, credenciales, secretos y configuraciones de aplicaciones son elegibles y no pueden excluirse por categoría, formato, ubicación o sensibilidad. ASP-X debe clasificar primero cada unidad como principal o secundaria y aplicar la política correspondiente. La principal contiene el sistema operativo y el entorno de usuarios; las secundarias contienen exclusivamente datos y admiten un aseguramiento más amplio. ASP-X debe asegurar todos los archivos clasificados como ELIGIBLE. PROTECTED se reserva para dependencias esenciales del sistema operativo; ACTIVE permite únicamente un aplazamiento temporal cuando no pueda garantizarse una transformación consistente, con reintento posterior. UNSUPPORTED, UNKNOWN y ERROR deben reportarse con motivos identificables.
 
 Windows y GNU/Linux deben contar con perfiles independientes, versionados y validados: [perfil Windows](profiles/windows.md) y [perfil GNU/Linux](profiles/gnu-linux.md). Hasta completar el perfil de una plataforma, ASP-X debe operar de forma conservadora respecto de las dependencias del sistema operativo, sin convertir los datos de aplicaciones en una categoría excluida.
 
@@ -193,7 +193,7 @@ Las pruebas iniciales deben ejecutarse en entornos controlados y desechables, co
 Esta especificación fija el comportamiento esperado, pero no determina todavía los mecanismos concretos. Antes de implementar v1 deberán definirse:
 
 - Completar y validar los perfiles de plataforma definidos en classification-policy.md, incluyendo rutas, procesos, servicios y archivos esenciales protegidos.
-- Definición precisa de unidad principal y unidades admitidas por --all-units.
+- Mecanismo verificable para identificar la unidad principal y las unidades secundarias de datos en cada sistema operativo, así como las unidades admitidas por --all-units.
 - Tratamiento de archivos abiertos, bloqueados, dispersos, grandes, de sistema, ocultos, temporales y con atributos especiales.
 - Formato y ubicación de metadatos de versión e identificación de copia en los archivos.
 - Mecanismo de identificación de candidatos y compatibilidad entre versiones.
