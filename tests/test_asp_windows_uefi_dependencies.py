@@ -60,6 +60,8 @@ def test_discover_correlates_boot_current_not_boot_next():
                 "partition_style_name": "GPT",
                 "partition_id_guid": guid,
                 "partition_number": 3,
+                "starting_offset": 2048 * 512,
+                "partition_length": 409600 * 512,
             },
             "correlations": {"consistent": True},
         }
@@ -101,6 +103,8 @@ def test_discover_keeps_ambiguous_partition_unconfirmed():
                 "partition_style_name": "GPT",
                 "partition_id_guid": guid,
                 "partition_number": 3,
+                "starting_offset": 2048 * 512,
+                "partition_length": 409600 * 512,
             },
             "correlations": {"consistent": True},
         }
@@ -114,7 +118,7 @@ def test_discover_keeps_ambiguous_partition_unconfirmed():
     assert "UEFI_BOOT_CURRENT_PARTITION_AMBIGUOUS" in result["issues"]
 
 
-def test_discover_handles_nvrm_permission_failure_conservatively():
+def test_discover_handles_nvram_permission_failure_conservatively():
     def fail(_name):
         raise PermissionError("firmware variable access denied")
     result = WindowsUefiBootEntryProvider(variable_reader=fail).discover({})
