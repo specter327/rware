@@ -40,7 +40,9 @@ ASP-X y ASP-R se fabrican y distribuyen como una pareja de la misma versión ent
 
 Windows y GNU/Linux son las plataformas iniciales de validación. macOS queda fuera del soporte inicial y requerirá validación específica antes de declararse compatible.
 
-Los artefactos se prepararán para distribución portable y autocontenida. PyInstaller y la compilación nativa podrán utilizarse según la plataforma. Los scripts de Termux podrán apoyarse en una preparación automática del entorno.
+Los artefactos se prepararán para distribución portable y autocontenida mediante un proceso de fabricación nativo. El propietario deberá realizar la fabricación de cada objetivo utilizando el sistema operativo y el hardware correspondientes a la plataforma y arquitectura de destino. Por tanto, cada combinación de plataforma y arquitectura requerirá un entorno de fabricación nativo equivalente.
+
+PyInstaller podrá utilizarse como herramienta de empaquetado cuando corresponda, pero no elimina el requisito de fabricar en el entorno nativo del objetivo. Los artefactos de Termux/Android deberán prepararse en un entorno Termux/Android correspondiente al hardware objetivo.
 
 ## 6. Metadatos de fabricación
 
@@ -64,7 +66,7 @@ El diseño deberá mantener separados, como mínimo, los siguientes ámbitos:
 Esta separación es conceptual; los módulos y paquetes concretos se definirán durante el diseño técnico de v1.
 ## 8. Fabricación de copias
 
-La fabricación de software distribuible se realizará mediante una herramienta interna de uso exclusivo del propietario. El propietario seleccionará la versión y el sistema producirá una pareja ASP-X/ASP-R de esa misma versión, asignándole una identificación única de copia.
+La fabricación de software distribuible se realizará mediante una herramienta interna de uso exclusivo del propietario y mediante compilación nativa. Para fabricar una pareja destinada a una plataforma y arquitectura determinadas, el propietario deberá utilizar el sistema operativo y el hardware correspondientes a ese objetivo. El propietario seleccionará la versión y el sistema producirá una pareja ASP-X/ASP-R de esa misma versión, asignándole una identificación única de copia.
 
 La pareja fabricada se registrará en un registro interno antes de quedar disponible para entrega. El registro podrá residir en un archivo o en una base de datos NoSQL; la elección tecnológica se mantiene pendiente.
 
