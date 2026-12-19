@@ -317,4 +317,4 @@ Cuando una ruta funcional se resuelve a un volumen observado, emite evidencia po
 
 La implementación no demuestra que los demás volúmenes sean exclusivamente de datos. No emite evidencia negativa de dependencia ni `data_only=true`. El análisis de servicios/controladores, configuración de arranque completa, almacenes de autenticación y perfiles redirigidos sigue pendiente; el resultado global permanece incompleto y los volúmenes sin evidencia positiva permanecen UNKNOWN.
 
-El detalle de alcance y limitaciones se especifica en [dependency-evidence-linux.md](dependency-evidence-linux.md).
+El detalle de alcance y limitaciones de la implementación actual se especifica en [dependency-evidence-linux.md](dependency-evidence-linux.md). La especificación de ampliación operativa, todavía pendiente de implementación, se encuentra en [dependency-evidence-linux-operational.md](dependency-evidence-linux-operational.md).
