@@ -2,6 +2,7 @@
 from .base import InventoryProvider
 from .dependencies import DependencyAssessmentResult, LinuxSystemDependencyProvider
 from .dependencies_windows import WindowsSystemDependencyProvider
+from .dependencies_windows_operational import WindowsOperationalDependencyProvider
 from .fixture import FixtureProvider
 from .storage import (
     LinuxStorageProvider, MountObservation, StorageDiscoveryProvider,
@@ -13,5 +14,5 @@ __all__ = [
     "StorageSnapshot", "VolumeObservation", "MountObservation",
     "LinuxStorageProvider", "WindowsStorageProvider",
     "DependencyAssessmentResult", "LinuxSystemDependencyProvider",
-    "WindowsSystemDependencyProvider",
+    "WindowsSystemDependencyProvider", "WindowsOperationalDependencyProvider",
 ]
