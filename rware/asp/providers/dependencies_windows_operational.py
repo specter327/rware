@@ -28,7 +28,7 @@ class _QUERY_SERVICE_CONFIGW(ctypes.Structure):
         ("lpBinaryPathName", ctypes.c_wchar_p),
         ("lpLoadOrderGroup", ctypes.c_wchar_p),
         ("dwTagId", ctypes.c_uint32),
-        ("lpDependencies", ctypes.c_wchar_p),
+        ("lpDependencies", ctypes.c_void_p),
         ("lpServiceStartName", ctypes.c_wchar_p),
         ("lpDisplayName", ctypes.c_wchar_p),
     ]
@@ -41,7 +41,7 @@ class WindowsOperationalDependencyProvider:
 
     SC_MANAGER_ENUMERATE_SERVICE = 0x0004
     SERVICE_QUERY_CONFIG = 0x0001
-    SERVICE_WIN32_AND_DRIVER = 0x0000000B
+    SERVICE_WIN32_AND_DRIVER = 0x0000003B
     SERVICE_STATE_ALL = 0x00000003
     SC_ENUM_PROCESS_INFO = 0
     ERROR_MORE_DATA = 234
@@ -121,9 +121,15 @@ class WindowsOperationalDependencyProvider:
                     )
                     for index in range(count.value):
                         name = entries[index].lpServiceName
-                        config = self._query_service_config(advapi, manager, name)
-                        if config:
-                            services.append(config)
+                        try:
+                            config = self._query_service_config(advapi, manager, name)
+                            if config:
+                                services.append(config)
+                        except OSError as exc:
+                            services.append({
+                                "name": name,
+                                "query_error": type(exc).__name__,
+                            })
                     if resume.value == 0:
                         break
                     needed.value = max(needed.value, 4096)
@@ -158,8 +164,23 @@ class WindowsOperationalDependencyProvider:
             if not query(handle, buffer, len(buffer), ctypes.byref(needed)):
                 raise ctypes.WinError(ctypes.get_last_error())
             config = ctypes.cast(buffer, ctypes.POINTER(_QUERY_SERVICE_CONFIGW)).contents
-            raw_dependencies = config.lpDependencies or ""
-            dependencies = tuple(item for item in raw_dependencies.split("\0") if item)
+            dependencies = ()
+            if config.lpDependencies:
+                pointer = ctypes.cast(config.lpDependencies, ctypes.POINTER(ctypes.c_wchar))
+                values = []
+                index = 0
+                current = []
+                while index < 32768:
+                    character = pointer[index]
+                    if not character:
+                        if not current:
+                            break
+                        values.append("".join(current))
+                        current = []
+                    else:
+                        current.append(character)
+                    index += 1
+                dependencies = tuple(values)
             return {
                 "name": name,
                 "binary_path": config.lpBinaryPathName,
@@ -221,6 +242,9 @@ class WindowsOperationalDependencyProvider:
                 issues.append("SCM_SERVICE_RECORD_INVALID")
                 continue
             name = service.get("name")
+            if service.get("query_error"):
+                issues.append("SCM_SERVICE_CONFIG_QUERY_FAILED:" + str(name))
+                continue
             binary = service.get("binary_path")
             executable = self._extract_executable(binary)
             item = {
