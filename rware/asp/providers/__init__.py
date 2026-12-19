@@ -5,6 +5,7 @@ from .dependencies_windows import WindowsSystemDependencyProvider
 from .dependencies_windows_operational import WindowsOperationalDependencyProvider
 from .dependencies_windows_boot import WindowsBootDependencyProvider
 from .dependencies_windows_partition import WindowsPartitionMetadataProvider
+from .dependencies_windows_uefi import WindowsUefiBootEntryProvider
 from .fixture import FixtureProvider
 from .storage import (
     LinuxStorageProvider, MountObservation, StorageDiscoveryProvider,
@@ -16,5 +17,5 @@ __all__ = [
     "StorageSnapshot", "VolumeObservation", "MountObservation",
     "LinuxStorageProvider", "WindowsStorageProvider",
     "DependencyAssessmentResult", "LinuxSystemDependencyProvider",
-    "WindowsSystemDependencyProvider", "WindowsOperationalDependencyProvider", "WindowsBootDependencyProvider", "WindowsPartitionMetadataProvider",
+    "WindowsSystemDependencyProvider", "WindowsOperationalDependencyProvider", "WindowsBootDependencyProvider", "WindowsPartitionMetadataProvider", "WindowsUefiBootEntryProvider",
 ]
