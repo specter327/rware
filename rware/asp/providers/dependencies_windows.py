@@ -106,7 +106,7 @@ class WindowsSystemDependencyProvider:
         discovered = dict(paths if paths is not None else (
             self._path_provider() if self._path_provider is not None else self._native_paths()
         ))
-        required = {"WINDOWS_DIRECTORY", "SYSTEM_DIRECTORY"}
+        required = {"WINDOWS_DIRECTORY", "SYSTEM_DIRECTORY", "USER_PROFILES_ROOT"}
         missing = sorted(required - discovered.keys())
         issues = [f"REQUIRED_SYSTEM_PATH_UNAVAILABLE:{name}" for name in missing]
 
