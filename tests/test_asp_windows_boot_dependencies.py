@@ -390,3 +390,17 @@ def test_native_windows_bcd_and_volume_device_mapping():
     assert bcd["system_disk_device_path"]
     assert device_map
     assert provider._resolve_device(system_partition, device_map) is not None
+
+    assessment = WindowsBootDependencyProvider().assess(
+        snapshot, "windows-native-integration", "windows.native.integration.v1"
+    )
+    run_evidence = next(
+        item for item in assessment.evidences if item.subject_type == "RUN"
+    )
+    assert run_evidence.details["system_partition_volume_id"]
+    assert run_evidence.details["system_partition_metadata"]
+    assert run_evidence.details["partition_identity_consistent"] is True
+    if run_evidence.details["firmware_type"] == "UEFI":
+        assert run_evidence.details["efi_system_partition_confirmed"] is True
+    elif run_evidence.details["firmware_type"] == "BIOS":
+        assert run_evidence.details["bios_mbr_active_partition_confirmed"] is True
