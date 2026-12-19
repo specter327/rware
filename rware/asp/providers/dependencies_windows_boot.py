@@ -94,32 +94,49 @@ class WindowsBootDependencyProvider:
         default_object_id = None
         os_device = None
         boot_manager_device = None
-        boot_manager = services.Get(
-            r"BcdObject.Id='{9dea862c-5cdd-4e70-acc1-f32b344d4795}',StoreFilePath=''"
-        )
+        optional_errors = []
         try:
-            default_result = cls._invoke_wmi(
-                boot_manager, "GetElement", Type=cls.BOOTMGR_DEFAULT_OBJECT
+            boot_manager = services.Get(
+                "BcdObject.Id='{}',StoreFilePath=''".format(cls.BOOT_MANAGER_ID)
             )
-            if cls._wmi_succeeded(default_result):
-                default_object_id = getattr(default_result.Element, "Id", None)
-        except Exception:
-            default_object_id = None
+        except Exception as exc:
+            boot_manager = None
+            optional_errors.append(
+                "BOOT_MANAGER_OBJECT_QUERY_FAILED:" + type(exc).__name__
+            )
 
-        try:
-            device_result = cls._invoke_wmi(
-                boot_manager, "GetElement", Type=cls.BOOTMGR_BCD_DEVICE
-            )
-            if cls._wmi_succeeded(device_result):
-                device = getattr(device_result.Element, "Device", None)
-                if device is not None:
-                    boot_manager_device = {
-                        "device_type": getattr(device, "DeviceType", None),
-                        "additional_options": getattr(device, "AdditionalOptions", None),
-                        "path": getattr(device, "Path", None),
-                    }
-        except Exception:
-            boot_manager_device = None
+        if boot_manager is not None:
+            try:
+                default_result = cls._invoke_wmi(
+                    boot_manager, "GetElement", Type=cls.BOOTMGR_DEFAULT_OBJECT
+                )
+                if cls._wmi_succeeded(default_result):
+                    default_object_id = getattr(default_result.Element, "Id", None)
+                else:
+                    optional_errors.append("BOOT_MANAGER_DEFAULT_ELEMENT_UNAVAILABLE")
+            except Exception as exc:
+                optional_errors.append(
+                    "BOOT_MANAGER_DEFAULT_ELEMENT_QUERY_FAILED:" + type(exc).__name__
+                )
+
+            try:
+                device_result = cls._invoke_wmi(
+                    boot_manager, "GetElement", Type=cls.BOOTMGR_BCD_DEVICE
+                )
+                if cls._wmi_succeeded(device_result):
+                    device = getattr(device_result.Element, "Device", None)
+                    if device is not None:
+                        boot_manager_device = {
+                            "device_type": getattr(device, "DeviceType", None),
+                            "additional_options": getattr(device, "AdditionalOptions", None),
+                            "path": getattr(device, "Path", None),
+                        }
+                else:
+                    optional_errors.append("BOOT_MANAGER_DEVICE_ELEMENT_UNAVAILABLE")
+            except Exception as exc:
+                optional_errors.append(
+                    "BOOT_MANAGER_DEVICE_ELEMENT_QUERY_FAILED:" + type(exc).__name__
+                )
 
         if default_object_id:
             try:
@@ -140,8 +157,12 @@ class WindowsBootDependencyProvider:
                             "disk_signature": getattr(device, "DiskSignature", None),
                             "partition_style": getattr(device, "PartitionStyle", None),
                         }
-            except Exception:
-                os_device = None
+                else:
+                    optional_errors.append("DEFAULT_LOADER_OS_DEVICE_UNAVAILABLE")
+            except Exception as exc:
+                optional_errors.append(
+                    "DEFAULT_LOADER_OS_DEVICE_QUERY_FAILED:" + type(exc).__name__
+                )
 
         return {
             "system_partition_device_path": partition_result.Partition,
@@ -149,6 +170,7 @@ class WindowsBootDependencyProvider:
             "default_object_id": default_object_id,
             "boot_manager_device": boot_manager_device,
             "default_os_device": os_device,
+            "optional_errors": tuple(optional_errors),
             "bcd_store_opened": True,
         }
 
@@ -247,6 +269,7 @@ class WindowsBootDependencyProvider:
             device_map = {}
             issues.append("VOLUME_DEVICE_IDENTITY_QUERY_FAILED:" + type(exc).__name__)
 
+        issues.extend(bcd.get("optional_errors", ()))
         partition_path = bcd.get("system_partition_device_path")
         disk_path = bcd.get("system_disk_device_path")
         partition_volume = self._resolve_device(partition_path, device_map)
