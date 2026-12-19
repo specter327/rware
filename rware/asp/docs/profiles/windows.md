@@ -8,7 +8,21 @@ Este perfil define la estructura específica de clasificación de ASP-X para Win
 
 El perfil se aplica exclusivamente a archivos regulares accesibles mediante el sistema de archivos. No autoriza operaciones sobre sectores, particiones ni dispositivos de bloques.
 
-## 2. Regla de cobertura de datos de aplicaciones
+## 2. Tipos de unidad en Windows
+
+### 2.1 Unidad principal
+
+La unidad principal contiene la instalación de Windows y el entorno de usuarios. `C:\\` es el ejemplo habitual, pero no debe tratarse como una constante universal. El perfil debe identificar la instalación efectiva de Windows, las ubicaciones de perfiles y los componentes de arranque asociados, incluso cuando algunos se encuentren en volúmenes o particiones diferentes.
+
+En la unidad principal se aplica la clasificación estricta de dependencias del sistema operativo y del entorno de usuarios. Se protegen los archivos necesarios para el arranque, autenticación, servicios esenciales, administración, almacenamiento y recuperación.
+
+### 2.2 Unidades secundarias
+
+Una unidad secundaria, por ejemplo `E:\\`, debe contener exclusivamente datos y no alojar Windows ni el entorno de usuarios. Una vez validada esa condición, ASP-X puede asegurar ampliamente los archivos regulares de datos sin aplicar exclusiones de sistema que solo corresponden a la unidad principal.
+
+La letra distinta de `C:` no demuestra que una unidad sea secundaria. Deben comprobarse la instalación real de Windows, los perfiles de usuario, los componentes de arranque, los archivos de paginación/hibernación y cualquier otra dependencia del sistema que pudiera residir en ella. Si se detecta una dependencia, se protege el archivo correspondiente y se registra la contradicción de clasificación.
+
+## 3. Regla de cobertura de datos de aplicaciones
 
 Las bases de datos, credenciales, secretos, certificados, tokens y configuraciones de aplicaciones son elegibles para aseguramiento. No deben excluirse por extensión, nombre, ubicación, sensibilidad, propietario o aplicación que los utilice.
 
@@ -23,7 +37,7 @@ La regla no convierte en elegibles los archivos que Windows necesita para arranc
 
 Si un archivo de aplicación está abierto, bloqueado o cambiando y no puede obtenerse una vista consistente, ASP-X debe aplazar su transformación y registrar el motivo. Debe permanecer pendiente de reintento; no se convierte en una exclusión permanente.
 
-## 3. Dependencias de Windows que deben evaluarse
+## 4. Dependencias de Windows que deben evaluarse
 
 El perfil debe identificar y validar, como mínimo, las dependencias de:
 
@@ -39,7 +53,7 @@ El perfil debe identificar y validar, como mínimo, las dependencias de:
 
 La enumeración anterior define áreas de análisis, no una lista final de rutas. Las rutas, identificadores de servicio, procesos y dependencias concretas deben validarse por versión y edición.
 
-## 4. Particularidades del sistema de archivos
+## 5. Particularidades del sistema de archivos
 
 El perfil debe definir y probar el tratamiento de:
 
@@ -52,13 +66,13 @@ El perfil debe definir y probar el tratamiento de:
 
 No se debe asumir que una ruta conocida identifica por sí sola todos los archivos críticos ni que excluir una carpeta completa es suficiente.
 
-## 5. Detección de actividad y consistencia
+## 6. Detección de actividad y consistencia
 
 El diseño técnico debe determinar mecanismos Windows soportados para identificar uso activo y obtener consistencia, considerando bloqueos, handles abiertos, mapeos, servicios y cambios concurrentes.
 
 Para bases de datos y archivos de aplicaciones activos se evaluarán mecanismos de coordinación o snapshot compatibles con la aplicación y el sistema. Si no existe una garantía de consistencia verificable, el archivo se aplaza; no se transforma mediante una lectura potencialmente incoherente ni se elimina de la cobertura futura.
 
-## 6. Pruebas obligatorias del perfil
+## 7. Pruebas obligatorias del perfil
 
 Las pruebas deben ejecutarse en máquinas virtuales y volúmenes desechables. Como mínimo:
 
@@ -73,9 +87,10 @@ Las pruebas deben ejecutarse en máquinas virtuales y volúmenes desechables. Co
 9. Reintento de archivos aplazados tras cerrar o estabilizar la aplicación.
 10. Recuperación exacta con la pareja ASP-R de la misma versión.
 
-## 7. Datos que deben cerrarse antes de declarar compatibilidad
+## 8. Datos que deben cerrarse antes de declarar compatibilidad
 
 - Versiones y ediciones exactas de Windows soportadas.
+- Método para identificar la unidad principal y validar las unidades secundarias exclusivamente de datos.
 - Sistemas de archivos y tipos de volumen admitidos.
 - Catálogo versionado de rutas, servicios, procesos y dependencias protegidas.
 - Interfaces soportadas para detectar handles, bloqueos y archivos mapeados.
