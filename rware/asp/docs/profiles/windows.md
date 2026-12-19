@@ -77,6 +77,9 @@ Si las fuentes discrepan sobre la instalación activa y no puede resolverse la d
 
 ### 3.4 Arranque y particiones de sistema
 
+La implementación inicial usa el proveedor BCD WMI de Windows para consultar el almacén de sistema y `BcdStore.GetSystemPartition` / `GetSystemDisk`. El modo de firmware se obtiene mediante `GetFirmwareType`. La ruta de dispositivo devuelta por BCD se correlaciona con identidades GUID de volumen mediante `QueryDosDeviceW`, sin montar el volumen ni asignarle letra. El acceso BCD usa el nivel de impersonación WMI y privilegios Backup/Restore; no se elevan permisos automáticamente. En la distribución Windows, el adaptador COM/WMI requiere el extra opcional `rware[windows-native]` (pywin32). La evidencia resultante identifica una dependencia de partición de sistema, pero no confirma por sí sola el tipo GPT EFI System Partition ni el indicador activo MBR.
+
+
 El proveedor debe identificar, en la medida que permitan las interfaces soportadas por la versión de Windows:
 
 - El almacén de configuración de arranque (BCD) y los objetos de arranque activos.
