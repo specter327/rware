@@ -183,3 +183,52 @@ Antes de cerrar la implementación deben definirse:
 - Tratamiento de volúmenes cifrados, desconectados o no montados.
 - Semántica de clasificación cuando el sistema operativo distribuye sus dependencias entre varios volúmenes.
 - Matriz de versiones y configuraciones soportadas.
+
+
+## 12. Uso normativo de psutil
+
+La implementación utilizará las interfaces públicas de psutil como fuente común inicial:
+
+- `psutil.disk_partitions(all=True)` para obtener el inventario de particiones y montajes reportados por la plataforma.
+- `psutil.disk_usage(mountpoint)` para consultar capacidad, uso y espacio libre cuando el punto de montaje sea accesible y la operación esté soportada.
+- Otras interfaces públicas de psutil únicamente cuando aporten información necesaria al contrato.
+
+El adaptador debe tolerar diferencias entre plataformas, permisos insuficientes, puntos de montaje inaccesibles, errores transitorios y campos no disponibles. No debe asumir que todos los volúmenes o sistemas de archivos aparecen en todas las plataformas.
+
+psutil proporciona un inventario común, pero no garantiza identificar todos los dispositivos físicos ni determinar la función de cada volumen. La identificación de la instalación del sistema operativo, volúmenes de arranque, perfiles de usuario, dependencias distribuidas y relaciones entre volúmenes corresponde al proveedor de plataforma. No se dependerá de atributos privados ni de estructuras internas de psutil.
+
+La versión mínima y el rango de versiones admitidas de psutil deberán fijarse y validarse en la matriz de compatibilidad.
+
+## 13. Contrato formal y resultados del proveedor
+
+El contrato de proveedor deberá especificar, como mínimo:
+
+- Identidad de plataforma, versión del proveedor y versión del contrato.
+- Operaciones de enumeración, enriquecimiento, clasificación y revalidación.
+- Modelo normalizado de entrada y salida.
+- Evidencias utilizadas para clasificar unidades.
+- Capacidades obligatorias y opcionales.
+- Errores normalizados y condiciones de resultado parcial.
+- Comportamiento ante proveedor ausente o incompatible.
+
+El núcleo consumirá exclusivamente el contrato. No importará implementaciones concretas ni contendrá condicionales dispersos por plataforma. Las implementaciones Windows y GNU/Linux serán independientes y deberán superar sus propias pruebas.
+
+La ausencia de un proveedor o de una capacidad obligatoria debe producir un error controlado o una clasificación conservadora. Nunca debe habilitar la política amplia de unidad secundaria mediante fallback implícito.
+
+## 14. Revalidación de identidad y topología
+
+La identidad de una unidad no puede depender únicamente de una ruta de montaje. Si una unidad se desmonta, remonta, cambia de identidad, cambia de sistema de archivos o presenta un punto de montaje distinto durante la ejecución, ASP debe detener el procesamiento de esa unidad y revalidar el ámbito.
+
+No se debe continuar usando una ruta que ahora pueda referirse a otro volumen. Si no puede confirmarse la continuidad de identidad, la unidad pasa a estado UNKNOWN o ERROR y no se inician nuevas transformaciones sobre ella.
+
+## 15. Pruebas adicionales
+
+Además de las pruebas ya enumeradas, deben verificarse:
+
+- Inventario obtenido mediante `disk_partitions(all=True)`.
+- Consulta de uso mediante `disk_usage()` cuando sea aplicable.
+- Campos ausentes, excepciones y resultados parciales del adaptador psutil.
+- Compatibilidad con la versión mínima y versiones admitidas de psutil.
+- Cambios de topología entre descubrimiento y procesamiento.
+- Proveedor ausente, incompatible o sin una capacidad obligatoria.
+- Consistencia entre inventario psutil y evidencia nativa de plataforma.
