@@ -227,7 +227,7 @@ class WindowsBootDependencyProvider:
             return None
         import re
         match = re.fullmatch(
-            r"\\Device\\Harddisk(\\d+)(?:\\Partition\\d+)?",
+            r"\\Device\\Harddisk(\d+)(?:\\Partition\d+)?",
             device_path.strip(),
             flags=re.IGNORECASE,
         )
