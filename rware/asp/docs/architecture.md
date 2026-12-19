@@ -78,7 +78,7 @@ Los estados, responsabilidades, controles y pruebas de ASP-B se especifican en [
 
 ## 9. Separación agnóstica y dependiente de plataforma
 
-El núcleo agnóstico contendrá modelos normalizados, reglas de negocio, políticas, orquestación, validación común, estados, reportes e integración con la API pública de fscryptography.
+El núcleo agnóstico contendrá modelos normalizados, reglas de negocio, políticas, orquestación, validación común, estados, reportes e integración con la API pública de fscryptography. Los modelos normativos de intercambio —ProviderDescriptor, VolumeRecord, EntryRecord, EvidenceRecord y OperationResult— se especifican en [data-models.md](data-models.md).
 
 Las operaciones que requieran conocimiento nativo —descubrimiento de volúmenes, identificación del sistema y entorno de usuarios, inspección de metadatos, límites del sistema de archivos y detección de actividad— quedarán encapsuladas en adaptadores y proveedores de plataforma.
 
@@ -88,7 +88,7 @@ El núcleo no debe importar implementaciones concretas ni distribuir condicional
 
 Las capacidades dependientes del sistema operativo se implementarán mediante proveedores con contratos explícitos. Se definen las familias StorageProvider, SystemDependencyProvider, FilesystemProvider y ActivityProvider.
 
-Las responsabilidades, operaciones conceptuales, modelos normalizados, capacidades, errores, ciclo de vida, revalidación y pruebas de conformidad se especifican en [provider-contracts.md](provider-contracts.md).
+Las responsabilidades, operaciones conceptuales, capacidades, errores, ciclo de vida, revalidación y pruebas de conformidad se especifican en [provider-contracts.md](provider-contracts.md). La estructura e invariantes de los modelos compartidos se mantienen centralizadas en [data-models.md](data-models.md).
 
 Windows y GNU/Linux tendrán implementaciones independientes. La ausencia de proveedor, contrato compatible o capacidad obligatoria detiene la operación dependiente o produce una clasificación conservadora. No se permite un fallback implícito que convierta incertidumbre en elegibilidad.
 
