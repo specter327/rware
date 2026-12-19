@@ -178,9 +178,9 @@ class WindowsSystemDependencyProvider:
         return paths
 
     def _expand_environment_path(self, path, windows_dir):
-        if path.startswith(r"\SystemRoot\"):
-            return ntpath.join(windows_dir, path[len(r"\SystemRoot\"):])
-        if path.startswith(r"\??\"):
+        if path.startswith("\\SystemRoot\\"):
+            return ntpath.join(windows_dir, path[len("\\SystemRoot\\"):])
+        if path.startswith("\\??\\"):
             path = path[4:]
         if os.name == "nt" and self._path_provider is None:
             function = self._kernel32.ExpandEnvironmentStringsW
