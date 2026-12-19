@@ -233,7 +233,7 @@ def test_native_volume_device_map_queries_volume_guid_dos_device():
     )
     volume = VolumeObservation(
         "windows:system",
-        r"\\?\Volume{SYSTEM}",
+        r"\\?\Volume{SYSTEM}" + "\\",
         "STABLE",
         (),
         "NTFS",
@@ -255,3 +255,61 @@ def test_native_volume_device_map_queries_volume_guid_dos_device():
     assert provider._native_volume_device_map(test_snapshot) == {
         r"\device\harddiskvolume2": ["windows:system"]
     }
+
+
+
+def test_optional_boot_manager_lookup_failure_preserves_system_partition(monkeypatch):
+    import sys
+    from types import ModuleType, SimpleNamespace
+
+    class InputParameters:
+        @staticmethod
+        def SpawnInstance_():
+            return SimpleNamespace()
+
+    class Store:
+        def Methods_(self, method_name):
+            return SimpleNamespace(InParameters=None)
+
+        def ExecMethod_(self, method_name):
+            if method_name == "GetSystemPartition":
+                return SimpleNamespace(
+                    ReturnValue=0, Partition=r"\\Device\\HarddiskVolume2"
+                )
+            if method_name == "GetSystemDisk":
+                return SimpleNamespace(
+                    ReturnValue=0, Disk=r"\\Device\\Harddisk0"
+                )
+            raise AssertionError(method_name)
+
+    store = Store()
+
+    class BcdClass:
+        def Methods_(self, method_name):
+            return SimpleNamespace(InParameters=InputParameters())
+
+        def ExecMethod_(self, method_name, parameters):
+            assert method_name == "OpenStore"
+            assert parameters.File == ""
+            return SimpleNamespace(ReturnValue=0, Store=store)
+
+    class Services:
+        def Get(self, path):
+            if path == "BcdStore":
+                return BcdClass()
+            raise LookupError("optional boot manager object unavailable")
+
+    client = ModuleType("win32com.client")
+    client.GetObject = lambda moniker: Services()
+    package = ModuleType("win32com")
+    package.client = client
+    monkeypatch.setitem(sys.modules, "win32com", package)
+    monkeypatch.setitem(sys.modules, "win32com.client", client)
+
+    result = WindowsBootDependencyProvider._native_bcd_snapshot()
+    assert result["system_partition_device_path"] == r"\\Device\\HarddiskVolume2"
+    assert result["bcd_store_opened"] is True
+    assert result["default_object_id"] is None
+    assert result["optional_errors"] == (
+        "BOOT_MANAGER_OBJECT_QUERY_FAILED:LookupError",
+    )
