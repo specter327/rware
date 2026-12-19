@@ -19,14 +19,23 @@ Reglas de resolución:
 
 El formato del archivo, el esquema versionado y las reglas de tipos y validación se definirán en el diseño técnico.
 
-## 3. Parámetros de ámbito de almacenamiento
+## 3. Parámetros y clasificación del ámbito de almacenamiento
 
-- --all-units: selecciona todas las unidades de almacenamiento admitidas por la política de ASP.
-- --only-principal-unit: limita la selección a la unidad principal.
+Cada unidad admitida debe identificarse previamente como **principal** o **secundaria**:
 
-La selección de unidades determina dónde descubrir archivos. No habilita operaciones sobre sectores, particiones ni dispositivos de bloques. Las unidades del sistema, arranque y otros ámbitos sensibles deben excluirse salvo que exista una política explícita que autorice archivos concretos.
+- **Principal:** contiene el sistema operativo y el entorno de usuarios. Ejemplos habituales: `C:\\` en Windows y `/` en GNU/Linux.
+- **Secundaria:** contiene exclusivamente datos y no aloja el sistema operativo ni su entorno de usuarios. Ejemplos: `E:\\` en Windows y volúmenes de datos montados bajo `/mnt/media/*` en GNU/Linux.
 
-Los parámetros mutuamente excluyentes deben validarse antes de comenzar el recorrido.
+Los ejemplos son convenciones, no reglas universales. La clasificación debe basarse en la identidad, función y contenido real de la unidad, junto con la configuración explícita y el perfil de plataforma. No basta con que una ruta comience por `/mnt/media/` ni con que una unidad tenga una letra distinta de `C:`.
+
+- `--all-units`: selecciona todas las unidades admitidas, aplicando a cada una la política correspondiente a su tipo.
+- `--only-principal-unit`: limita la selección a la unidad principal.
+
+La política de la unidad principal protege las dependencias del sistema operativo y del entorno de usuarios. La política de las secundarias permite asegurar de forma más amplia los archivos de datos, sin aplicar exclusiones propias de componentes del sistema operativo que no residan allí. Aun en una secundaria deben respetarse la estabilidad del archivo, la consistencia de bases de datos, los tipos de entrada soportados, los límites de montaje y cualquier dependencia esencial detectada.
+
+Si una unidad declarada secundaria contiene componentes de arranque, sistema operativo o entorno de usuarios, ASP debe detectar la contradicción y no tratarla silenciosamente como un volumen de datos puro. La resolución debe producir una clasificación explícita y segura.
+
+La selección de unidades determina dónde descubrir archivos. No habilita operaciones sobre sectores, particiones ni dispositivos de bloques. Los parámetros mutuamente excluyentes deben validarse antes de comenzar el recorrido.
 
 ## 4. Temporizador
 
