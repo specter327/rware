@@ -110,7 +110,26 @@ Certeza y resultado son dimensiones distintas. Una evidencia puede ser de baja c
 - `RETRY_LATER`: condición transitoria que permite aplazamiento y reintento.
 - `NOT_APPLICABLE`: la operación no solicita decisión de continuidad.
 
-## 4. VolumeRecord
+## 4. ProviderDescriptor
+
+Identifica una implementación de proveedor y el contrato/capacidades que ofrece durante una ejecución.
+
+| Campo | Tipo semántico | Obligatorio | Descripción |
+| --- | --- | --- | --- |
+| `provider_id` | ID estable | Sí | Identificador del proveedor. |
+| `provider_version` | versión | Sí | Versión de la implementación. |
+| `contract_version` | versión | Sí | Versión del contrato normalizado implementado. |
+| `platform` | código | Sí | Plataforma declarada, por ejemplo `WINDOWS` o `GNU_LINUX`. |
+| `architecture` | código | Sí | Arquitectura validada por el proveedor. |
+| `profile_id` | ID | Sí | Perfil de plataforma y revisión utilizados. |
+| `capabilities` | lista de `ProviderCapability` | Sí | Capacidades declaradas individualmente. |
+| `initialized_at` | instante UTC | Sí | Momento de inicialización. |
+
+**ProviderCapability** contiene `capability_id`, `available`, `mandatory_for_profile`, `limitations` y `version` cuando aplique. La disponibilidad no demuestra por sí sola conformidad: el proveedor debe superar las pruebas del perfil. Una capacidad obligatoria ausente impide las operaciones que dependan de ella.
+
+El descriptor no debe incluir secretos, rutas de instalación privadas ni detalles que permitan al núcleo importar o inspeccionar clases concretas.
+
+## 5. VolumeRecord
 
 Representa un volumen o sistema de archivos descubierto. No representa necesariamente un dispositivo físico ni una partición. La identidad del volumen se mantiene separada de sus puntos de acceso.
 
@@ -179,7 +198,7 @@ Representa un volumen o sistema de archivos descubierto. No representa necesaria
 - Varios `VolumeRecord` pueden formar parte del mismo ámbito funcional PRIMARY. La relación funcional se expresa mediante evidencias y relaciones, no fusionando identidades de volumen.
 - `volume_id` no se reutiliza para otro volumen dentro de la misma ejecución.
 
-## 5. EntryRecord
+## 6. EntryRecord
 
 Representa una entrada encontrada durante el recorrido. La unidad de inventario es el recurso del sistema de archivos; ASP procesa criptográficamente únicamente archivos regulares elegibles.
 
@@ -236,7 +255,7 @@ No se presupone que todos los sistemas de archivos ofrezcan las mismas marcas te
 - `inspection_status` distinto de COMPLETE impide `ELIGIBLE` salvo que el perfil defina expresamente que la información faltante no afecta a esa decisión; para el MVP, se aplicará la regla conservadora y no se asignará ELIGIBLE ante incertidumbre material.
 - `access_path` no es identidad. Antes de cualquier operación posterior deben revalidarse volumen, tipo e identidad nativa.
 
-## 6. EvidenceRecord
+## 7. EvidenceRecord
 
 Representa una observación concreta que sustenta o contradice una hipótesis de clasificación, identidad, topología o actividad. Las evidencias son inmutables una vez emitidas; una nueva observación produce un nuevo registro.
 
@@ -277,7 +296,7 @@ Los valores de `details` deben ser serializables y no sensibles. No deben inclui
 - El perfil define la semántica de cada `code`; el mismo código no puede tener significados diferentes entre revisiones del mismo perfil.
 - Una nueva inspección genera nueva evidencia y conserva trazabilidad temporal.
 
-## 7. OperationResult
+## 8. OperationResult
 
 Representa el resultado de una operación del núcleo, adaptador, proveedor u orquestador. Puede contener resultados parciales sin ocultar los errores de cada elemento.
 
@@ -329,7 +348,7 @@ Los contadores son derivados y deben poder reconciliarse con los registros indiv
 - `REDISCOVER` prevalece cuando la identidad o topología cambia.
 - Los errores críticos y las advertencias de seguridad no pueden suprimirse por modo quiet.
 
-## 8. Relaciones entre modelos
+## 9. Relaciones entre modelos
 
 - Un `VolumeRecord` contiene cero o más `EntryRecord`.
 - Un `EntryRecord` pertenece exactamente a un `VolumeRecord` dentro de una observación; si la relación no puede determinarse, no se inventa el volumen y la entrada queda como error/resultado no resuelto en el informe.
@@ -338,7 +357,7 @@ Los contadores son derivados y deben poder reconciliarse con los registros indiv
 - Las relaciones entre volúmenes no fusionan sus identidades ni sus puntos de acceso.
 - Una entrada puede tener múltiples evidencias que confirmen, refuten o dejen inconclusa una hipótesis.
 
-## 9. Clasificación y flujo de datos
+## 10. Clasificación y flujo de datos
 
 Flujo normativo:
 
@@ -352,7 +371,7 @@ Flujo normativo:
 
 El proveedor aporta hechos observados; el núcleo aplica la política. El proveedor no asigna por sí solo `ELIGIBLE` ni puede convertir una unidad en `SECONDARY` sin cumplir los invariantes.
 
-## 10. Serialización y versionado
+## 11. Serialización y versionado
 
 - La representación de intercambio inicial será JSON UTF-8.
 - Cada documento serializado incluirá `schema_version` y `run_id`.
@@ -367,7 +386,7 @@ El proveedor aporta hechos observados; el núcleo aplica la política. El provee
 
 La versión inicial del esquema se identificará como `1`. El esquema de datos es independiente de la versión comercial ASP-X/ASP-R, aunque cada artefacto deberá registrar ambas identidades.
 
-## 11. Criterios de aceptación de los modelos
+## 12. Criterios de aceptación de los modelos
 
 Los modelos se consideran listos para el MVP cuando existan pruebas automatizadas que demuestren:
 
@@ -384,7 +403,7 @@ Los modelos se consideran listos para el MVP cuando existan pruebas automatizada
 11. Rechazo de versiones de esquema no soportadas.
 12. Conservación de resultados parciales y errores sin convertirlos en éxito.
 
-## 12. Siguiente paso de implementación
+## 13. Siguiente paso de implementación
 
 Una vez aceptado este contrato, el MVP debe implementar los modelos y sus pruebas antes de los proveedores nativos:
 
