@@ -1,5 +1,4 @@
 from datetime import datetime, timezone
-import ctypes
 import os
 
 import pytest
