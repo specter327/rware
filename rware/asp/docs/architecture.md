@@ -64,6 +64,7 @@ El diseño deberá mantener separados, como mínimo, los siguientes ámbitos:
 - Registro, progreso, cancelación y reporte de resultados.
 
 Esta separación es conceptual; los módulos y paquetes concretos se definirán durante el diseño técnico de v1.
+
 ## 8. Fabricación de copias
 
 La fabricación de software distribuible se realizará mediante una herramienta interna de uso exclusivo del propietario y mediante compilación nativa. Para fabricar una pareja destinada a una plataforma y arquitectura determinadas, el propietario deberá utilizar el sistema operativo y el hardware correspondientes a ese objetivo. El propietario seleccionará la versión y el sistema producirá una pareja ASP-X/ASP-R de esa misma versión, asignándole una identificación única de copia.
@@ -74,103 +75,26 @@ La herramienta de fabricación y el registro son componentes internos y no forma
 
 La arquitectura deberá separar la selección de versión, la fabricación de artefactos, la asignación de identidad, el registro y la entrega, de modo que un fallo parcial no convierta artefactos incompletos en una pareja distribuible.
 
+## 9. Separación agnóstica y dependiente de plataforma
 
-## 9. Separación entre componentes agnósticos y dependientes de plataforma
+El núcleo agnóstico contendrá modelos normalizados, reglas de negocio, políticas, orquestación, validación común, estados, reportes e integración con la API pública de fscryptography.
 
-La arquitectura debe distinguir explícitamente los componentes agnósticos del sistema operativo y los componentes que requieren conocimiento o mecanismos específicos de una plataforma.
+Las operaciones que requieran conocimiento nativo —descubrimiento de volúmenes, identificación del sistema y entorno de usuarios, inspección de metadatos, límites del sistema de archivos y detección de actividad— quedarán encapsuladas en adaptadores y proveedores de plataforma.
 
-Los componentes agnósticos contienen reglas de negocio, modelos normalizados, orquestación, contratos, validación común, gestión de estados, informes e integración con la API pública de fscryptography. No deben contener llamadas nativas específicas de Windows o GNU/Linux ni distribuir condicionales de plataforma por todo el núcleo.
-
-Los componentes dependientes del sistema operativo implementan las capacidades que no pueden expresarse de forma portable, incluyendo identificación de la instalación, detección de dependencias del sistema, consulta de atributos nativos, inspección de actividad, resolución de volúmenes y particularidades del sistema de archivos.
-
-La arquitectura incorporará capas de adaptabilidad entre el núcleo y las plataformas. Estas capas exponen contratos estables y traducen los modelos y resultados específicos de cada sistema operativo a representaciones agnósticas.
+El núcleo no debe importar implementaciones concretas ni distribuir condicionales de Windows o GNU/Linux por sus módulos. Las capas de adaptabilidad traducen los resultados nativos a los contratos y modelos comunes.
 
 ## 10. Mecanismo de proveedores
 
-Las capacidades dependientes de plataforma se implementarán mediante proveedores que cumplan contratos explícitos. Como mínimo, se prevén proveedores para descubrimiento de almacenamiento y clasificación de dependencias del sistema operativo.
+Las capacidades dependientes del sistema operativo se implementarán mediante proveedores con contratos explícitos. Se definen las familias StorageProvider, SystemDependencyProvider, FilesystemProvider y ActivityProvider.
 
-Cada contrato deberá definir responsabilidades, operaciones, entradas, salidas normalizadas, errores, capacidades opcionales, versionado y condiciones de compatibilidad. El núcleo consumirá los contratos y no importará directamente las implementaciones concretas.
+Las responsabilidades, operaciones conceptuales, modelos normalizados, capacidades, errores, ciclo de vida, revalidación y pruebas de conformidad se especifican en [provider-contracts.md](provider-contracts.md).
 
-Las implementaciones de Windows y GNU/Linux serán independientes y deberán superar sus respectivas pruebas. La ausencia de un proveedor, una capacidad obligatoria o una versión compatible debe producir un error controlado o una clasificación conservadora; nunca debe habilitar una operación insegura por fallback implícito.
+Windows y GNU/Linux tendrán implementaciones independientes. La ausencia de proveedor, contrato compatible o capacidad obligatoria detiene la operación dependiente o produce una clasificación conservadora. No se permite un fallback implícito que convierta incertidumbre en elegibilidad.
 
-El mecanismo de proveedores deberá permitir incorporar otras plataformas sin modificar las reglas agnósticas, siempre que la nueva plataforma implemente los contratos y supere su matriz de validación. Esto no constituye por sí mismo una declaración de soporte para macOS u otra plataforma.
+La arquitectura extensible no declara soporte automático para macOS ni para otra plataforma.
 
 ## 11. Descubrimiento de almacenamiento
 
-El descubrimiento de unidades utilizará la biblioteca psutil como fuente común de información sobre particiones montadas, puntos de montaje, sistemas de archivos y datos de uso disponibles.
+El descubrimiento común utilizará psutil mediante un adaptador encapsulado. psutil aporta información sobre particiones montadas, puntos de montaje, sistemas de archivos y uso disponible; no determina por sí misma si una unidad es principal o secundaria.
 
-El acceso a psutil estará encapsulado en un adaptador. psutil no determinará por sí sola si una unidad es principal o secundaria: los proveedores de plataforma combinarán sus resultados con mecanismos nativos y evidencia funcional para identificar el sistema operativo, el entorno de usuarios y las dependencias distribuidas entre volúmenes.
-
-El contrato, los modelos normalizados, la clasificación y las pruebas se especifican en [storage-discovery.md](storage-discovery.md).
-
-
-## 12. Capas de adaptabilidad y separación multiplataforma
-
-La arquitectura se organizará en capas para evitar que las particularidades de un sistema operativo contaminen las reglas comunes.
-
-### 12.1 Componentes agnósticos
-
-Pertenecen al núcleo agnóstico, entre otros:
-
-- Modelos y estructuras normalizadas.
-- Reglas de negocio y políticas funcionales.
-- Resolución y validación común de parámetros.
-- Orquestación de ASP-X y ASP-R.
-- Gestión de estados, progreso, cancelación e informes.
-- Resolución del ámbito a partir de resultados normalizados.
-- Integración con la API pública de fscryptography.
-- Metadatos y correspondencia de versiones/copia, en cuanto no dependan de mecanismos nativos.
-- Contratos de proveedores y tratamiento común de errores.
-
-Estos componentes no deben ejecutar llamadas nativas específicas ni contener lógica de plataforma distribuida en condicionales.
-
-### 12.2 Componentes dependientes del sistema operativo
-
-Se implementarán mediante adaptadores o proveedores específicos las capacidades que requieran conocimiento nativo, incluyendo:
-
-- Descubrimiento y resolución de volúmenes.
-- Identificación de la instalación del sistema operativo y del entorno de usuarios.
-- Identificación de dependencias de arranque, autenticación y servicios.
-- Inspección de atributos y metadatos propios del sistema de archivos.
-- Detección de actividad, bloqueos y archivos abiertos cuando dependa de APIs nativas.
-- Resolución de enlaces, reparse points, montajes y límites de recorrido.
-- Obtención de información nativa que no esté disponible de forma portable.
-
-Cada implementación traduce sus resultados al modelo común y declara sus capacidades. No debe modificar las reglas de negocio agnósticas.
-
-### 12.3 Capas de adaptabilidad
-
-La comunicación entre el núcleo y el sistema operativo seguirá este sentido:
-
-1. El núcleo invoca un contrato agnóstico.
-2. El mecanismo de resolución selecciona el proveedor compatible con la plataforma.
-3. El proveedor utiliza adaptadores comunes, como el adaptador psutil, y mecanismos nativos cuando sean necesarios.
-4. El proveedor traduce los resultados a modelos normalizados.
-5. El núcleo valida los resultados y aplica las reglas comunes.
-
-Las capas no deben permitir que un proveedor omita validaciones, amplíe el ámbito autorizado ni rebaje una clasificación conservadora.
-
-## 13. Contratos y ciclo de vida de proveedores
-
-Las capacidades dependientes de plataforma se expondrán mediante contratos explícitos. Se prevén, como mínimo, contratos independientes para:
-
-- Descubrimiento y resolución de almacenamiento.
-- Identificación de dependencias del sistema operativo.
-- Inspección de características del sistema de archivos.
-- Detección de actividad y mecanismos de consistencia cuando sean específicos de plataforma.
-
-Cada contrato definirá responsabilidades, operaciones, modelos de entrada/salida, errores normalizados, capacidades obligatorias y opcionales, versionado y condiciones de compatibilidad.
-
-Los proveedores serán implementaciones intercambiables del mismo contrato, no módulos que el núcleo invoque mediante nombres o estructuras particulares. La selección del proveedor debe comprobar la plataforma, versión y capacidades requeridas antes de iniciar operaciones.
-
-Si no existe un proveedor compatible, falta una capacidad obligatoria o el proveedor devuelve información insuficiente, ASP debe detener la operación afectada o aplicar el resultado conservador establecido. No se permite un fallback que convierta incertidumbre en elegibilidad.
-
-Windows y GNU/Linux tendrán proveedores independientes. Una plataforma adicional requerirá implementar los contratos, disponer de perfiles propios y superar la matriz de pruebas correspondiente; la arquitectura extensible no implica soporte automático.
-
-## 14. Descubrimiento de almacenamiento mediante psutil
-
-La biblioteca psutil será utilizada para el descubrimiento común de particiones montadas, puntos de montaje, sistemas de archivos y datos de uso disponibles. Su uso estará encapsulado en un adaptador común y no se expondrán tipos internos de psutil al núcleo.
-
-psutil no decide si una unidad es principal o secundaria. El proveedor de plataforma debe combinar la información común con evidencia nativa y funcional para identificar la instalación del sistema operativo, el entorno de usuarios y las dependencias distribuidas entre volúmenes.
-
-El contrato y las reglas detalladas se definen en [storage-discovery.md](storage-discovery.md).
+Los proveedores de plataforma combinan esa información con evidencia nativa y funcional para identificar la instalación del sistema operativo, el entorno de usuarios y las dependencias distribuidas entre volúmenes. El contrato y el procedimiento se detallan en [storage-discovery.md](storage-discovery.md).
