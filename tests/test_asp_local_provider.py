@@ -17,7 +17,10 @@ def test_provider_is_read_only_and_conservative(tmp_path):
     assert before == after
     assert volume.functional_role.value == "UNKNOWN"
     assert {entry.relative_path for entry in entries} == {"data.txt", "nested", "nested/item.bin"}
-    assert all(entry.classification.value == "UNKNOWN" for entry in entries)
+    classifications = {entry.relative_path: entry.classification.value for entry in entries}
+    assert classifications["data.txt"] == "UNKNOWN"
+    assert classifications["nested/item.bin"] == "UNKNOWN"
+    assert classifications["nested"] == "UNSUPPORTED"
     assert len(evidence) == len(entries) + 1
     assert result.summary.complete
 
