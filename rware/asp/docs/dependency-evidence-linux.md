@@ -35,3 +35,9 @@ Por ello, los volúmenes sin dependencia positiva siguen UNKNOWN. No se puede cl
 El proveedor consulta metadatos de rutas y la base de cuentas; no lee contenidos de archivos, no ejecuta comandos externos, no monta volúmenes y no modifica el sistema. Un fallo de correlación se registra como incidencia y no se convierte en evidencia negativa.
 
 La implementación se prueba con snapshots sintéticos en Windows y Ubuntu CI; no constituye todavía una validación de compatibilidad integral con distribuciones GNU/Linux.
+
+## Especificación de ampliación operativa
+
+El diseño de las siguientes fases —firmware y arranque, servicios e init, NSS y autenticación, homes y sesiones, almacenamiento cifrado y dependencias transitivas— se define en [dependency-evidence-linux-operational.md](dependency-evidence-linux-operational.md).
+
+Ese documento es una especificación pendiente de implementación. No amplía las capacidades actuales del proveedor ni permite clasificar SECONDARY hasta que las fases obligatorias se implementen y validen.
