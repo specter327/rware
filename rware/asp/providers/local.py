@@ -27,9 +27,10 @@ class LocalReadOnlyProvider:
 
     def __init__(self, root):
         candidate = Path(root).expanduser()
-        if candidate.is_symlink():
-            raise ValueError("selected root cannot be a symbolic link")
         try:
+            root_info = candidate.lstat()
+            if stat.S_ISLNK(root_info.st_mode) or getattr(root_info, "st_file_attributes", 0) & 0x400:
+                raise ValueError("selected root cannot be a symbolic link or reparse point")
             self.root = candidate.resolve(strict=True)
         except OSError as exc:
             raise ValueError(f"cannot resolve inventory root: {exc}") from exc
@@ -85,7 +86,10 @@ class LocalReadOnlyProvider:
                 try:
                     info = child.stat(follow_symlinks=False)
                     mode = info.st_mode
-                    if stat.S_ISREG(mode):
+                    reparse_point = bool(getattr(info, "st_file_attributes", 0) & 0x400)
+                    if reparse_point and not stat.S_ISLNK(mode):
+                        kind = EntryType.REPARSE_POINT
+                    elif stat.S_ISREG(mode):
                         kind = EntryType.REGULAR_FILE
                     elif stat.S_ISDIR(mode):
                         kind = EntryType.DIRECTORY
@@ -93,7 +97,7 @@ class LocalReadOnlyProvider:
                         kind = EntryType.SYMBOLIC_LINK
                     else:
                         kind = EntryType.SPECIAL
-                    mount_boundary = info.st_dev != root_device
+                    mount_boundary = info.st_dev != root_device or (kind is EntryType.DIRECTORY and path.is_mount())
                     record = EntryRecord(
                         self.run_id, entry_id, self.volume_id, str(path),
                         path.relative_to(self.root).as_posix(),
