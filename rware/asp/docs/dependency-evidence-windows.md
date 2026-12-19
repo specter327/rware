@@ -56,3 +56,24 @@ Un fallo de API, una ruta no resuelta o una ambigüedad se registra como inciden
 4. Identificar dependencias de pagefile, hibernación, recuperación, BitLocker y autenticación.
 5. Incorporar pruebas de integración en máquinas Windows desechables y VHD/VHDX.
 6. Solo después, definir los requisitos de evidencia negativa y evaluación de volúmenes exclusivamente de datos.
+
+
+## Cobertura nativa adicional incorporada
+
+La implementación consulta también el Registro local, sin modificarlo:
+
+- \`HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\`: rutas configuradas de perfiles, además de la raíz devuelta por Userenv.
+- \`HKLM\SYSTEM\CurrentControlSet\Services\`: \`ImagePath\` de servicios/controladores y \`Parameters\ServiceDll\` cuando está presente.
+- \`HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management\`: rutas configuradas en \`PagingFiles\`.
+- Hives de sistema \`SYSTEM\`, \`SOFTWARE\`, \`SAM\`, \`SECURITY\` y \`DEFAULT\` bajo el directorio \`config\` de System32.
+- Ruta convencional de hibernación bajo el directorio Windows.
+
+Las rutas de servicio entrecomilladas, prefijos \`\\SystemRoot\\\`, namespace \`\\??\\\` y variables \`%SystemRoot%\` reciben normalización antes de correlacionarse. Se inspecciona configuración y metadatos de rutas; no se abre el contenido de esos archivos.
+
+Esta ampliación produce evidencia positiva de dependencia solo cuando la ruta se correlaciona con un volumen observado. El mero hecho de que una ruta no aparezca no genera evidencia de ausencia.
+
+## Límites que siguen abiertos
+
+La consulta de servicios por Registro no equivale a enumerar el estado efectivo del Service Control Manager, dependencias transitivas, cuentas de servicio, grupos de carga ni orden de arranque de controladores. La configuración de BCD y la relación exacta entre el objeto de arranque activo, Windows Boot Manager y la EFI System Partition siguen pendientes de una integración validada. La configuración de recuperación y BitLocker tampoco se considera cubierta por la mera consulta de hibernación o pagefile.
+
+Por estas razones, el resultado sigue siendo deliberadamente \`complete=false\` y no puede producir una clasificación \`SECONDARY\`.
