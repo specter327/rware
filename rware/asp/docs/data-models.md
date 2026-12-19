@@ -369,7 +369,7 @@ Flujo normativo:
 6. El orquestador emite `OperationResult` con cobertura, incidencias y decisión de continuidad.
 7. Antes de cualquier operación de modificación futura, se revalidan identidad, topología, tipo, límites y estabilidad.
 
-El proveedor aporta hechos observados; el núcleo aplica la política. El proveedor no asigna por sí solo `ELIGIBLE` ni puede convertir una unidad en `SECONDARY` sin cumplir los invariantes.
+El proveedor aporta hechos observados; el núcleo aplica la política. El proveedor no asigna por sí solo `ELIGIBLE` ni puede convertir una unidad en `SECONDARY` sin cumplir los invariantes. Para clasificar un archivo regular como `ELIGIBLE`, el clasificador MVP exige evidencias `ENTRY_ACTIVITY_ASSESSED` y `ENTRY_SYSTEM_DEPENDENCY_ASSESSED`, ambas de confianza HIGH, confirmadas, asociadas al mismo `entry_id` y coherentes con los metadatos normalizados. La ausencia, contradicción o baja confianza conserva `UNKNOWN`.
 
 ## 11. Serialización y versionado
 

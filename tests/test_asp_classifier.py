@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import datetime, timezone
 
 from rware.asp.core.classifier import (
@@ -58,4 +59,12 @@ def test_active_file_is_deferred():
 
 def test_conflicting_metadata_and_evidence_remains_unknown():
     classification, _ = classify_entry(make_entry(False, False), evidence_pair(True, False))
+    assert classification is EntryClassification.UNKNOWN
+
+
+
+def test_low_confidence_evidence_cannot_authorize_eligibility():
+    evidence = evidence_pair(False, False)
+    weak = (replace(evidence[0], confidence=EvidenceConfidence.LOW), evidence[1])
+    classification, _ = classify_entry(make_entry(False, False), weak)
     assert classification is EntryClassification.UNKNOWN

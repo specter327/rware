@@ -1,4 +1,5 @@
 from .models import (
+    EvidenceConfidence,
     EntryClassification as C,
     EntryType as T,
     EvidenceOutcome,
@@ -17,6 +18,7 @@ def _fact(entry, evidences, code, field):
             and item.subject_id == entry.entry_id
             and item.code == code
             and item.outcome is EvidenceOutcome.CONFIRMED
+            and item.confidence is EvidenceConfidence.HIGH
             and item.details.get(field) in (True, False)
         ):
             return item.details[field]
