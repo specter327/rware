@@ -360,7 +360,7 @@ class WindowsBootDependencyProvider:
             mechanism_id="windows-bcd-wmi-firmware-volume-device-and-partition-ioctls",
         )
         evidences = []
-        if partition_volume:
+        if partition_volume and disk_identity_consistent:
             evidences.append(EvidenceRecord(
                 run_id=run_id,
                 evidence_id=uuid4().hex,
