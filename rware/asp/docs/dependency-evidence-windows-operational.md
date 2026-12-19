@@ -68,3 +68,28 @@ Para UEFI, la ESP se confirma solamente cuando la partición asociada por BCD a 
 El proveedor compara además el número de disco devuelto por BCD con el disco físico de la partición. Una discrepancia bloquea la confirmación y se registra como contradicción. Los números de disco son identificadores de sesión y no identidades persistentes entre reinicios.
 
 La integración nativa debe ejecutarse en runners Windows y en máquinas Windows desechables. Los tests de parsing y correlación usan respuestas sintéticas; no sustituyen la validación en hardware/VM real.
+
+
+
+## Fase UEFI NVRAM: entrada seleccionada para el arranque actual
+
+Se incorpora `WindowsUefiBootEntryProvider` para consultar en modo de solo lectura las variables UEFI del espacio de nombres global (`8be4df61-93ca-11d2-aa0d-00e098032b8c`) mediante `GetFirmwareEnvironmentVariableExW`:
+
+- `BootCurrent`: opción UEFI seleccionada para el arranque actual.
+- `BootNext`: opción que el firmware intentará en el siguiente arranque; nunca se interpreta como la opción actual.
+- `BootOrder`: orden configurado de opciones.
+- `Boot####`: descriptor `EFI_LOAD_OPTION` asociado a `BootCurrent`.
+
+El acceso nativo solicita el privilegio `SeSystemEnvironmentPrivilege` al token del proceso, sin elevar automáticamente el proceso ni modificar privilegios persistentes. Si el privilegio no está asignado, la API no está disponible, el firmware no expone la variable o el contenido es inválido, la fase queda sin confirmar y registra una incidencia. No se consulta ni modifica ninguna variable mediante APIs de escritura.
+
+El parser valida límites de tamaño, terminación UTF-16, longitud de `FilePathList`, longitud de cada nodo y terminador del device path. Conserva nodos desconocidos como datos opacos. Para correlación física solo acepta nodos Hard Drive GPT con GUID de partición y número de partición coincidentes con metadatos físicos previamente consistentes y con GUID único en el inventario. No se interpreta una coincidencia de nombre/descripción como identidad.
+
+La salida distingue:
+- `BootCurrent` y la opción que el firmware declaró seleccionada para el arranque actual.
+- `BootNext`, exclusivamente como dato del próximo arranque.
+- La partición física correlacionada con el nodo GPT del device path.
+- La validación incompleta cuando hay variables ausentes, permisos insuficientes, device paths no compatibles, GUID duplicados o contradicciones.
+
+Una correlación positiva confirma la opción UEFI seleccionada y su partición GPT identificada; no demuestra por sí sola que el ejecutable EFI terminó de ejecutarse ni que Windows completó su carga. Tampoco valida el contenido del binario EFI, Secure Boot, todos los nodos de hardware ni el desbloqueo preboot de BitLocker. El proveedor de dependencias sigue devolviendo `complete=False` y no genera evidencia negativa para SECONDARY.
+
+En BIOS/MBR no se consulta BootCurrent: estas variables UEFI no se extrapolan al arranque heredado. La fase no abre discos físicos, no lee sectores, no monta particiones, no asigna letras y no modifica BCD, NVRAM ni contenido de volúmenes.
