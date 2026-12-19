@@ -147,7 +147,7 @@ class WindowsPartitionMetadataProvider:
         if not isinstance(native_name, str) or not native_name.startswith("\\\\?\\Volume{"):
             raise ValueError("volume has no supported volume GUID identity")
         volume_path = native_name.rstrip("\\\\")
-        handle = create_file(volume_path, 0, 0x1 | 0x2 | 0x4, None, 3, 0, None)
+        handle = create_file(volume_path, 0x80000000, 0x1 | 0x2 | 0x4, None, 3, 0, None)
         invalid_handle = ctypes.c_void_p(-1).value
         if handle in (None, invalid_handle):
             error = ctypes.get_last_error()
