@@ -271,3 +271,16 @@ Las pruebas deben ejecutarse en máquinas virtuales y volúmenes desechables. Co
 - Resultados reproducibles de toda la matriz de pruebas.
 
 Hasta cerrar estos puntos, las dependencias del sistema operativo no verificadas deben clasificarse conservadoramente. Esta incertidumbre no autoriza a excluir bases de datos, credenciales ni configuraciones de aplicaciones como categorías.
+
+
+### Correlación física de particiones de arranque
+
+La fase de arranque debe complementar BCD WMI y QueryDosDeviceW con los tres IOCTL siguientes, ejecutados sobre handles de volumen GUID en modo de solo lectura:
+
+- `IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS`: disco físico, offset y longitud de las extensiones del volumen.
+- `IOCTL_STORAGE_GET_DEVICE_NUMBER`: número de dispositivo y número de partición reportados por el stack de almacenamiento.
+- `IOCTL_DISK_GET_PARTITION_INFO_EX`: estilo MBR/GPT, tipo GPT o indicador activo MBR, número, offset y longitud.
+
+Solo se acepta correlación física completa para volúmenes de una extensión cuando las identidades y rangos coinciden. Los volúmenes dinámicos, multi-extent, no accesibles o con datos contradictorios permanecen sin confirmar. La implementación no abre `PhysicalDriveN`, no monta volúmenes, no asigna letras y no consulta ni modifica sectores.
+
+La EFI System Partition queda confirmada únicamente si BCD identifica el volumen como partición de sistema, el modo de firmware es UEFI, la correlación física es consistente y el tipo GPT coincide con `c12a7328-f81f-11d2-ba4b-00a0c93ec93b`. En BIOS/MBR se registra por separado si la partición de sistema tiene el indicador activo; esto no basta para declarar completa la cadena de arranque. La entrada NVRAM seleccionada y el cargador realmente ejecutado siguen pendientes.
