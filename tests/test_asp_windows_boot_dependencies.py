@@ -54,6 +54,16 @@ def make_provider(bcd=None, firmware="UEFI", mapping=None, partition_metadata=No
         partition_metadata_provider=lambda _: (partition_metadata, ()),
     )
 
+
+def test_resolve_bcd_system_disk_number():
+    assert WindowsBootDependencyProvider._resolve_disk_number(
+        r"\\Device\\Harddisk17\\Partition0"
+    ) == 17
+    assert WindowsBootDependencyProvider._resolve_disk_number(
+        r"\\Device\\HarddiskVolume17"
+    ) is None
+
+
 def test_bcd_system_partition_maps_hidden_volume_without_mount_point():
     result = make_provider().assess(snapshot(), "run", "windows.test.v1", NOW)
     assert result.primary_volume_ids == ("windows:esp",)
