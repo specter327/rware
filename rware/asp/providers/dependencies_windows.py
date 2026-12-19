@@ -8,6 +8,7 @@ import os
 import platform
 
 from ..core.models import EvidenceConfidence, EvidenceOutcome, EvidenceRecord, EvidenceSource
+from .dependencies import DependencyAssessmentResult
 
 
 class WindowsSystemDependencyProvider:
@@ -44,13 +45,31 @@ class WindowsSystemDependencyProvider:
             ("WINDOWS_DIRECTORY", kernel.GetWindowsDirectoryW),
             ("SYSTEM_WINDOWS_DIRECTORY", kernel.GetSystemWindowsDirectoryW),
             ("SYSTEM_DIRECTORY", kernel.GetSystemDirectoryW),
-            ("USER_PROFILES_ROOT", userenv.GetProfilesDirectoryW),
         )
         paths = {}
         for key, function in functions:
-            function.argtypes = [ctypes.c_wchar_p, ctypes.c_uint]
+            function.argtypes = [ctypes.POINTER(ctypes.c_wchar), ctypes.c_uint]
             function.restype = ctypes.c_uint
             paths[key] = self._read_path(function)
+
+        get_profiles = userenv.GetProfilesDirectoryW
+        get_profiles.argtypes = [
+            ctypes.POINTER(ctypes.c_wchar), ctypes.POINTER(ctypes.c_uint)
+        ]
+        get_profiles.restype = ctypes.c_int
+        size = ctypes.c_uint(260)
+        while size.value <= 32768:
+            buffer = ctypes.create_unicode_buffer(size.value)
+            required = ctypes.c_uint(size.value)
+            if get_profiles(buffer, ctypes.byref(required)):
+                paths["USER_PROFILES_ROOT"] = buffer.value
+                break
+            error = ctypes.get_last_error()
+            if error != 122 or required.value <= size.value:
+                raise OSError(error, "GetProfilesDirectoryW failed")
+            size = required
+        else:
+            raise OSError("GetProfilesDirectoryW exceeded the supported path buffer")
         return paths
 
     @staticmethod
@@ -172,5 +191,3 @@ class WindowsSystemDependencyProvider:
             complete=False,
         )
 
-
-from .dependencies import DependencyAssessmentResult
