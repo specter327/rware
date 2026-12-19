@@ -100,7 +100,7 @@ Como mínimo, ASP-X debe identificar y proteger los siguientes grupos cuando su 
 - Configuración de políticas, permisos, ACL y relaciones de identidad del sistema operativo.
 - Secretos, certificados y almacenes de claves utilizados por componentes esenciales del sistema operativo.
 
-Esta categoría no incluye, por el mero hecho de ser credenciales o secretos, los almacenes de credenciales, contraseñas, tokens, certificados o claves pertenecientes a aplicaciones de usuario. Estos últimos deben procesarse conforme a la regla obligatoria de datos de aplicaciones de la sección 6.
+Esta categoría no incluye, por el mero hecho de ser credenciales o secretos, los almacenes de credenciales, contraseñas, tokens, certificados o claves pertenecientes a aplicaciones de usuario. Estos últimos deben procesarse conforme a la regla obligatoria de datos de aplicaciones de la sección 7.
 
 ### 5.4 Servicios y configuración del sistema operativo
 
@@ -110,7 +110,7 @@ Esta categoría no incluye, por el mero hecho de ser credenciales o secretos, lo
 - Bases de datos de paquetes, componentes instalados y estado de actualizaciones del sistema operativo.
 - Configuración de red, almacenamiento, seguridad, auditoría y administración remota cuando sea necesaria para la continuidad operacional del sistema operativo.
 
-La configuración de aplicaciones de usuario no pertenece a esta categoría protegida y se rige por la sección 6.
+La configuración de aplicaciones de usuario no pertenece a esta categoría protegida y se rige por la sección 7.
 
 ### 5.5 Archivos de estado dinámico y virtual
 
