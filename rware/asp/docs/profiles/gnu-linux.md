@@ -1,28 +1,221 @@
-# ASP-X — Perfil de clasificación para GNU/Linux
+# ASP-X — Perfil de descubrimiento y clasificación para GNU/Linux
 
 ## 1. Estado y alcance
 
-Este perfil define la estructura específica de clasificación de ASP-X para GNU/Linux. Es independiente del perfil Windows y no debe reutilizar sus rutas, mecanismos de inspección ni supuestos operacionales.
+Este perfil define los mecanismos específicos que el proveedor GNU/Linux utilizará para descubrir sistemas de archivos montados, identificar el entorno del sistema operativo en ejecución y reconstruir el ámbito funcional del sistema y de los usuarios.
 
 **Estado:** perfil inicial en elaboración. No declara compatible ninguna distribución, versión o configuración concreta hasta completar la matriz de sistemas, reglas verificables y pruebas de aceptación.
 
-El perfil se aplica exclusivamente a archivos regulares accesibles mediante el sistema de archivos. No autoriza operaciones sobre sectores, particiones ni dispositivos de bloques.
+El perfil se aplica exclusivamente a archivos regulares accesibles mediante el sistema de archivos. No autoriza operaciones sobre sectores, particiones ni dispositivos de bloques. La inspección de metadatos nativos y de configuración del sistema se utiliza únicamente como evidencia de clasificación; no convierte dispositivos de bloques en objetivos de ASP.
 
 ## 2. Tipos de unidad en GNU/Linux
 
 ### 2.1 Unidad principal
 
-La unidad principal contiene el sistema operativo y el entorno de usuarios. `/` es el ejemplo habitual. El perfil debe identificar la raíz efectiva y sus dependencias, teniendo en cuenta que `/boot`, `/boot/efi`, `/home`, `/var` u otros directorios pueden residir en sistemas de archivos separados montados en el árbol raíz. Una separación física o un montaje independiente no convierte automáticamente esos recursos en unidades secundarias de datos.
+La unidad principal contiene el sistema operativo y el entorno de usuarios. / es el ejemplo habitual, pero no representa necesariamente un único volumen.
 
-La clasificación debe considerar el papel funcional de cada sistema de archivos y sus dependencias del sistema operativo y del entorno de usuarios, no solo el punto de montaje.
+El ámbito funcional principal puede comprender sistemas de archivos separados o montados en rutas como:
+
+- /boot y /boot/efi o el punto EFI configurado.
+- /home y directorios personales alojados en otros volúmenes.
+- /var y ubicaciones de estado utilizadas por servicios esenciales.
+- /usr, /etc, /opt u otras ubicaciones separadas según la distribución.
+- Montajes adicionales que contengan componentes de arranque, autenticación, servicios o entorno de usuarios.
+
+Un montaje independiente no convierte automáticamente su volumen en secundario. La clasificación se basa en su función, no en la separación física ni en el punto de montaje.
 
 ### 2.2 Unidades secundarias
 
-Las unidades secundarias contienen exclusivamente datos. Un ejemplo habitual son volúmenes montados bajo `/mnt/media/*`, pero el prefijo de montaje no demuestra por sí solo que el volumen sea secundario ni que contenga únicamente datos.
+Una unidad secundaria contiene exclusivamente datos. Un volumen montado bajo /mnt/media/* es un ejemplo, no una regla.
 
-Antes de aplicar la política amplia, ASP-X debe verificar que el volumen no contiene el sistema operativo, componentes de arranque ni el entorno de usuarios. Si se detectan dependencias del sistema, estas deben protegerse y la contradicción debe registrarse. En una unidad secundaria validada como exclusivamente de datos, los archivos regulares de datos son elegibles de forma amplia, manteniendo las comprobaciones de consistencia, actividad, integridad y límites de montaje.
+Antes de aplicar la política amplia, ASP-X debe verificar que el volumen no contiene el sistema operativo, componentes de arranque ni el entorno de usuarios. Debe también comprobar que el montaje no es un bind mount o alias de una ubicación perteneciente al ámbito principal.
 
-## 3. Regla de cobertura de datos de aplicaciones
+### 2.3 Desconocida o contradictoria
+
+Un sistema de archivos será UNKNOWN cuando no pueda identificarse con suficiente certeza, el inventario sea parcial, la topología no esté resuelta, una capacidad obligatoria no esté disponible o existan contradicciones no resueltas.
+
+Si el proceso ASP se ejecuta dentro de un contenedor, chroot, namespace de montaje u otro entorno aislado y no puede demostrar que su raíz representa el sistema anfitrión que se pretende clasificar, no debe presentar el entorno visible como una clasificación completa del host. Debe registrar el ámbito observado y limitar la clasificación a lo que pueda demostrar.
+
+## 3. Fuentes de evidencia y jerarquía
+
+### 3.1 Inventario común mediante psutil
+
+El adaptador psutil obtiene el inventario inicial de particiones y puntos de montaje. Sus resultados se conservan como evidencia auxiliar y se correlacionan con la topología nativa.
+
+Los campos de dispositivo, punto de montaje y sistema de archivos no deben interpretarse como prueba de función. En GNU/Linux, los nombres de dispositivo pueden ser alias, rutas dinámicas o identificadores no persistentes.
+
+### 3.2 Tabla de montajes del proceso
+
+El proveedor debe inspeccionar /proc/self/mountinfo como fuente primaria de la topología de montajes visible para el proceso ASP.
+
+El analizador debe interpretar el formato del kernel y conservar, como mínimo:
+
+- Identificador de montaje.
+- Identificador del montaje padre.
+- Identificadores major:minor del dispositivo.
+- Raíz del montaje dentro del sistema de archivos.
+- Punto de montaje.
+- Opciones de montaje.
+- Campos opcionales de propagación y relaciones compartidas.
+- Tipo de sistema de archivos.
+- Fuente reportada.
+- Opciones del superblock.
+
+Los campos escapados deben decodificarse según el formato definido por el kernel. No se deben dividir registros de forma ingenua ni tratar espacios escapados como separadores.
+
+El identificador major:minor ayuda a correlacionar montajes, pero no debe considerarse por sí solo una identidad persistente del volumen. Los bind mounts pueden compartir dispositivo y mostrar raíces distintas; los montajes superpuestos pueden ocultar contenido subyacente.
+
+Cuando esté disponible y sea necesario, el proveedor puede consultar /proc/1/mountinfo para comparar el namespace de montaje del proceso con el de PID 1. Esta comparación es evidencia contextual: PID 1 puede ser el init del contenedor y no el init del host.
+
+### 3.3 Identificación de la raíz en ejecución
+
+El proveedor debe inspeccionar la raíz efectiva del proceso y del entorno de arranque mediante fuentes del kernel y metadatos de filesystem, incluyendo:
+
+- / y su identidad de dispositivo/sistema de archivos.
+- /proc/self/mountinfo para determinar el montaje que contiene la raíz del proceso.
+- /proc/self/root cuando sea necesario resolver la raíz vista por el proceso.
+- stat y, cuando esté disponible, statx para obtener identidad de dispositivo y el identificador de montaje.
+- /proc/cmdline como evidencia auxiliar de parámetros de arranque, incluyendo posibles referencias root=.
+
+El parámetro root= de la línea de comandos del kernel no debe ser la única fuente para identificar la raíz activa. Puede referirse a UUID, PARTUUID, etiquetas, dispositivos cifrados, volúmenes lógicos, RAID, subvolúmenes u otras capas que requieren resolución adicional.
+
+La identidad del montaje que contiene / debe correlacionarse con el inventario y las relaciones de montaje. Si la raíz es overlay, un filesystem virtual o una vista aislada, el proveedor debe identificar sus capas cuando sea posible y marcar como desconocida la relación con el host si no puede demostrarse.
+
+### 3.4 Arranque, firmware y cargador
+
+El proveedor debe evaluar, según la plataforma y la configuración:
+
+- Presencia de firmware EFI mediante interfaces del kernel, como /sys/firmware/efi.
+- Variables EFI disponibles bajo /sys/firmware/efi/efivars, cuando sean accesibles.
+- Configuración del cargador de arranque y entradas activas.
+- Directorios y archivos de configuración de GRUB, systemd-boot u otros cargadores declarados por el perfil.
+- Ubicación de kernel e initramfs utilizados o preparados para el arranque.
+- Punto de montaje EFI y volumen que lo contiene.
+- Configuración de montaje de /boot y rutas equivalentes.
+
+La presencia de /boot o /boot/efi no demuestra por sí sola que el volumen contenga el arranque activo. Debe relacionarse con la configuración efectiva y el perfil de distribución.
+
+Las variables EFI pueden estar ausentes por modo BIOS, permisos, virtualización o restricciones del entorno. La ausencia no prueba que no exista dependencia de arranque.
+
+ASP no debe montar automáticamente una partición EFI ni alterar entradas, variables de firmware o configuración del cargador. Si el volumen de arranque no está accesible como sistema de archivos montado, se registra la dependencia no accesible y se aplica la política conservadora.
+
+### 3.5 Entorno de usuarios
+
+El proveedor debe identificar las cuentas y ubicaciones de usuario relevantes, no solo el usuario que ejecuta ASP.
+
+Fuentes de evidencia:
+
+- Base de cuentas efectiva del sistema, preferentemente mediante interfaces NSS disponibles, por ejemplo getent passwd.
+- Configuración local de cuentas, como /etc/passwd, únicamente como fuente complementaria.
+- Directorios home declarados para las cuentas relevantes.
+- Sesiones activas y usuarios conectados mediante el gestor de sesiones disponible, por ejemplo logind/DBus cuando esté instalado y operativo.
+- Configuración de directorios personales, perfiles, automontajes y almacenamiento de usuario.
+- Configuración de servicios de autenticación y directorios de identidad.
+
+No se debe asumir que todos los usuarios proceden de /etc/passwd: NSS puede resolver cuentas desde LDAP, NIS u otros proveedores. Tampoco se debe asumir que el usuario actual representa todos los perfiles o sesiones.
+
+Cada directorio home y ubicación funcional detectada debe resolverse al montaje y volumen que lo contiene. Un /home separado sigue formando parte del entorno principal cuando aloja los perfiles de usuarios del sistema.
+
+### 3.6 Servicios y dependencias del sistema
+
+El proveedor debe identificar el sistema de inicialización y el mecanismo de servicios utilizado por la distribución. Puede incluir systemd, OpenRC, SysV init, runit u otro sistema validado.
+
+Debe inspeccionar, según el mecanismo detectado:
+
+- Unidades o scripts de servicios esenciales.
+- Dependencias entre servicios.
+- Ejecutables, bibliotecas, módulos y configuraciones de servicios.
+- Servicios de autenticación, red, almacenamiento, seguridad, auditoría, actualización y recuperación.
+- Configuración de montaje y automontaje.
+- Rutas de estado persistente utilizadas por servicios esenciales.
+
+Las rutas de configuración convencionales, como /etc, /usr/lib/systemd/system o /var/lib, no deben considerarse universales. El proveedor debe descubrir la configuración efectiva del sistema y resolver cada ruta a su montaje correspondiente.
+
+### 3.7 Estado del sistema y sistemas virtuales
+
+El perfil debe identificar las dependencias de:
+
+- Kernel, módulos e initramfs.
+- Ejecutables y bibliotecas esenciales.
+- Identidad, autenticación, cuentas, grupos y políticas.
+- Bases de datos de paquetes y estado de instalación/actualización.
+- Configuración de red, almacenamiento, seguridad y recuperación.
+- Swap, hibernación y volcados cuando estén configurados.
+- Estado persistente de servicios esenciales.
+
+Los sistemas virtuales y pseudo-filesystems —incluidos procfs, sysfs, devtmpfs, tmpfs, cgroupfs y otros equivalentes— deben identificarse por tipo y función. No se consideran volúmenes secundarios de datos ni objetivos ordinarios de aseguramiento.
+
+## 4. Procedimiento de descubrimiento GNU/Linux
+
+El proveedor debe ejecutar las fases siguientes y registrar el resultado de cada una:
+
+1. **Identificación del contexto:** detectar kernel, arquitectura, distribución cuando pueda determinarse, namespace de montaje y capacidades disponibles.
+2. **Inventario psutil:** enumerar particiones y puntos de montaje, conservando errores y resultados parciales.
+3. **Inventario nativo:** analizar /proc/self/mountinfo y construir el grafo de montajes.
+4. **Correlación de identidad:** correlacionar major:minor, tipo de filesystem, raíz del montaje, fuente y metadatos de stat/statx. No deduplicar solo por ruta o nombre de dispositivo.
+5. **Identificación de raíz:** resolver el montaje que contiene / y determinar si es filesystem físico, lógico, overlay, virtual, contenedor o vista aislada.
+6. **Identificación de arranque:** inspeccionar evidencia EFI, cargador, kernel, initramfs, configuración y montajes de arranque.
+7. **Identificación del entorno de usuarios:** resolver cuentas, directorios home, sesiones y ubicaciones redirigidas o automontadas.
+8. **Evaluación de dependencias:** inspeccionar servicios, autenticación, almacenamiento, configuración y estado persistente.
+9. **Identificación de pseudo-filesystems:** registrar los montajes virtuales y excluirlos de la clasificación secundaria y del recorrido ordinario.
+10. **Evaluación de candidatos secundarios:** comprobar que el volumen contiene exclusivamente datos y que no es alias, bind mount o dependencia del ámbito principal.
+11. **Resolución de contradicciones:** comparar psutil, mountinfo, configuración y fuentes del sistema. No ocultar evidencia discrepante.
+12. **Clasificación:** asignar PRIMARY, SECONDARY o UNKNOWN con evidencia, procedencia, certeza y limitaciones.
+13. **Revalidación:** volver a comprobar identidad, namespace y topología antes del recorrido y antes de cada transformación.
+
+Si una fase obligatoria no puede completarse, no se puede declarar que el volumen es una unidad secundaria validada.
+
+## 5. Reglas de clasificación por montaje y volumen
+
+### 5.1 Pertenencia al ámbito principal
+
+Un volumen debe asociarse al ámbito principal cuando aloje componentes confirmados del sistema operativo o del entorno de usuarios, por ejemplo:
+
+- Raíz efectiva del sistema en ejecución.
+- /boot, EFI o archivos de arranque utilizados por la instalación activa.
+- Directorios home de usuarios del sistema.
+- Ejecutables, bibliotecas, módulos o configuración esenciales.
+- Estado persistente requerido por servicios esenciales.
+- Datos de autenticación, identidad, red o almacenamiento necesarios para el funcionamiento del sistema.
+
+La pertenencia funcional puede extenderse a varios volúmenes y montajes separados.
+
+### 5.2 Bind mounts y montajes superpuestos
+
+El proveedor debe reconstruir las relaciones de montaje a partir de mountinfo y evitar tratar un bind mount como un volumen de datos independiente por el mero hecho de tener otro punto de montaje.
+
+Cuando un montaje exponga una subruta de un filesystem que también participa en el ámbito principal, debe conservarse la relación entre ambos. Si el contenido subyacente o la relación funcional no puede determinarse, el montaje candidato permanece desconocido.
+
+En montajes overlay, el proveedor debe identificar las capas lower/upper/work cuando la información esté disponible y sea segura de consultar. No debe considerar la capa visible como una unidad secundaria independiente sin resolver su relación con las capas subyacentes.
+
+### 5.3 Requisitos para clasificar como secundario
+
+La clasificación SECONDARY exige conjuntamente:
+
+- Identidad del filesystem/volumen suficientemente resuelta y revalidable.
+- Inventario de montajes completo para el ámbito declarado.
+- Ausencia de dependencia confirmada de raíz, arranque, servicios esenciales o entorno de usuarios.
+- Ausencia de home directories o datos funcionales de usuario alojados en el volumen.
+- Ausencia de relaciones no resueltas con bind mounts, overlay u otros montajes del ámbito principal.
+- Exclusión de pseudo-filesystems y sistemas virtuales.
+- Ausencia de contradicciones entre configuración y topología observada.
+- Compatibilidad del filesystem y del montaje con el perfil validado.
+
+No basta con que el punto de montaje esté bajo /mnt, /media o /mnt/media, ni con que el filesystem sea extraíble.
+
+### 5.4 Contenedores, chroot y namespaces
+
+El proveedor debe determinar el ámbito de observación real del proceso ASP. Como mínimo, debe considerar:
+
+- Diferencias entre /proc/self/mountinfo y /proc/1/mountinfo.
+- Identidad de namespace de montaje.
+- Raíz del proceso y raíz de PID 1.
+- Filesystems overlay y señales de contenedor.
+- Diferencias entre el entorno visible y el sistema anfitrión.
+
+La detección de un contenedor no debe depender de un único archivo marcador o variable de entorno. Si ASP se ejecuta en un entorno aislado, solo puede clasificar con certeza el ámbito que realmente observa. No debe afirmar que ha descubierto todas las unidades del host.
+
+## 6. Datos de aplicaciones y archivos activos
 
 Las bases de datos, credenciales, secretos, certificados, tokens y configuraciones de aplicaciones son elegibles para aseguramiento. No deben excluirse por extensión, nombre, ubicación, sensibilidad, propietario o aplicación que los utilice.
 
@@ -37,23 +230,7 @@ La regla no convierte en elegibles los archivos que la distribución necesita pa
 
 Si un archivo de aplicación está abierto, bloqueado o cambiando y no puede obtenerse una vista consistente, ASP-X debe aplazar su transformación y registrar el motivo. Debe permanecer pendiente de reintento; no se convierte en una exclusión permanente.
 
-## 4. Dependencias de GNU/Linux que deben evaluarse
-
-El perfil debe identificar y validar, como mínimo, las dependencias de:
-
-- Firmware/EFI, cargador de arranque, configuración de arranque, kernel e initramfs.
-- Sistemas virtuales y pseudo-filesystems, incluidos procfs, sysfs, devtmpfs y tmpfs utilizados por el sistema.
-- Ejecutables, bibliotecas, módulos y configuración esenciales de la distribución.
-- Identidad, autenticación, cuentas, grupos, credenciales y políticas propias del sistema.
-- Servicios esenciales, unidades, tareas programadas y componentes de inicialización.
-- Configuración de red, almacenamiento, montaje, seguridad, auditoría, actualización y recuperación.
-- Bases de datos de paquetes y estado de instalación/actualización.
-- Datos de estado que los servicios esenciales necesiten para funcionar.
-- Swap, hibernación, volcados y otros archivos especiales de estado del sistema.
-
-La enumeración anterior define áreas de análisis, no una lista final de rutas. Las rutas, unidades de servicio, procesos y dependencias concretas deben validarse por distribución, versión y configuración.
-
-## 5. Particularidades del sistema de archivos
+## 7. Particularidades del sistema de archivos
 
 El perfil debe definir y probar el tratamiento de:
 
@@ -61,39 +238,69 @@ El perfil debe definir y probar el tratamiento de:
 - Propietario, grupo, permisos, ACL, atributos extendidos y timestamps.
 - Enlaces simbólicos, hard links y archivos con múltiples nombres.
 - Montajes anidados, bind mounts, namespaces y límites de recorrido.
-- procfs, sysfs, devtmpfs, tmpfs y otros sistemas virtuales o pseudo-filesystems.
+- procfs, sysfs, devtmpfs, tmpfs, cgroupfs y otros sistemas virtuales o pseudo-filesystems.
 - Archivos abiertos, bloqueados, mapeados o modificados concurrentemente.
-- Archivos dispersos, atributos especiales, capacidades y mecanismos de seguridad específicos.
+- Archivos dispersos, atributos especiales, capabilities y mecanismos de seguridad específicos.
+
+La identidad del montaje y la identidad del archivo deben revalidarse. El dispositivo major:minor aislado no basta para distinguir todos los montajes ni para garantizar identidad persistente.
 
 No se debe asumir que una jerarquía de directorios fija representa todas las distribuciones ni que excluir una carpeta completa es suficiente.
 
-## 6. Detección de actividad y consistencia
+## 8. Detección de actividad y consistencia
 
 El diseño técnico debe determinar mecanismos GNU/Linux soportados para identificar uso activo y obtener consistencia, considerando descriptores abiertos, bloqueos, mapeos, procesos, servicios y cambios concurrentes.
 
 Para bases de datos y archivos de aplicaciones activos se evaluarán mecanismos de coordinación o snapshot compatibles con la aplicación y el sistema. Si no existe una garantía de consistencia verificable, el archivo se aplaza; no se transforma mediante una lectura potencialmente incoherente ni se elimina de la cobertura futura.
 
-## 7. Pruebas obligatorias del perfil
+La existencia de un descriptor abierto no demuestra por sí sola que un archivo sea inconsistente. La decisión debe basarse en la semántica de acceso, el estado observado y las garantías reales del mecanismo de lectura/publicación.
+
+## 9. Límites y condiciones de fallo seguro
+
+- No montar automáticamente volúmenes, particiones EFI ni sistemas de archivos no montados.
+- No modificar fstab, configuración del cargador, variables EFI, namespaces ni opciones de montaje.
+- No inferir que un volumen es secundario por su punto de montaje, etiqueta o tipo de filesystem.
+- No declarar inventario completo si mountinfo no puede leerse o interpretarse correctamente.
+- No clasificar como secundario un volumen con relaciones de bind/overlay no resueltas.
+- No tratar pseudo-filesystems como volúmenes de datos.
+- No afirmar que se ha descubierto el host cuando el proceso solo observa un contenedor o namespace aislado.
+- Si la topología cambia durante el descubrimiento o recorrido, detener el ámbito afectado y volver a descubrir.
+- La falta de permisos no debe resolverse elevando privilegios automáticamente; se registra la limitación y se aplica UNKNOWN cuando afecte a una capacidad obligatoria.
+
+## 10. Pruebas obligatorias del perfil
 
 Las pruebas deben ejecutarse en máquinas virtuales, imágenes loopback y árboles desechables. Como mínimo:
 
-1. Arranque en frío, reinicio, apagado e inicio de sesión.
-2. Autenticación local y disponibilidad de servicios esenciales.
-3. Funcionamiento de red, almacenamiento, administración, actualización y recuperación.
-4. Conservación de propietario, grupo, permisos, ACL, atributos extendidos y metadatos definidos.
-5. Tratamiento de enlaces, hard links, montajes, namespaces y pseudo-filesystems.
-6. Detección de archivos abiertos, bloqueados, mapeados y modificados concurrentemente.
-7. Aseguramiento y recuperación de bases de datos de prueba, incluyendo sus archivos auxiliares.
-8. Aseguramiento y recuperación de almacenes de credenciales y configuraciones de aplicaciones de prueba.
-9. Reintento de archivos aplazados tras cerrar o estabilizar la aplicación.
-10. Recuperación exacta con la pareja ASP-R de la misma versión.
+1. Identificación de raíz cuando / no está en el volumen que contiene la mayoría del sistema.
+2. Identificación de /boot y EFI separados y correlación con la configuración de arranque.
+3. Detección de /home separado que sigue perteneciendo al entorno principal.
+4. Detección de /var u otros directorios de estado montados por separado.
+5. Correlación de psutil con /proc/self/mountinfo.
+6. Montajes bind, anidados, compartidos y superpuestos.
+7. Montajes overlay con capas identificables y no identificables.
+8. Identificación de procfs, sysfs, devtmpfs, tmpfs y cgroupfs.
+9. Diferencias entre namespaces del proceso y PID 1.
+10. Ejecución en contenedor o chroot sin afirmar falsamente que se ha descubierto el host.
+11. Identificación de homes de múltiples usuarios y cuentas resueltas mediante NSS.
+12. Identificación de servicios y dependencias con rutas no convencionales.
+13. Clasificación desconocida ante inventario parcial o relaciones no resueltas.
+14. Volumen secundario con una dependencia inesperada del sistema o entorno de usuarios.
+15. Desmontaje, sustitución y cambio de topología durante el proceso.
+16. Conservación de propietario, grupo, permisos, ACL, xattrs y metadatos definidos.
+17. Tratamiento de enlaces, hard links, montajes y pseudo-filesystems.
+18. Detección de archivos abiertos, bloqueados, mapeados y modificados concurrentemente.
+19. Aseguramiento y recuperación de bases de datos, almacenes de credenciales y configuraciones de aplicaciones de prueba.
+20. Reintento de archivos aplazados tras cerrar o estabilizar la aplicación.
+21. Recuperación exacta con la pareja ASP-R de la misma versión.
 
-## 8. Datos que deben cerrarse antes de declarar compatibilidad
+## 11. Datos que deben cerrarse antes de declarar compatibilidad
 
 - Distribuciones y versiones exactas soportadas.
-- Método para identificar la raíz del sistema, los sistemas de archivos que forman parte del entorno principal y validar los montajes secundarios exclusivamente de datos.
-- Sistemas de archivos y tipos de volumen admitidos.
-- Catálogo versionado de rutas, servicios, procesos y dependencias protegidas.
+- Política de identificación del sistema de inicialización y del cargador de arranque.
+- Estrategia para correlacionar mountinfo, psutil e identidades nativas.
+- Tratamiento de Btrfs subvolumes, LVM, RAID, dm-crypt, ZFS y otros volúmenes lógicos cuando se declaren soportados.
+- Estrategia de identificación de cuentas, homes, sesiones y proveedores NSS.
+- Sistemas de archivos y tipos de montaje admitidos.
+- Catálogo versionado de dependencias, servicios y rutas críticas por distribución.
 - Interfaces soportadas para detectar descriptores abiertos, bloqueos y archivos mapeados.
 - Mecanismo de consistencia para bases de datos y aplicaciones activas.
 - Metadatos POSIX/ACL/xattrs/capabilities que ASP deba preservar.
