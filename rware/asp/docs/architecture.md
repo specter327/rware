@@ -73,3 +73,32 @@ La pareja fabricada se registrará en un registro interno antes de quedar dispon
 La herramienta de fabricación y el registro son componentes internos y no forman parte del software entregado al usuario. El propietario podrá distribuir la pareja producida una vez que su fabricación y registro hayan concluido correctamente.
 
 La arquitectura deberá separar la selección de versión, la fabricación de artefactos, la asignación de identidad, el registro y la entrega, de modo que un fallo parcial no convierta artefactos incompletos en una pareja distribuible.
+
+
+## 9. Separación entre componentes agnósticos y dependientes de plataforma
+
+La arquitectura debe distinguir explícitamente los componentes agnósticos del sistema operativo y los componentes que requieren conocimiento o mecanismos específicos de una plataforma.
+
+Los componentes agnósticos contienen reglas de negocio, modelos normalizados, orquestación, contratos, validación común, gestión de estados, informes e integración con la API pública de fscryptography. No deben contener llamadas nativas específicas de Windows o GNU/Linux ni distribuir condicionales de plataforma por todo el núcleo.
+
+Los componentes dependientes del sistema operativo implementan las capacidades que no pueden expresarse de forma portable, incluyendo identificación de la instalación, detección de dependencias del sistema, consulta de atributos nativos, inspección de actividad, resolución de volúmenes y particularidades del sistema de archivos.
+
+La arquitectura incorporará capas de adaptabilidad entre el núcleo y las plataformas. Estas capas exponen contratos estables y traducen los modelos y resultados específicos de cada sistema operativo a representaciones agnósticas.
+
+## 10. Mecanismo de proveedores
+
+Las capacidades dependientes de plataforma se implementarán mediante proveedores que cumplan contratos explícitos. Como mínimo, se prevén proveedores para descubrimiento de almacenamiento y clasificación de dependencias del sistema operativo.
+
+Cada contrato deberá definir responsabilidades, operaciones, entradas, salidas normalizadas, errores, capacidades opcionales, versionado y condiciones de compatibilidad. El núcleo consumirá los contratos y no importará directamente las implementaciones concretas.
+
+Las implementaciones de Windows y GNU/Linux serán independientes y deberán superar sus respectivas pruebas. La ausencia de un proveedor, una capacidad obligatoria o una versión compatible debe producir un error controlado o una clasificación conservadora; nunca debe habilitar una operación insegura por fallback implícito.
+
+El mecanismo de proveedores deberá permitir incorporar otras plataformas sin modificar las reglas agnósticas, siempre que la nueva plataforma implemente los contratos y supere su matriz de validación. Esto no constituye por sí mismo una declaración de soporte para macOS u otra plataforma.
+
+## 11. Descubrimiento de almacenamiento
+
+El descubrimiento de unidades utilizará la biblioteca psutil como fuente común de información sobre particiones montadas, puntos de montaje, sistemas de archivos y datos de uso disponibles.
+
+El acceso a psutil estará encapsulado en un adaptador. psutil no determinará por sí sola si una unidad es principal o secundaria: los proveedores de plataforma combinarán sus resultados con mecanismos nativos y evidencia funcional para identificar el sistema operativo, el entorno de usuarios y las dependencias distribuidas entre volúmenes.
+
+El contrato, los modelos normalizados, la clasificación y las pruebas se especifican en [storage-discovery.md](storage-discovery.md).

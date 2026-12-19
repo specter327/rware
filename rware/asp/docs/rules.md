@@ -77,3 +77,16 @@ Cada pareja fabricada deberá contar con una identificación única de copia, co
 Una vez fabricada y registrada correctamente, la pareja podrá ser entregada por el propietario al usuario. El registro, el software de fabricación y sus recursos internos no se entregarán al usuario.
 
 El formato del registro, su tecnología definitiva y el esquema de identificación se especificarán en el diseño técnico.
+
+
+## 8. Archivo obligatorio de copias fabricadas
+
+Cada copia fabricada por el propietario debe conservarse en un archivo interno organizado por su identificación única, bajo una estructura de carpetas equivalente a:
+
+```text
+/copy/<copy_id>/apps/...
+```
+
+El archivo debe almacenar el software exacto producido y distribuido, incluyendo la pareja ASP-X/ASP-R y los metadatos necesarios para identificarla. Su finalidad es permitir al propietario volver a entregar al usuario la misma copia si este pierde sus archivos.
+
+Las copias archivadas son inmutables: no deben sustituirse por reconstrucciones posteriores ni mezclarse con artefactos de otra identificación. El archivo es privado, no se distribuye al usuario y solo puede ser utilizado por el propietario o procesos internos autorizados.
