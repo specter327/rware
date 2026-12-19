@@ -272,7 +272,12 @@ class WindowsUefiBootEntryProvider:
                 return result
             matches = []
             for node in hard_drive_nodes:
-                if node.get("signature_type") != 2 or not node.get("partition_guid"):
+                if (
+                    node.get("signature_type") != 2
+                    or node.get("partition_format") != 2
+                    or not node.get("partition_guid")
+                    or not node.get("start_lba")
+                ):
                     continue
                 for volume_id, metadata in partition_metadata.items():
                     partition = metadata.get("partition", {})
@@ -281,6 +286,12 @@ class WindowsUefiBootEntryProvider:
                         and partition.get("partition_id_guid", "").casefold()
                         == node["partition_guid"].casefold()
                         and partition.get("partition_number") == node["partition_number"]
+                        and partition.get("starting_offset") is not None
+                        and partition.get("partition_length") is not None
+                        and partition["starting_offset"] % node["start_lba"] == 0
+                        and partition["starting_offset"] // node["start_lba"] in (512, 4096)
+                        and node["size_lba"] * (partition["starting_offset"] // node["start_lba"])
+                        == partition["partition_length"]
                         and metadata.get("correlations", {}).get("consistent") is True
                     ):
                         matches.append((volume_id, node))
