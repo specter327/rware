@@ -96,7 +96,7 @@ def test_normalization_creates_core_records_without_inventing_volume_roles():
     assert all(item.native_identity.stability is IdentityStability.SESSION_ONLY
                for item in result.volumes)
     assert all(item.evidence_ids for item in result.volumes)
-    assert result.complete
+    assert result.source_enumeration_complete
 
 
 def test_normalization_emits_mount_relationships_as_volume_topology():

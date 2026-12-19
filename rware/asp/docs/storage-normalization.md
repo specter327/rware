@@ -9,7 +9,7 @@ Esta fase conecta las observaciones nativas de StorageDiscoveryProvider con los 
 rware/asp/core/storage.py expone:
 
 - normalize_storage_snapshot(snapshot, run_id, profile_id, observed_at=None).
-- StorageNormalizationResult, con VolumeRecord, EvidenceRecord, incidencias y estado de completitud.
+- StorageNormalizationResult, con VolumeRecord, EvidenceRecord, incidencias y estado de completitud de la fuente.
 - classify_volume(volume, evidences).
 
 La normalización conserva identidad nativa, estabilidad, puntos de acceso, filesystem y relaciones entre montajes que puedan correlacionarse. Cada observación produce evidencias trazables, asociadas al volumen y a la ejecución. Las limitaciones del proveedor se conservan como motivos.

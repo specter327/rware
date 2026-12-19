@@ -16,7 +16,7 @@ class StorageNormalizationResult:
     volumes: tuple[VolumeRecord, ...]
     evidences: tuple[EvidenceRecord, ...]
     issues: tuple[str, ...]
-    complete: bool
+    source_enumeration_complete: bool
 
 
 def _enum_value(enum_type, value, fallback):
@@ -193,14 +193,14 @@ def normalize_storage_snapshot(
         evidence_id=uuid4().hex,
         subject_type="RUN",
         subject_id=run_id,
-        code="STORAGE_ENUMERATION_COMPLETENESS_ASSESSED",
+        code="STORAGE_SOURCE_ENUMERATION_COMPLETENESS_ASSESSED",
         outcome=EvidenceOutcome.CONFIRMED if snapshot.complete else EvidenceOutcome.INCONCLUSIVE,
         confidence=EvidenceConfidence.HIGH if snapshot.complete else EvidenceConfidence.UNASSESSED,
         source=run_source,
         observed_at=observed_at,
         profile_id=profile_id,
         details={
-            "complete": bool(snapshot.complete),
+            "source_enumeration_complete": bool(snapshot.complete),
             "volume_count": len(snapshot.volumes),
             "issue_count": len(snapshot.issues),
         },
@@ -210,7 +210,7 @@ def normalize_storage_snapshot(
         volumes=tuple(volumes),
         evidences=tuple(evidences),
         issues=tuple(snapshot.issues),
-        complete=bool(snapshot.complete),
+        source_enumeration_complete=bool(snapshot.complete),
     )
 
 

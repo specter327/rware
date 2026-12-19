@@ -265,3 +265,10 @@ La función `normalize_storage_snapshot` convierte las observaciones de proveedo
 La evidencia de completitud se refiere exclusivamente a la enumeración de la fuente del proveedor; no demuestra que se hayan descubierto todos los dispositivos desconectados o sin montar, ni que se hayan resuelto todas las dependencias del sistema.
 
 La topología permanece incompleta hasta que los perfiles nativos resuelvan los montajes superpuestos, bind mounts, subvolúmenes, namespaces y relaciones funcionales. Los registros normalizados conservan `UNKNOWN` y no autorizan operaciones.
+
+
+## 12. Semántica de completitud de la normalización
+
+El campo `source_enumeration_complete` indica exclusivamente si el proveedor pudo completar la consulta de su fuente declarada. No significa que se hayan detectado todos los dispositivos físicos, volúmenes desconectados, sistemas de archivos no montados o dependencias del sistema operativo.
+
+La evidencia `STORAGE_SOURCE_ENUMERATION_COMPLETENESS_ASSESSED` tiene el mismo alcance limitado. No puede utilizarse como evidencia de que un volumen contiene exclusivamente datos ni como condición suficiente para asignar `SECONDARY`.
