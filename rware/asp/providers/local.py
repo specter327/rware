@@ -21,10 +21,12 @@ def _now():
 
 
 def _is_mount_boundary(path, info, root_device):
+    if os.name == "nt":
+        # Windows mount points and junctions are handled as reparse points.
+        # st_dev is not used as a reliable per-directory mount discriminator.
+        return False
     if info.st_dev != root_device:
         return True
-    if os.name == "nt":
-        return False
     try:
         return path.is_mount()
     except (OSError, NotImplementedError):
