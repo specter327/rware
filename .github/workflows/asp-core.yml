@@ -42,6 +42,20 @@ jobs:
         if: runner.os == 'Windows'
         run: python -m pip install "pywin32>=306"
       - name: Run ASP core MVP tests
-        run: python -m pytest -q tests/test_asp_models.py tests/test_asp_serialization.py tests/test_asp_classifier.py tests/test_asp_local_provider.py tests/test_asp_fixture_provider.py tests/test_asp_storage_discovery.py tests/test_asp_storage_normalization.py tests/test_asp_linux_dependencies.py tests/test_asp_windows_dependencies.py tests/test_asp_windows_operational_dependencies.py tests/test_asp_windows_boot_dependencies.py tests/test_asp_windows_partition_metadata.py tests/test_asp_windows_uefi_dependencies.py
+        run: python -m pytest -q --tb=long --junitxml=asp-test-results.xml tests/test_asp_models.py tests/test_asp_serialization.py tests/test_asp_classifier.py tests/test_asp_local_provider.py tests/test_asp_fixture_provider.py tests/test_asp_storage_discovery.py tests/test_asp_storage_normalization.py tests/test_asp_linux_dependencies.py tests/test_asp_windows_dependencies.py tests/test_asp_windows_operational_dependencies.py tests/test_asp_windows_boot_dependencies.py tests/test_asp_windows_partition_metadata.py tests/test_asp_windows_uefi_dependencies.py
+      - name: Collect CI environment diagnostics
+        if: always()
+        run: |
+          python --version > ci-environment.txt 2>&1
+          python -m pip freeze >> ci-environment.txt 2>&1
+      - name: Upload ASP test diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: asp-ci-diagnostics-${{ matrix.os }}-py${{ matrix.python }}
+          path: |
+            asp-test-results.xml
+            ci-environment.txt
+          if-no-files-found: warn
       - name: Verify CLI entry point
         run: python -m rware.asp --help
