@@ -403,19 +403,31 @@ Los modelos se consideran listos para el MVP cuando existan pruebas automatizada
 11. Rechazo de versiones de esquema no soportadas.
 12. Conservación de resultados parciales y errores sin convertirlos en éxito.
 
-## 13. Siguiente paso de implementación
+## 13. Estado de implementación y siguiente fase
 
-Una vez aceptado este contrato, el MVP debe implementar los modelos y sus pruebas antes de los proveedores nativos:
+La primera versión ejecutable del MVP está incorporada en el repositorio:
 
-1. Enumeraciones y validadores comunes.
-2. `VolumeRecord`, `EntryRecord`, `EvidenceRecord` y `OperationResult`.
-3. Serialización JSON versionada.
-4. Pruebas unitarias de invariantes y casos negativos.
-5. Un proveedor simulado para probar el flujo sin depender inicialmente de Windows o GNU/Linux.
-6. Un CLI de solo lectura que emita un informe JSON.
-7. Después, proveedores nativos en runners de Windows y GNU/Linux.
+- `rware/asp/core/models.py`: enumeraciones y modelos validados.
+- `rware/asp/core/serialization.py`: serialización JSON versionada (`schema_version=1`).
+- `rware/asp/core/classifier.py`: clasificador conservador agnóstico.
+- `rware/asp/providers/base.py`: contrato estructural `InventoryProvider`.
+- `rware/asp/providers/fixture.py`: proveedor simulado sin acceso al sistema operativo.
+- `rware/asp/providers/local.py`: inventario local de solo lectura.
+- `rware/asp/cli.py`: CLI `asp-inventory` y `python -m rware.asp`.
+- `.github/workflows/asp-core.yml`: matriz de pruebas Windows/GNU/Linux y Python 3.11–3.14.
 
-El MVP no realizará transformaciones ni llamará a operaciones de escritura de `fscryptography`.
+La implementación local inspecciona metadatos mediante `stat` y `scandir`; no abre contenido. Rechaza raíces que sean enlaces simbólicos o reparse points, no sigue enlaces encontrados y evita cruzar límites de dispositivo/montaje detectables. La clasificación conserva UNKNOWN cuando no hay evidencia explícita de actividad y dependencia del sistema. El proveedor local no determina PRIMARY ni SECONDARY.
+
+La implementación todavía no equivale a los proveedores nativos descritos en los perfiles Windows y GNU/Linux. Tampoco autoriza operaciones criptográficas. El MVP no invoca `fscryptography` ni modifica archivos del ámbito inventariado.
+
+Siguiente fase:
+
+1. Completar deserialización tipada y validación integral de referencias entre registros.
+2. Formalizar pruebas de conformidad del contrato `InventoryProvider`.
+3. Implementar descubrimiento nativo de volúmenes en Windows y GNU/Linux.
+4. Incorporar las fuentes de evidencia de dependencias del sistema, entorno de usuarios y límites de montaje.
+5. Implementar clasificación de unidad principal/secundaria y perfiles versionados.
+6. Ampliar CI con pruebas de integración nativas y fixtures de topología.
 
 ## 14. CLI de inventario del MVP
 
