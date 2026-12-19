@@ -51,3 +51,20 @@ La ruta NT del volumen de sistema se correlaciona con el nombre GUID de volumen 
 La evidencia positiva resultante identifica la partición de sistema como dependencia del ámbito principal. Si el firmware es UEFI se etiqueta como candidata a ESP; si es BIOS, como candidata a partición de sistema BIOS. No se afirma que la ESP esté confirmada hasta validar el tipo de partición GPT y la cadena de firmware. Tampoco se confirma el indicador activo MBR.
 
 El proveedor devuelve complete=false y no produce evidencia negativa. Siguen pendientes la entrada de firmware NVRAM/BootNext, la selección real del cargador, la validación GPT/MBR y BitLocker/pre-boot unlock.
+
+
+## Fase de identidad física y tipo de partición
+
+Se incorpora WindowsPartitionMetadataProvider como consulta de solo lectura sobre cada volumen GUID del inventario. Abre el volumen con acceso de lectura y comparte lectura/escritura/borrado; no lee sectores ni modifica estructuras. Consulta:
+
+- IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS para obtener disco físico, desplazamiento y longitud de cada extensión.
+- IOCTL_STORAGE_GET_DEVICE_NUMBER para obtener el número de dispositivo y partición reportado por el stack de almacenamiento.
+- IOCTL_DISK_GET_PARTITION_INFO_EX para recuperar estilo MBR/GPT, número, desplazamiento, longitud y los campos específicos de la tabla de particiones.
+
+La evidencia se considera consistente únicamente cuando el volumen tiene una sola extensión y coinciden el número de disco, número de partición cuando está disponible, desplazamiento y longitud entre las tres fuentes. Volúmenes dinámicos, distribuidos en varios discos, inaccesibles o con respuestas parciales quedan sin clasificación física; generan incidencias y no se infiere evidencia negativa.
+
+Para UEFI, la ESP se confirma solamente cuando la partición asociada por BCD a la partición de sistema está correlacionada físicamente y su GUID de tipo GPT es `c12a7328-f81f-11d2-ba4b-00a0c93ec93b`. Para BIOS/MBR, se confirma el indicador activo de la partición de sistema cuando el campo BootIndicator está establecido. Esto no confirma toda la cadena BIOS/MBR: todavía deben validarse el código/archivos de arranque y la selección efectiva del cargador. De igual forma, una ESP confirmada no demuestra por sí sola qué entrada NVRAM se ejecutó.
+
+El proveedor compara además el número de disco devuelto por BCD con el disco físico de la partición. Una discrepancia bloquea la confirmación y se registra como contradicción. Los números de disco son identificadores de sesión y no identidades persistentes entre reinicios.
+
+La integración nativa debe ejecutarse en runners Windows y en máquinas Windows desechables. Los tests de parsing y correlación usan respuestas sintéticas; no sustituyen la validación en hardware/VM real.
