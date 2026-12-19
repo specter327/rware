@@ -447,3 +447,10 @@ El usuario debe indicar expresamente un directorio. La herramienta genera un doc
 La implementación inicial añade `MountObservation`, `VolumeObservation` y `StorageSnapshot` en `rware/asp/providers/storage.py`. Son modelos de observación de proveedor, no sustitutos de `VolumeRecord` ni una clasificación funcional definitiva.
 
 Las observaciones preservan identidad nativa y relaciones sin convertir rutas en identidades. Los roles permanecen `UNKNOWN`; la inspección de volumen permanece `PARTIAL` hasta que las fases de correlación del perfil aporten evidencia suficiente. Una enumeración técnicamente correcta no equivale a una topología funcional completa.
+
+
+## 16. Normalización y clasificación de volúmenes
+
+`rware/asp/core/storage.py` conecta `StorageSnapshot` con `VolumeRecord` y `EvidenceRecord`. La normalización produce evidencias de identidad nativa, puntos de acceso, filesystem, relaciones de montaje y completitud de la fuente. La evidencia de completitud no se interpreta como completitud funcional del inventario.
+
+El clasificador `classify_volume` exige evidencias de perfil explícitas, confirmadas y de confianza alta. `PRIMARY` requiere una dependencia principal confirmada. `SECONDARY` requiere tanto ausencia confirmada de dependencias principales como evidencia positiva de que el volumen contiene exclusivamente datos, además de identidad estable, inspección completa y topología completa. Cualquier carencia o contradicción conserva `UNKNOWN`.

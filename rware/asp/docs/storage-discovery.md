@@ -256,3 +256,12 @@ La implementación inicial ejecutable se describe en [native-storage-providers.m
 - Windows: enumeración de volúmenes GUID y puntos de acceso mediante APIs Win32 documentadas.
 - Ambos proveedores devuelven observaciones y limitaciones; mantienen el rol funcional en `UNKNOWN` y no autorizan procesamiento.
 - La cobertura parcial, errores de enumeración y relaciones no resueltas impiden avanzar a clasificación PRIMARY/SECONDARY.
+
+
+## 11. Normalización en modelos del núcleo
+
+La función `normalize_storage_snapshot` convierte las observaciones de proveedores nativos en `VolumeRecord` y `EvidenceRecord`. La conversión conserva identidad, puntos de acceso, filesystem y relaciones de montaje correlacionables. No asigna roles funcionales.
+
+La evidencia de completitud se refiere exclusivamente a la enumeración de la fuente del proveedor; no demuestra que se hayan descubierto todos los dispositivos desconectados o sin montar, ni que se hayan resuelto todas las dependencias del sistema.
+
+La topología permanece incompleta hasta que los perfiles nativos resuelvan los montajes superpuestos, bind mounts, subvolúmenes, namespaces y relaciones funcionales. Los registros normalizados conservan `UNKNOWN` y no autorizan operaciones.
