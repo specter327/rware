@@ -63,3 +63,13 @@ No se presupone compatibilidad entre versiones distintas. Cada pareja distribuid
 ASP delegará el procesamiento criptográfico de archivos en `fscryptography`. ASP no deberá duplicar ni implementar por su cuenta los mecanismos criptográficos que correspondan a esa biblioteca.
 
 La integración deberá respetar el contrato público y las garantías de seguridad de la versión de `fscryptography` adoptada por el proyecto.
+
+## 7. Fabricación y registro de copias
+
+La fabricación de copias distribuibles será una actividad exclusiva del propietario. El propietario utilizará el software interno de fabricación, seleccionará la versión que desea producir y obtendrá una pareja de copias ASP-X y ASP-R de esa misma versión.
+
+Cada pareja fabricada deberá contar con una identificación única de copia, compartida o vinculada de forma inequívoca entre sus dos artefactos. La creación de cada pareja deberá registrarse en un registro interno de fabricación, que podrá implementarse como archivo o base de datos NoSQL.
+
+Una vez fabricada y registrada correctamente, la pareja podrá ser entregada por el propietario al usuario. El registro, el software de fabricación y sus recursos internos no se entregarán al usuario.
+
+El formato del registro, su tecnología definitiva y el esquema de identificación se especificarán en el diseño técnico.
