@@ -1,0 +1,216 @@
+# ASP — Especificación funcional
+
+## 1. Propósito y alcance
+
+Este documento establece los requisitos funcionales verificables de ASP v1. Define el comportamiento observable de ASP-X (ASP Executor) y ASP-R (ASP Recovery), sus diferencias operativas y las condiciones que deben cumplirse antes, durante y después del procesamiento.
+
+ASP trabaja exclusivamente a nivel de archivos. Las unidades de almacenamiento seleccionadas delimitan el ámbito de descubrimiento y procesamiento; no se cifran sectores, particiones, tablas de particiones, dispositivos de bloques ni estructuras de sistemas de archivos en bruto.
+
+El objetivo de ASP-X es asegurar todos los archivos elegibles del ámbito seleccionado, no una selección manual de archivos. La cobertura debe ser tan amplia como resulte compatible con la continuidad operativa del sistema operativo. Por tanto, el escaneo será exhaustivo dentro del ámbito admitido, mientras que la clasificación y las reglas de protección impedirán transformar archivos cuya modificación pueda comprometer el arranque, la estabilidad o las funciones esenciales del sistema.
+
+ASP-R tiene el objetivo inverso: localizar automáticamente los archivos asegurados dentro de la unidad seleccionada y recuperarlos sin exigir que el usuario indique cada archivo individualmente.
+
+## 2. Términos funcionales
+
+- **Unidad seleccionada:** volumen o unidad de almacenamiento que el usuario incluye en una ejecución.
+- **Ámbito de escaneo:** conjunto de directorios y archivos que ASP puede recorrer dentro de las unidades seleccionadas.
+- **Archivo elegible:** archivo que, tras aplicar las reglas de clasificación y protección, puede procesarse sin comprometer las condiciones de seguridad operacional.
+- **Archivo protegido/excluido:** archivo que ASP no debe transformar debido a su función, estado, tipo, ubicación, permisos, dependencia del sistema o riesgo operacional.
+- **Archivo asegurado:** archivo cuyo contenido puede verificarse criptográficamente como producido por una versión compatible de ASP-X y que puede recuperarse con la clave correspondiente.
+- **Pareja de fabricación:** conjunto de ASP-X y ASP-R de la misma versión e identificación de copia.
+
+Los metadatos de fabricación y los indicadores de nombre son datos de identificación y control. Por sí solos no constituyen prueba criptográfica de que un archivo esté asegurado.
+
+## 3. Requisitos comunes
+
+### 3.1 Descubrimiento y alcance
+
+- **ASP-COM-001:** ASP debe aceptar una o más unidades de almacenamiento como ámbito de ejecución, conforme a los parámetros de configuración admitidos.
+- **ASP-COM-002:** el escaneo debe recorrer automáticamente el ámbito seleccionado; no debe requerir que el usuario enumere los archivos individualmente.
+- **ASP-COM-003:** la selección de una unidad no autoriza operaciones de bajo nivel sobre el volumen. El procesamiento se limita al contenido de archivos.
+- **ASP-COM-004:** ASP debe identificar y tratar de forma controlada archivos inaccesibles, enlaces simbólicos, archivos especiales, puntos de montaje y cambios concurrentes. No debe ampliar inadvertidamente el ámbito de ejecución.
+- **ASP-COM-005:** el escaneo debe registrar resultados diferenciados para archivos procesados, omitidos, protegidos y fallidos.
+- **ASP-COM-006:** un fallo individual no debe presentarse como éxito de ese archivo ni ocultar el resultado de los demás. El resultado global debe reflejar los fallos parciales.
+- **ASP-COM-007:** ASP debe validar parámetros, versión, identificación de copia, condiciones de licencia aplicables y disponibilidad de los recursos requeridos antes de iniciar transformaciones.
+- **ASP-COM-008:** ASP debe utilizar fscryptography para las operaciones criptográficas. No debe reimplementar los mecanismos de cifrado, autenticación o publicación segura proporcionados por esa biblioteca.
+- **ASP-COM-009:** los archivos y programas deben conservar los metadatos de versión e identificación de copia definidos por las reglas de fabricación. Su formato y mecanismo de validación se concretarán en el diseño técnico.
+- **ASP-COM-010:** ASP no debe registrar claves criptográficas, secretos ni contenido de archivos.
+- **ASP-COM-011:** los resultados de una ejecución deben poder correlacionarse con la versión del software, la identificación de copia y la unidad examinada.
+- **ASP-COM-012:** las operaciones deben tratar interrupciones, colisiones, falta de espacio, permisos insuficientes y cambios concurrentes sin declarar como completado un archivo que no haya terminado y superado las verificaciones requeridas.
+
+## 4. ASP-X — Aseguramiento
+
+### 4.1 Objetivo y modalidad
+
+ASP-X asegura automáticamente todos los archivos elegibles de las unidades seleccionadas. Su criterio de cobertura es global dentro del ámbito: no solicita una lista de archivos ni una selección individual.
+
+ASP-X está orientado a ejecución mediante CLI o sin interfaz. No tendrá WebGUI en v1.
+
+- **ASP-X-001:** ASP-X debe escanear automáticamente las unidades seleccionadas.
+- **ASP-X-002:** ASP-X debe descubrir los archivos dentro del ámbito de escaneo sin solicitar rutas de archivos individuales.
+- **ASP-X-003:** ASP-X debe evaluar los archivos descubiertos mediante una política de clasificación antes de transformarlos.
+- **ASP-X-004:** ASP-X debe asegurar todos los archivos clasificados como elegibles, sujeto a las condiciones de autorización, licencia, disponibilidad de clave y seguridad operacional.
+- **ASP-X-005:** ASP-X no debe limitar arbitrariamente el aseguramiento a una lista fija de extensiones o formatos si fscryptography puede procesar el archivo como flujo de bytes y las demás reglas permiten su transformación.
+- **ASP-X-006:** ASP-X debe omitir o proteger los archivos cuya transformación pueda impedir o degradar el arranque, la estabilidad, la actualización, la recuperación o cualquier función esencial del sistema operativo.
+- **ASP-X-007:** la política de protección debe considerar, como mínimo, la función del archivo, su ubicación, su uso por procesos o servicios esenciales, su estado y las consecuencias de que el contenido permanezca cifrado mientras el sistema está en funcionamiento.
+- **ASP-X-008:** ASP-X debe mantener operativo el sistema durante y después del aseguramiento. No debe transformar archivos esenciales en un estado que impida al sistema operativo utilizarlos cuando los necesite.
+- **ASP-X-009:** el escaneo debe ser amplio y no debe confundirse con la autorización para modificar indiscriminadamente todos los archivos. La clasificación de seguridad determina qué archivos pueden transformarse.
+- **ASP-X-010:** ASP-X debe detectar y tratar de forma idempotente los archivos que ya estén asegurados. Un sufijo o metadato nominal no será suficiente para afirmar que el contenido está asegurado; debe utilizarse la verificación criptográfica correspondiente.
+- **ASP-X-011:** ASP-X debe comprobar la licencia antes de iniciar el aseguramiento y no debe ejecutar transformaciones cuando la licencia haya expirado, sea inválida o no pueda satisfacer la política de validación vigente.
+- **ASP-X-012:** si la licencia expira durante una ejecución, ASP-X debe aplicar una política de interrupción segura que no deje un archivo presentado como completado si la transformación no concluyó correctamente. El tratamiento exacto del límite temporal se definirá en el diseño técnico.
+- **ASP-X-013:** ASP-X debe ofrecer CLI y ejecución sin interfaz. En ambos modos deben conservarse las mismas reglas de clasificación, autorización, validación y procesamiento.
+- **ASP-X-014:** la ausencia de interfaz no elimina las validaciones ni las autorizaciones obligatorias. Una ejecución no interactiva debe recibirlas mediante parámetros o una configuración previamente autorizada.
+
+### 4.2 Clasificación y protección del sistema operativo
+
+La política de clasificación es una condición central del producto, no una optimización opcional. El propósito es alcanzar la máxima cobertura posible sin inutilizar el sistema operativo.
+
+Como mínimo, la clasificación deberá distinguir:
+
+1. Archivos elegibles para aseguramiento.
+2. Archivos del sistema que pueden permanecer accesibles y funcionales sin transformación.
+3. Archivos críticos protegidos cuya transformación podría afectar el arranque, inicio de sesión, servicios esenciales, controladores, bibliotecas en uso, actualizaciones o mecanismos de recuperación.
+4. Archivos que no pueden evaluarse de forma fiable y que, por seguridad, deben omitirse.
+
+Los criterios concretos por sistema operativo, versión, ubicación, permisos, procesos y tipos de archivo deberán documentarse y probarse antes de declarar soporte para esa plataforma. Ante una clasificación ambigua o una dependencia operacional no resuelta, ASP-X debe priorizar la continuidad del sistema y omitir el archivo, dejando constancia del motivo.
+
+La exclusión de un archivo no equivale a afirmar que el archivo no pertenece al ámbito general del producto; significa que no es seguro transformarlo bajo las condiciones actuales.
+
+### 4.3 Licencia de ASP-X
+
+- **ASP-X-LIC-001:** una licencia válida y vigente es requisito para ejecutar ASP-X.
+- **ASP-X-LIC-002:** una licencia expirada no debe permitir iniciar una nueva operación de aseguramiento.
+- **ASP-X-LIC-003:** la licencia no debe utilizarse como clave criptográfica ni sustituir la clave necesaria para recuperar los datos.
+- **ASP-X-LIC-004:** los errores de licencia deben comunicarse explícitamente y no deben confundirse con errores de lectura, clasificación o criptografía.
+
+## 5. ASP-R — Recuperación
+
+### 5.1 Objetivo y modalidad
+
+ASP-R examina automáticamente la unidad indicada, identifica los archivos asegurados y recupera los que pueda validar y procesar con la clave correspondiente. No solicita al usuario que seleccione individualmente los archivos que desea descifrar.
+
+ASP-R tendrá dos modalidades de interfaz: CLI y WebGUI.
+
+- **ASP-R-001:** ASP-R debe escanear automáticamente la unidad o unidades seleccionadas.
+- **ASP-R-002:** ASP-R debe descubrir candidatos a recuperación sin solicitar rutas individuales.
+- **ASP-R-003:** ASP-R debe identificar archivos asegurados mediante los metadatos y mecanismos de identificación definidos para ASP.
+- **ASP-R-004:** los indicadores nominales, como extensiones o sufijos, solo podrán utilizarse para localizar candidatos; no bastan para confirmar que el contenido está asegurado.
+- **ASP-R-005:** antes de recuperar un candidato, ASP-R debe verificar criptográficamente que el contenido corresponde a un archivo asegurado compatible y que puede autenticarse con la clave disponible.
+- **ASP-R-006:** ASP-R debe recuperar automáticamente los archivos que superen las verificaciones y cumplan las condiciones de seguridad operacional.
+- **ASP-R-007:** ASP-R no debe solicitar confirmación individual por cada archivo detectado. Las autorizaciones y confirmaciones generales de la ejecución se resolverán antes de iniciar el procesamiento.
+- **ASP-R-008:** ASP-R debe ignorar o reportar como no recuperables los archivos que no pueda identificar, autenticar o procesar. No debe modificarlos como si fueran archivos asegurados válidos.
+- **ASP-R-009:** ASP-R debe distinguir entre archivos recuperados, candidatos descartados, archivos ya recuperados, archivos incompatibles y fallos de recuperación.
+- **ASP-R-010:** un archivo dañado, truncado, incompatible o autenticado con una clave incorrecta no debe producir una recuperación presentada como válida.
+- **ASP-R-011:** ASP-R debe evitar sobrescribir archivos existentes o datos concurrentemente creados sin una política explícita y segura. Las colisiones deben reportarse y conservar los datos existentes.
+- **ASP-R-012:** ASP-R debe poder recuperar archivos aunque la licencia de ASP-X haya expirado o no esté disponible.
+- **ASP-R-013:** ASP-R debe ofrecer CLI y WebGUI. Ambas modalidades deben utilizar el mismo motor de descubrimiento, verificación y recuperación.
+- **ASP-R-014:** la WebGUI debe presentar el alcance, el progreso y los resultados de la recuperación sin cambiar las reglas de seguridad ni requerir selección manual archivo por archivo.
+- **ASP-R-015:** la ejecución de recuperación no debe depender de que el registro interno de fabricación esté disponible en el equipo del usuario.
+- **ASP-R-016:** los archivos deben contener o acompañarse de la información necesaria para identificar su versión y copia y determinar la compatibilidad. ASP-R debe poder realizar esa identificación a partir de los archivos y los recursos entregados al usuario.
+
+### 5.2 Licencia de ASP-R
+
+- **ASP-R-LIC-001:** la expiración, ausencia o imposibilidad de validar la licencia de ASP-X no debe bloquear ASP-R.
+- **ASP-R-LIC-002:** ASP-R no debe exigir una licencia vigente de ASP-X para recuperar archivos ya asegurados.
+- **ASP-R-LIC-003:** la recuperación continúa sujeta a disponer de la clave criptográfica correcta y de una versión de ASP-R compatible.
+- **ASP-R-LIC-004:** la licencia y la clave criptográfica son elementos independientes. La expiración de la primera no invalida la segunda.
+
+### 5.3 Detección independiente del registro
+
+ASP-R debe poder descubrir archivos asegurados sin consultar una base de datos o registro privado del propietario. La identificación debe basarse en información disponible en el propio archivo o en metadatos distribuidos junto con él, y la autenticidad debe establecerse mediante verificación criptográfica.
+
+El registro interno de fabricación sirve para control del propietario; no es un servicio externo obligatorio para que el usuario recupere sus archivos.
+
+## 6. Ciclo funcional de ejecución
+
+### 6.1 Ciclo de ASP-X
+
+1. Recibir la configuración y las unidades seleccionadas.
+2. Resolver la fuente de parámetros y validar la configuración efectiva.
+3. Validar versión, identificación de copia y licencia vigente.
+4. Comprobar disponibilidad de la clave y recursos necesarios.
+5. Delimitar las unidades y presentar o confirmar el alcance general cuando corresponda.
+6. Escanear el ámbito seleccionado.
+7. Clasificar los archivos y aplicar las reglas de protección del sistema operativo.
+8. Asegurar los archivos elegibles mediante fscryptography.
+9. Verificar el resultado de cada transformación.
+10. Registrar resultados, omisiones, fallos y estado final de la ejecución.
+
+### 6.2 Ciclo de ASP-R
+
+1. Recibir la configuración y las unidades seleccionadas.
+2. Resolver la fuente de parámetros y validar la configuración efectiva.
+3. Validar versión, identificación de copia y disponibilidad de la clave.
+4. Delimitar las unidades y presentar o confirmar el alcance general cuando corresponda.
+5. Escanear el ámbito seleccionado.
+6. Detectar candidatos a recuperación.
+7. Verificar criptográficamente cada candidato y su compatibilidad.
+8. Recuperar automáticamente los archivos verificables.
+9. Comprobar los resultados y conservar los datos ante errores o colisiones.
+10. Registrar resultados, candidatos descartados, fallos y estado final de la ejecución.
+
+La validación de licencia vigente es obligatoria en el ciclo de ASP-X y no debe ser un requisito del ciclo de ASP-R.
+
+## 7. Interfaz y configuración
+
+- **ASP-UI-001:** ASP-X debe admitir CLI y ejecución sin interfaz; no debe incorporar WebGUI en v1.
+- **ASP-UI-002:** ASP-R debe admitir CLI y WebGUI.
+- **ASP-UI-003:** las modalidades de interfaz deben converger en el contrato común ExecutionParametersInterface.
+- **ASP-UI-004:** las diferencias entre CLI y WebGUI deben limitarse a la presentación y captura de parámetros; no deben alterar las reglas funcionales.
+- **ASP-UI-005:** --quiet puede silenciar estadísticas, progreso y monitoreo ordinario, pero nunca errores, advertencias críticas, solicitudes de autorización ni información indispensable para evitar una operación insegura.
+- **ASP-UI-006:** los parámetros de temporizador, selección de unidades y carga de configuración deben validarse antes de iniciar el escaneo o la transformación.
+- **ASP-UI-007:** --prepare-cli y --prepare-web deben producir configuraciones compatibles con el contrato común, respetando las modalidades disponibles para cada aplicación.
+
+La matriz completa de parámetros y precedencia de fuentes se mantiene en configuration.md.
+
+## 8. Requisitos de integridad, fallos y recuperación segura
+
+- **ASP-INT-001:** ASP debe apoyarse en las garantías de fscryptography para transformar archivos.
+- **ASP-INT-002:** un archivo solo puede declararse asegurado o recuperado después de que la operación correspondiente haya finalizado y sus verificaciones hayan sido satisfactorias.
+- **ASP-INT-003:** una interrupción no debe convertir archivos parciales o temporales en resultados válidos.
+- **ASP-INT-004:** ante una colisión de destino, ASP debe conservar los datos existentes y reportar el conflicto.
+- **ASP-INT-005:** los errores de un archivo no deben provocar que el informe global oculte el estado de los demás archivos.
+- **ASP-INT-006:** ASP debe distinguir entre finalización completa, finalización parcial, cancelación y fallo.
+- **ASP-INT-007:** ASP-R debe priorizar la conservación del archivo asegurado cuando no pueda completar una recuperación válida.
+- **ASP-INT-008:** las operaciones no deben depender de que el nombre o la extensión del archivo permanezcan intactos.
+- **ASP-INT-009:** el sistema debe detectar cambios concurrentes que invaliden las condiciones bajo las que comenzó una transformación.
+- **ASP-INT-010:** la recuperación debe ser posible en una instalación o equipo distinto, siempre que se disponga de la pareja ASP-R compatible, los archivos y la clave correcta.
+
+## 9. Criterios de aceptación funcional
+
+Una implementación de ASP v1 no satisface esta especificación hasta demostrar, como mínimo, lo siguiente:
+
+1. ASP-X recorre automáticamente todas las unidades seleccionadas y no requiere selección individual de archivos.
+2. ASP-X procesa los archivos elegibles y omite los protegidos con un motivo identificable.
+3. Las reglas de ASP-X permiten que el sistema operativo siga arrancando y funcionando durante y después de la operación, dentro de las plataformas declaradas compatibles.
+4. ASP-X no procesa sectores, particiones ni dispositivos de bloques.
+5. ASP-X no inicia el aseguramiento con licencia expirada o inválida.
+6. ASP-R recorre automáticamente la unidad seleccionada y detecta archivos asegurados sin selección individual.
+7. ASP-R confirma la condición de archivo asegurado mediante verificación criptográfica y no solo por nombre, extensión o metadatos nominales.
+8. ASP-R recupera los archivos válidos con la clave correcta, incluso con licencia de ASP-X expirada o no disponible.
+9. ASP-R no modifica candidatos corruptos, truncados, incompatibles o que no puedan autenticarse como si fueran recuperables.
+10. ASP-R funciona sin conexión al registro privado de fabricación.
+11. CLI y WebGUI, donde estén disponibles, producen resultados funcionales equivalentes.
+12. Los fallos parciales, interrupciones y colisiones se reflejan correctamente y no provocan pérdida silenciosa de datos.
+13. La recuperación exacta se demuestra mediante pruebas de contenido y metadatos definidos para la versión.
+14. La pareja ASP-X/ASP-R de una versión solo procesa los formatos y archivos correspondientes a esa versión compatible.
+
+Las pruebas iniciales deben ejecutarse en entornos controlados y desechables, conforme a security.md.
+
+## 10. Decisiones técnicas pendientes
+
+Esta especificación fija el comportamiento esperado, pero no determina todavía los mecanismos concretos. Antes de implementar v1 deberán definirse:
+
+- Política de clasificación por sistema operativo y plataforma, incluyendo rutas, procesos, servicios y archivos esenciales protegidos.
+- Definición precisa de unidad principal y unidades admitidas por --all-units.
+- Tratamiento de archivos abiertos, bloqueados, dispersos, grandes, de sistema, ocultos, temporales y con atributos especiales.
+- Formato y ubicación de metadatos de versión e identificación de copia en los archivos.
+- Mecanismo de identificación de candidatos y compatibilidad entre versiones.
+- Custodia, entrada, respaldo y validación de claves.
+- Política de colisiones y tratamiento de archivos de destino.
+- Semántica de cancelación e interrupción durante cada fase.
+- Momento y política de validación de licencia durante una ejecución prolongada de ASP-X.
+- Contrato de progreso, informes, registros y estados de ejecución.
+- Comportamiento de WebGUI ante desconexión, cierre de sesión o pérdida del proceso de recuperación.
+
+Ninguna decisión técnica pendiente debe interpretarse como autorización para debilitar los requisitos de continuidad del sistema operativo, recuperación independiente de licencia o conservación de datos.
