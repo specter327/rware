@@ -52,3 +52,57 @@ def test_linux_provider_groups_mounts_by_device_and_never_infers_role(tmp_path):
     assert root_volume.inspection_status == "PARTIAL"
     pseudo = next(item for item in snapshot.volumes if item.native_identity == "0:5")
     assert pseudo.is_pseudo_filesystem
+
+
+class _NativeFunction:
+    def __init__(self, callback):
+        self.callback = callback
+        self.argtypes = None
+        self.restype = None
+
+    def __call__(self, *args):
+        return self.callback(*args)
+
+
+class _FakeKernel32:
+    def __init__(self):
+        self.FindFirstVolumeW = _NativeFunction(self.find_first)
+        self.FindNextVolumeW = _NativeFunction(lambda *args: 0)
+        self.FindVolumeClose = _NativeFunction(lambda handle: 1)
+        self.GetVolumePathNamesForVolumeNameW = _NativeFunction(self.get_paths)
+        self.GetVolumeInformationW = _NativeFunction(self.get_information)
+
+    @staticmethod
+    def find_first(buffer, size):
+        buffer.value = r"\\?\Volume{12345678-1234-1234-1234-123456789abc}\"
+        return 123
+
+    @staticmethod
+    def get_paths(guid, buffer, size, required):
+        buffer.value = "C:\\"
+        required._obj.value = 4
+        return 1
+
+    @staticmethod
+    def get_information(guid, label, label_size, serial, max_component,
+                        flags, filesystem, filesystem_size):
+        label.value = "System"
+        filesystem.value = "NTFS"
+        return 1
+
+
+def test_windows_provider_enumerates_guid_and_keeps_role_unknown(monkeypatch):
+    import ctypes
+    from rware.asp.providers.storage import WindowsStorageProvider
+
+    monkeypatch.setattr(ctypes, "get_last_error", lambda: 18, raising=False)
+    snapshot = WindowsStorageProvider(_FakeKernel32()).discover()
+
+    assert snapshot.complete
+    assert len(snapshot.volumes) == 1
+    volume = snapshot.volumes[0]
+    assert volume.native_identity.startswith(r"\\?\Volume{")
+    assert volume.access_points == ("C:\\",)
+    assert volume.filesystem_type == "NTFS"
+    assert volume.role == "UNKNOWN"
+    assert volume.inspection_status == "PARTIAL"
