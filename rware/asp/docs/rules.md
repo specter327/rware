@@ -66,7 +66,9 @@ La integración deberá respetar el contrato público y las garantías de seguri
 
 ## 7. Fabricación y registro de copias
 
-La fabricación de copias distribuibles será una actividad exclusiva del propietario. El propietario utilizará el software interno de fabricación, seleccionará la versión que desea producir y obtendrá una pareja de copias ASP-X y ASP-R de esa misma versión.
+La fabricación de copias distribuibles será una actividad exclusiva del propietario y deberá realizarse mediante **compilación nativa**. Para cada plataforma y arquitectura de hardware objetivo, el propietario deberá utilizar el sistema operativo y el hardware correspondientes a ese objetivo. El entorno de fabricación deberá coincidir con la plataforma y arquitectura para las que se produce el artefacto; no se considerará equivalente fabricar en un entorno distinto.
+
+ El propietario utilizará el software interno de fabricación, seleccionará la versión que desea producir y obtendrá una pareja de copias ASP-X y ASP-R de esa misma versión.
 
 Cada pareja fabricada deberá contar con una identificación única de copia, compartida o vinculada de forma inequívoca entre sus dos artefactos. La creación de cada pareja deberá registrarse en un registro interno de fabricación, que podrá implementarse como archivo o base de datos NoSQL.
 
