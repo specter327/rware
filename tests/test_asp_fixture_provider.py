@@ -33,9 +33,8 @@ def test_fixture_provider_returns_normalized_snapshot_without_os_io():
     )
     entry = EntryRecord(
         run_id, entry_id, volume_id, "fixture://volume/file", "file", None,
-        EntryType.REGULAR_FILE, EntryMetadata(), __import__(
-            "rware.asp.core.models", fromlist=["BoundaryDescriptor"]
-        ).BoundaryDescriptor(), InspectionStatus.COMPLETE, EntryClassification.UNKNOWN,
+        EntryType.REGULAR_FILE, EntryMetadata(), BoundaryDescriptor(),
+        InspectionStatus.COMPLETE, EntryClassification.UNKNOWN,
         ("NO_POLICY_EVIDENCE",), (evidence_id,), now,
     )
     operation = OperationResult(
