@@ -9,12 +9,12 @@ La selección de una unidad no constituye autorización para modificar sectores,
 ## 2. Autorización y alcance
 
 - No operar sobre dispositivos de bloques, sectores, particiones ni sistemas de archivos en bruto.
-- Proteger o excluir archivos cuya transformación pueda afectar al arranque, estabilidad, servicios esenciales, actualizaciones o recuperación del sistema operativo.
+- ASP-X debe escanear ampliamente las unidades admitidas y aplicar a cada archivo la política de clasificación y protección establecida en [classification-policy.md](classification-policy.md).
 - No interpretar --all-units como autorización para operar sobre sectores, particiones o dispositivos de bloques; sí implica escanear ampliamente los archivos de las unidades admitidas y aplicar a cada archivo la política de clasificación.
 - Aplicar una vista previa del alcance y confirmación explícita cuando la operación pueda afectar a un conjunto amplio de archivos.
 - Evitar seguir enlaces simbólicos o atravesar límites de recorrido de forma que se amplíe inadvertidamente el alcance autorizado.
 
-Los criterios concretos de exclusión, permisos y autorización deberán detallarse antes de implementar el motor de descubrimiento.
+La política de clasificación establece las categorías, el comportamiento conservador ante incertidumbre, los perfiles Windows y GNU/Linux y las pruebas mínimas. Ninguna plataforma debe declararse compatible hasta validar su perfil correspondiente.
 
 ## 3. Recuperación y custodia de claves
 
