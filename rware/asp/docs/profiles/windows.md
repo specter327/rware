@@ -284,3 +284,16 @@ La fase de arranque debe complementar BCD WMI y QueryDosDeviceW con los tres IOC
 Solo se acepta correlación física completa para volúmenes de una extensión cuando las identidades y rangos coinciden. Los volúmenes dinámicos, multi-extent, no accesibles o con datos contradictorios permanecen sin confirmar. La implementación no abre `PhysicalDriveN`, no monta volúmenes, no asigna letras y no consulta ni modifica sectores.
 
 La EFI System Partition queda confirmada únicamente si BCD identifica el volumen como partición de sistema, el modo de firmware es UEFI, la correlación física es consistente y el tipo GPT coincide con `c12a7328-f81f-11d2-ba4b-00a0c93ec93b`. En BIOS/MBR se registra por separado si la partición de sistema tiene el indicador activo; esto no basta para declarar completa la cadena de arranque. La entrada NVRAM seleccionada y el cargador realmente ejecutado siguen pendientes.
+
+
+### 3.4.1 Correlación de la opción UEFI seleccionada
+
+En firmware UEFI, el proveedor consulta las variables globales `BootCurrent`, `BootNext`, `BootOrder` y el `Boot####` referenciado por `BootCurrent` mediante `GetFirmwareEnvironmentVariableExW`. La lectura requiere que el proceso disponga de `SeSystemEnvironmentPrivilege`; ASP no eleva automáticamente el proceso. La consulta es exclusivamente de lectura.
+
+`BootCurrent` identifica la opción UEFI seleccionada para el arranque actual según el contrato UEFI. `BootNext` identifica solamente la opción que se intentará en el siguiente arranque y no puede sustituir ni completar una ausencia de `BootCurrent`. `BootOrder` describe el orden configurado, no la selección actual.
+
+El descriptor `EFI_LOAD_OPTION` se analiza con límites estrictos y el device path se recorre nodo por nodo. Cuando contiene un nodo Hard Drive GPT, se compara su GUID único de partición y número de partición con la metadata física de los volúmenes previamente correlacionados. Solo una coincidencia única, consistente y sin contradicciones permite identificar el volumen de la partición referida por la opción seleccionada.
+
+Esta evidencia acredita la opción reportada por el firmware y la partición identificada por el device path; no acredita por sí sola que el ejecutable EFI terminara de ejecutarse ni que Windows completara su carga. La descripción textual de la opción, `BootOrder`, el objeto BCD predeterminado y `BootNext` nunca sustituyen esa evidencia. Los datos ausentes, permisos insuficientes, formatos no soportados, GUID ambiguos o contradicciones conservan el estado UNKNOWN.
+
+En BIOS/MBR, BootCurrent no existe como contrato UEFI y no se consulta ni extrapola. La identificación de la partición activa MBR sigue siendo evidencia separada y no confirma por sí sola la cadena heredada completa.
