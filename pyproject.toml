@@ -8,8 +8,8 @@ license-files = ["LICENSE"]
 requires-python = ">=3.11"
 dependencies = [
   "resourcetree @ git+https://github.com/specter327/resourcetree.git@d892a6c6d3f474e0dcf338211edfae65bd5f57a0",
-  "fsresource-tree @ git+https://github.com/specter327/fsresource-tree.git@main",
-  "fscryptography @ git+https://github.com/specter327/fscryptography.git@464a63fbe422bac3f8034ae0c475107721955af3",
+  "fsresource-tree @ git+https://github.com/specter327/fsresource-tree.git@1c5ab3755e3ddaa75a7a1ae68699f1c314a67324",
+  "fscryptography @ git+https://github.com/specter327/fscryptography.git@8dd78e49c11682cead2412619bf6c3a2e60223a2",
 ]
 
 [project.optional-dependencies]
