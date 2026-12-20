@@ -340,7 +340,7 @@ def test_ready_transition_requires_archive_manifest_digest():
 
 
 def test_archive_manifest_digest_must_be_sha256():
-    with pytest.raises(ValueError, match="sha256 digest"):
+    with pytest.raises(ValueError, match="hexadecimal string"):
         BuildRecord(
             "build-1", "pair-1", "copy-1", 1, "windows", "x86_64",
             BuildState.READY, NOW, NOW,
