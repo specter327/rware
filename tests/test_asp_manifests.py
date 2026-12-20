@@ -212,10 +212,13 @@ def test_build_state_machine_rejects_skipped_and_reversed_transitions():
         "build-1", "pair-1", "copy-1", 1, "windows", "x86_64",
         BuildState.CREATED, NOW, NOW,
     )
+    preparing = transition_build(
+        record, BuildState.PREPARING, NOW + timedelta(seconds=1),
+    )
     with pytest.raises(ValueError, match="invalid build transition"):
-        transition_build(record, BuildState.READY, NOW + timedelta(seconds=1))
+        transition_build(preparing, BuildState.CREATED, NOW + timedelta(seconds=2))
     with pytest.raises(ValueError, match="invalid build transition"):
-        transition_build(record, BuildState.PREPARING, NOW + timedelta(seconds=1))
+        transition_build(preparing, BuildState.VERIFIED, NOW + timedelta(seconds=2))
 
 
 def test_failed_build_requires_reason_and_is_terminal():
