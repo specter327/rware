@@ -180,7 +180,8 @@ Confirmo explícitamente que deseo recuperar los archivos autenticados.</label>
         else:
             report = recover_directory(
                 parameters.root, key=key, suffix=parameters.suffix,
-                apply=parameters.apply, progress_callback=progress,
+                apply=parameters.apply,
+                **({"progress_callback": progress} if progress else {}),
             )
             lines = [
                 f"Estado completo: {'sí' if report.complete else 'no'}",
