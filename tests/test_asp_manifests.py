@@ -416,3 +416,30 @@ def test_signature_receipts_must_match_manifest_digests():
             pair_manifest_digest="e" * 64,
             signature_evidence=tuple(bad),
         )
+
+
+
+def test_signature_evidence_rejects_invalid_digest_and_naive_timestamp():
+    with pytest.raises(ValueError, match="hexadecimal string"):
+        replace(signature_evidence()[0], signature_digest="not-hex")
+    with pytest.raises(ValueError, match="timezone-aware"):
+        replace(
+            signature_evidence()[0],
+            verified_at=datetime(2026, 12, 19, 12, 0, 0),
+        )
+
+
+def test_verified_build_rejects_signature_receipt_from_future():
+    future_receipts = tuple(
+        replace(item, verified_at=NOW + timedelta(seconds=2))
+        if item.manifest_id == "pair-1" else item
+        for item in signature_evidence()
+    )
+    with pytest.raises(ValueError, match="cannot postdate"):
+        BuildRecord(
+            "build-1", "pair-1", "copy-1", 1, "windows", "x86_64",
+            BuildState.VERIFIED, NOW, NOW,
+            artifacts=build_artifacts(include_manifest_digests=True),
+            pair_manifest_digest="e" * 64,
+            signature_evidence=future_receipts,
+        )
