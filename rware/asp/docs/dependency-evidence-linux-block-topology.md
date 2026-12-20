@@ -26,6 +26,14 @@ Recognized pseudo-filesystems and remote/non-block filesystems receive
 observed filesystem class and does not imply that its underlying storage is
 independent of the host.
 
+For OverlayFS, direct sysfs traversal is delegated only when the
+coordinator supplies matching, confirmed high-confidence evidence from
+`LinuxOverlayStorageDependencyProvider` for every overlay mount and a complete
+overlay scan receipt. In that case the provider emits
+`VOLUME_BLOCK_TOPOLOGY_DELEGATED_ASSESSED`, recording the backing volume IDs;
+those backing volumes are still assessed independently by this provider.
+Without the complete overlay evidence, OverlayFS remains inconclusive.
+
 Unresolved device identities, missing sysfs nodes, inaccessible attributes,
 unavailable relationship directories, invalid metadata, or topology changes
 produce inconclusive evidence and issues. The provider never emits
@@ -44,7 +52,7 @@ keys, or remote services. It does not mount, unlock, activate, deactivate, or
 modify devices. Sysfs topology alone does not establish:
 
 - filesystem-internal structures, Btrfs/ZFS/bcachefs multi-device layouts,
-  Btrfs subvolume relationships or overlay lower/upper/work directory dependencies;
+  Btrfs subvolume relationships or OverlayFS relationships that have not been resolved by the dedicated provider;
 - complete firmware, controller, bus, hypervisor or remote-service dependencies;
 - whether a volume contains only user data;
 - absence of operating-system, boot, authentication, service or user-profile
