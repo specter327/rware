@@ -139,17 +139,37 @@ def run_executor_cli(
             parser.error(str(exc))
         provider = LocalReadOnlyProvider(parameters.root)
         volume, entries, evidence, operation = provider.scan()
+        platform_assessment = None
+        if sys.platform.startswith("linux"):
+            import uuid
+            from .providers.coordinator import native_dependency_coordinator
+            from .providers.correlation import correlate_local_inventory
+
+            platform_assessment = native_dependency_coordinator().assess(
+                run_id=uuid.uuid4().hex,
+                profile_id="asp.native.platform.v1",
+            )
+            volume, entries, evidence, operation = correlate_local_inventory(
+                volume, entries, evidence, operation, platform_assessment,
+            )
         payload = inventory_document_to_json(
             operation.run_id,
             kind="DIRECTORY",
             profile_id=provider.descriptor.profile_id,
             scope={"root": str(provider.root)},
-            complete=operation.summary.complete,
+            complete=(
+                operation.summary.complete
+                and (platform_assessment is None or platform_assessment.complete)
+            ),
             provider=provider.descriptor,
             volumes=(volume,),
             entries=entries,
             evidences=evidence,
             operations=(operation,),
+            **(
+                {"platform_assessment": platform_assessment}
+                if platform_assessment is not None else {}
+            ),
         ) + "\n"
         if parameters.output:
             destination = parameters.output
