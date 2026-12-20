@@ -410,6 +410,9 @@ def run_recovery_cli(argv=None) -> int:
             parser.error(str(exc))
         if args.report_file:
             report_target = Path(args.report_file).expanduser()
+            if not report_target.parent.is_dir():
+                print("aspr: report parent directory does not exist", file=sys.stderr)
+                return 2
             try:
                 report_target.lstat()
             except FileNotFoundError:
