@@ -8,6 +8,7 @@ from typing import Sequence
 
 from . import __version__
 from .core.serialization import document_to_json
+from .execution_parameters import ExecutionParametersInterface
 from .providers.local import LocalReadOnlyProvider
 
 
@@ -76,16 +77,30 @@ def run_executor_cli(
 
     try:
         if args.generate_key_file:
+            try:
+                parameters = ExecutionParametersInterface.key_generation(
+                    args.generate_key_file,
+                )
+            except (TypeError, ValueError) as exc:
+                parser.error(str(exc))
             if args.root or args.output:
                 parser.error("--root and --output are only valid with --inventory-only")
-            destination = _generate_key_file(args.generate_key_file)
+            destination = _generate_key_file(parameters.key_file)
             print(f"Clave de recuperación creada: {destination}")
             print("Conserve una copia segura; ASP-R la necesita para recuperar los archivos.")
             return 0
 
         if not args.root:
             parser.error("--root is required with --inventory-only")
-        provider = LocalReadOnlyProvider(args.root)
+        try:
+            parameters = ExecutionParametersInterface.inventory(
+                application="aspx",
+                root=args.root,
+                output=args.output,
+            )
+        except (TypeError, ValueError) as exc:
+            parser.error(str(exc))
+        provider = LocalReadOnlyProvider(parameters.root)
         volume, entries, evidence, operation = provider.scan()
         payload = document_to_json(
             operation.run_id,
@@ -95,8 +110,8 @@ def run_executor_cli(
             evidences=evidence,
             operations=(operation,),
         ) + "\n"
-        if args.output:
-            destination = Path(args.output).expanduser()
+        if parameters.output:
+            destination = parameters.output
             with destination.open("x", encoding="utf-8", newline="\n") as stream:
                 stream.write(payload)
         else:
