@@ -1,0 +1,280 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime
+from enum import Enum
+import re
+
+
+class ManifestValue(str, Enum):
+    def __str__(self) -> str:
+        return self.value
+
+
+class ArtifactRole(ManifestValue):
+    ASP_X = "ASP_X"
+    ASP_R = "ASP_R"
+
+
+class BuildState(ManifestValue):
+    CREATED = "CREATED"
+    PREPARING = "PREPARING"
+    BUILT = "BUILT"
+    VERIFIED = "VERIFIED"
+    READY = "READY"
+    FAILED = "FAILED"
+    REVOKED = "REVOKED"
+
+
+_IDENTIFIER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
+_HEX = re.compile(r"^[0-9a-fA-F]+$")
+
+
+def _identifier(value: str, field: str) -> None:
+    if not isinstance(value, str) or not _IDENTIFIER.fullmatch(value):
+        raise ValueError(f"{field} must be a valid non-empty identifier")
+
+
+def _positive_integer(value: int, field: str) -> None:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise ValueError(f"{field} must be a positive integer")
+
+
+def _nonnegative_integer(value: int, field: str) -> None:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ValueError(f"{field} must be a non-negative integer")
+
+
+def _aware_datetime(value: datetime, field: str) -> None:
+    if not isinstance(value, datetime) or value.tzinfo is None or value.utcoffset() is None:
+        raise ValueError(f"{field} must be timezone-aware")
+
+
+def _digest(algorithm: str, value: str) -> None:
+    _identifier(algorithm, "digest_algorithm")
+    if not isinstance(value, str) or not _HEX.fullmatch(value):
+        raise ValueError("digest must be a hexadecimal string")
+    if algorithm.casefold() == "sha256" and len(value) != 64:
+        raise ValueError("sha256 digest must contain exactly 64 hexadecimal characters")
+
+
+@dataclass(frozen=True, slots=True)
+class ArtifactManifest:
+    manifest_schema_version: int
+    artifact_id: str
+    pair_id: str
+    copy_id: str
+    artifact_role: ArtifactRole
+    asp_version: int
+    target_platform: str
+    target_architecture: str
+    format_id: str
+    format_version: str
+    metadata_schema_version: int
+    provider_contract_version: str
+    profile_id: str
+    profile_version: str
+    fscryptography_version: str
+    crypto_backend: str
+    build_tool: str
+    build_environment: str
+    native_build: bool
+    created_at: datetime
+    artifact_size: int
+    digest_algorithm: str
+    artifact_digest: str
+
+    def __post_init__(self) -> None:
+        for name in (
+            "manifest_schema_version", "asp_version", "metadata_schema_version",
+            "artifact_size",
+        ):
+            if name == "artifact_size":
+                _nonnegative_integer(getattr(self, name), name)
+            else:
+                _positive_integer(getattr(self, name), name)
+        for name in (
+            "artifact_id", "pair_id", "copy_id", "target_platform",
+            "target_architecture", "format_id", "format_version",
+            "provider_contract_version", "profile_id", "profile_version",
+            "fscryptography_version", "crypto_backend", "build_tool",
+            "build_environment",
+        ):
+            _identifier(getattr(self, name), name)
+        if not isinstance(self.artifact_role, ArtifactRole):
+            raise ValueError("artifact_role must be an ArtifactRole")
+        if not isinstance(self.native_build, bool):
+            raise ValueError("native_build must be bool")
+        _aware_datetime(self.created_at, "created_at")
+        _digest(self.digest_algorithm, self.artifact_digest)
+
+
+@dataclass(frozen=True, slots=True)
+class PairArtifactReference:
+    artifact_id: str
+    artifact_role: ArtifactRole
+    copy_id: str
+    asp_version: int
+    target_platform: str
+    target_architecture: str
+    artifact_size: int
+    digest_algorithm: str
+    artifact_digest: str
+
+    def __post_init__(self) -> None:
+        _identifier(self.artifact_id, "artifact_id")
+        _identifier(self.copy_id, "copy_id")
+        _positive_integer(self.asp_version, "asp_version")
+        _identifier(self.target_platform, "target_platform")
+        _identifier(self.target_architecture, "target_architecture")
+        _nonnegative_integer(self.artifact_size, "artifact_size")
+        if not isinstance(self.artifact_role, ArtifactRole):
+            raise ValueError("artifact_role must be an ArtifactRole")
+        _digest(self.digest_algorithm, self.artifact_digest)
+
+
+@dataclass(frozen=True, slots=True)
+class PairManifest:
+    manifest_schema_version: int
+    pair_id: str
+    copy_id: str
+    asp_version: int
+    compatibility_matrix_id: str
+    compatibility_matrix_version: str
+    created_at: datetime
+    artifacts: tuple[PairArtifactReference, ...]
+
+    def __post_init__(self) -> None:
+        _positive_integer(self.manifest_schema_version, "manifest_schema_version")
+        _positive_integer(self.asp_version, "asp_version")
+        for name in (
+            "pair_id", "copy_id", "compatibility_matrix_id",
+            "compatibility_matrix_version",
+        ):
+            _identifier(getattr(self, name), name)
+        _aware_datetime(self.created_at, "created_at")
+        if not isinstance(self.artifacts, tuple) or len(self.artifacts) != 2:
+            raise ValueError("pair manifest must contain exactly two artifact references")
+        if any(not isinstance(item, PairArtifactReference) for item in self.artifacts):
+            raise ValueError("artifacts must contain PairArtifactReference values")
+        roles = [item.artifact_role for item in self.artifacts]
+        if set(roles) != {ArtifactRole.ASP_X, ArtifactRole.ASP_R}:
+            raise ValueError("pair must contain exactly one ASP_X and one ASP_R artifact")
+        if len({item.artifact_id for item in self.artifacts}) != 2:
+            raise ValueError("pair artifacts must have distinct artifact_id values")
+        for item in self.artifacts:
+            if item.copy_id != self.copy_id or item.asp_version != self.asp_version:
+                raise ValueError("pair artifact identity or ASP version mismatch")
+        targets = {(item.target_platform, item.target_architecture) for item in self.artifacts}
+        if len(targets) != 1:
+            raise ValueError("pair artifacts must target the same platform and architecture")
+
+
+@dataclass(frozen=True, slots=True)
+class BuildRecord:
+    build_id: str
+    pair_id: str
+    copy_id: str
+    asp_version: int
+    target_platform: str
+    target_architecture: str
+    state: BuildState
+    created_at: datetime
+    updated_at: datetime
+    failure_reason: str | None = None
+
+    def __post_init__(self) -> None:
+        for name in (
+            "build_id", "pair_id", "copy_id", "target_platform",
+            "target_architecture",
+        ):
+            _identifier(getattr(self, name), name)
+        _positive_integer(self.asp_version, "asp_version")
+        if not isinstance(self.state, BuildState):
+            raise ValueError("state must be a BuildState")
+        _aware_datetime(self.created_at, "created_at")
+        _aware_datetime(self.updated_at, "updated_at")
+        if self.updated_at < self.created_at:
+            raise ValueError("updated_at precedes created_at")
+        if self.failure_reason is not None and (
+            not isinstance(self.failure_reason, str) or not self.failure_reason.strip()
+        ):
+            raise ValueError("failure_reason must be a non-empty string or None")
+        if self.state is BuildState.FAILED and self.failure_reason is None:
+            raise ValueError("FAILED build requires a failure_reason")
+        if self.state is not BuildState.FAILED and self.failure_reason is not None:
+            raise ValueError("failure_reason is only valid for FAILED builds")
+
+
+_ALLOWED_TRANSITIONS = {
+    BuildState.CREATED: {BuildState.PREPARING, BuildState.FAILED},
+    BuildState.PREPARING: {BuildState.BUILT, BuildState.FAILED},
+    BuildState.BUILT: {BuildState.VERIFIED, BuildState.FAILED},
+    BuildState.VERIFIED: {BuildState.READY, BuildState.FAILED},
+    BuildState.READY: {BuildState.REVOKED},
+    BuildState.FAILED: set(),
+    BuildState.REVOKED: set(),
+}
+
+
+def transition_build(
+    record: BuildRecord,
+    new_state: BuildState,
+    updated_at: datetime,
+    failure_reason: str | None = None,
+) -> BuildRecord:
+    if not isinstance(record, BuildRecord):
+        raise TypeError("record must be a BuildRecord")
+    if not isinstance(new_state, BuildState):
+        raise ValueError("new_state must be a BuildState")
+    _aware_datetime(updated_at, "updated_at")
+    if updated_at < record.updated_at:
+        raise ValueError("updated_at cannot precede the previous update")
+    if new_state not in _ALLOWED_TRANSITIONS[record.state]:
+        raise ValueError(f"invalid build transition: {record.state} -> {new_state}")
+    return BuildRecord(
+        build_id=record.build_id,
+        pair_id=record.pair_id,
+        copy_id=record.copy_id,
+        asp_version=record.asp_version,
+        target_platform=record.target_platform,
+        target_architecture=record.target_architecture,
+        state=new_state,
+        created_at=record.created_at,
+        updated_at=updated_at,
+        failure_reason=failure_reason,
+    )
+
+
+def validate_pair_manifests(
+    pair: PairManifest,
+    artifacts: tuple[ArtifactManifest, ...],
+) -> PairManifest:
+    if not isinstance(pair, PairManifest):
+        raise TypeError("pair must be a PairManifest")
+    if not isinstance(artifacts, tuple) or len(artifacts) != 2:
+        raise ValueError("exactly two artifact manifests are required")
+    by_id = {item.artifact_id: item for item in artifacts}
+    if len(by_id) != 2:
+        raise ValueError("artifact manifests must have distinct artifact_id values")
+    for reference in pair.artifacts:
+        artifact = by_id.get(reference.artifact_id)
+        if artifact is None:
+            raise ValueError("pair references a missing artifact manifest")
+        expected = (
+            reference.artifact_role, reference.copy_id, reference.asp_version,
+            reference.target_platform, reference.target_architecture,
+            reference.artifact_size, reference.digest_algorithm.casefold(),
+            reference.artifact_digest.casefold(),
+        )
+        actual = (
+            artifact.artifact_role, artifact.copy_id, artifact.asp_version,
+            artifact.target_platform, artifact.target_architecture,
+            artifact.artifact_size, artifact.digest_algorithm.casefold(),
+            artifact.artifact_digest.casefold(),
+        )
+        if expected != actual:
+            raise ValueError("artifact manifest does not match pair reference")
+        if artifact.pair_id != pair.pair_id:
+            raise ValueError("artifact manifest pair_id mismatch")
+    return pair
