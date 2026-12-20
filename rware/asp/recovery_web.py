@@ -93,7 +93,10 @@ Confirmo explícitamente que deseo recuperar los archivos autenticados.</label>
         return HTMLResponse(_page())
 
     async def preview(request):
-        form = await _read_form(request)
+        try:
+            form = await _read_form(request)
+        except ValueError as exc:
+            return PlainTextResponse(str(exc), status_code=400)
         if not _authorized(request, str(form.get("csrf", ""))):
             return PlainTextResponse("Solicitud no autorizada", status_code=403)
         root = str(form.get("root", ""))
@@ -121,7 +124,10 @@ Confirmo explícitamente que deseo recuperar los archivos autenticados.</label>
             ), status_code=400)
 
     async def recover(request):
-        form = await request.form()
+        try:
+            form = await _read_form(request)
+        except ValueError as exc:
+            return PlainTextResponse(str(exc), status_code=400)
         if not _authorized(request, str(form.get("csrf", ""))):
             return PlainTextResponse("Solicitud no autorizada", status_code=403)
         if form.get("confirm") != "RECOVER":
