@@ -138,3 +138,25 @@ def test_recovery_rejects_symlink_root(tmp_path):
         recover_directory(
             link, key="test-base64-key", manager_factory=key_manager,
         )
+
+
+def test_recovery_integrates_with_pinned_fscryptography_semantic_api(tmp_path):
+    import fscryptography
+
+    original = tmp_path / "payload.bin"
+    original.write_bytes(b"ASP-R integration round-trip")
+    key = fscryptography.key.generate()
+
+    with fscryptography.Manager(key=key, suffix="fscrypt") as manager:
+        encrypted = manager.file.encrypt.replace(original)
+        assert encrypted.name == "payload.bin.fscrypt"
+        assert manager.file.status.verify_encrypted(encrypted)
+
+    report = recover_directory(
+        tmp_path, key=key, suffix="fscrypt", apply=True,
+    )
+
+    restored = tmp_path / "payload.bin"
+    assert report.recovered == (restored,)
+    assert restored.read_bytes() == b"ASP-R integration round-trip"
+    assert not encrypted.exists()
