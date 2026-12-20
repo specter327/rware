@@ -1,3 +1,7 @@
+import os
+
+import pytest
+
 from rware.asp.providers.dependencies_linux_block_topology import (
     LinuxBlockTopologyDependencyProvider,
 )
@@ -58,6 +62,7 @@ def _sysfs_tree(tmp_path):
     return disk
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Linux sysfs device IDs use colon path components")
 def test_linux_block_topology_resolves_partition_and_parent_disk(tmp_path):
     sysfs_root = _sysfs_tree(tmp_path)
     result = LinuxBlockTopologyDependencyProvider(
@@ -162,6 +167,7 @@ def test_linux_block_topology_does_not_treat_overlay_as_non_block_data():
     assert evidence.outcome.value == "INCONCLUSIVE"
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Linux sysfs device IDs use colon path components")
 def test_linux_block_topology_keeps_loop_backing_file_unresolved(tmp_path):
     devices = tmp_path / "sys" / "devices" / "virtual" / "block"
     loop = devices / "7:0"
@@ -200,6 +206,7 @@ def test_linux_block_topology_keeps_loop_backing_file_unresolved(tmp_path):
     assert any("BLOCK_TOPOLOGY_UNRESOLVED" in item for item in result.issues)
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Linux sysfs device IDs use colon path components")
 def test_linux_block_topology_does_not_claim_btrfs_multi_device_completeness(tmp_path):
     sysfs_root = _sysfs_tree(tmp_path)
     base = _snapshot()
