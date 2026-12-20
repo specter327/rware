@@ -151,6 +151,8 @@ class LinuxBlockTopologyDependencyProvider:
                 ("loop_backing_file", "loop/backing_file"),
             ):
                 record[attribute] = self._attribute(node, relative)
+            if record["loop_backing_file"]:
+                raise OSError("loop backing-file dependency requires filesystem correlation")
             slaves = self._relation_names(node, "slaves")
             holders = self._relation_names(node, "holders")
             record["slaves"] = slaves
