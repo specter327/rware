@@ -357,10 +357,6 @@ class LinuxBlockTopologyDependencyProvider:
             or any(not isinstance(item, str) for item in device_ids)
             or len(set(device_ids)) != len(device_ids)
             or evidence.details.get("device_count") != len(devices)
-            or sorted(device_ids) != sorted(
-                item.get("device_id") for item in devices
-                if isinstance(item, dict)
-            )
             or not isinstance(device_status, list)
             or len(device_status) != len(devices)
             or not isinstance(subvolumes, list)
@@ -385,6 +381,8 @@ class LinuxBlockTopologyDependencyProvider:
                 or not item["sysfs_path"].startswith("/")
             ):
                 return False, None
+        if sorted(device_ids) != sorted(item["device_id"] for item in devices):
+            return False, None
         seen_devids = set()
         for item in device_status:
             if (
