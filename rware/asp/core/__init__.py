@@ -11,6 +11,10 @@ from .file_metadata import (
     RecoveryCompatibility, SecuredFileMetadata, validate_file_metadata,
 )
 from .build_registry import JsonlBuildRegistry, REGISTRY_SCHEMA_VERSION
+from .verification import (
+    ManifestSignatureVerifier, ManifestVerificationError,
+    SignatureVerificationRequest, verify_manifest_signature,
+)
 from .storage import (
     StorageNormalizationResult, classify_volume, normalize_storage_snapshot,
 )
@@ -24,4 +28,6 @@ __all__ = [
     "validate_pair_compatibility", "RecoveryCompatibility",
     "SecuredFileMetadata", "validate_file_metadata", "JsonlBuildRegistry",
     "REGISTRY_SCHEMA_VERSION", "ArchiveEntry", "ArchiveEntryRole", "ArchiveManifest",
+    "ManifestSignatureVerifier", "ManifestVerificationError",
+    "SignatureVerificationRequest", "verify_manifest_signature",
 ]
