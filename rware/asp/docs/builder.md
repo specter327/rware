@@ -232,7 +232,7 @@ La decisión de integración sustituye la separación anterior: ASP-B se impleme
 
 La implementación inicial incorpora detección del entorno nativo, validación estricta de plataforma/arquitectura, ejecución de comandos sin shell, hash SHA-256 de artefactos estables y escaneo físico del archivo sin seguir enlaces o reparse points. La publicación de directorios utiliza `renameat2(RENAME_NOREPLACE)` en Linux y `os.rename` en Windows; los demás hosts fallan de forma cerrada. El destino debe estar en el mismo volumen y no existir previamente.
 
-Estos módulos son primitivas de ASP-B, no todavía un flujo de fabricación integral. Aún deben integrarse el ejecutor PyInstaller de ASP-X/ASP-R, el generador y firmante de manifiestos, la verificación real de firmas y confianza, la asignación de identidades, la orquestación de estados, la reconciliación y la reentrega. No se debe declarar una copia `READY` hasta que todas esas fases estén implementadas y probadas.
+La orquestación de fabricación, el adaptador PyInstaller, la firma Ed25519, la verificación de archivo, la reentrega y la reconciliación ya cuentan con implementación inicial. La producción real sigue condicionada a disponer de las aplicaciones ASP-X/ASP-R y sus dos especificaciones `.spec`, definir una matriz de compatibilidad aprobada y probar la cadena completa en Windows y GNU/Linux.
 
 
 ## 20. Orquestación implementada y adaptadores
