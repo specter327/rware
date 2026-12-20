@@ -71,3 +71,7 @@ La matriz de pruebas debe cubrir, como mínimo:
 No se debe considerar una versión apta para distribución hasta que la pareja ASP-X/ASP-R de esa versión haya superado las pruebas de compatibilidad, seguridad operacional y recuperación en cada plataforma declarada como soportada.
 
 Los detalles de formato de metadatos, licencia, custodia de claves, política de exclusión, esquema de parámetros y empaquetado permanecen como decisiones técnicas pendientes.
+
+## 9. Integridad de manifiestos y separación de confianza
+
+La firma del fabricante autentica manifiestos y hashes de artefactos, pero no sustituye la autenticación AEAD de los archivos asegurados. Los metadatos de archivo solo son confiables después de verificarse criptográficamente. El registro privado de fabricación no debe contener claves ni convertirse en dependencia de recuperación. Los requisitos se detallan en [Manifiestos y metadatos de fabricación](manifests-and-build-metadata.md).
