@@ -78,10 +78,20 @@ class LinuxBlockTopologyDependencyProvider:
     def _inside_sysfs(self, path):
         root = os.path.normpath(self._realpath(self.sys_dev_block))
         resolved = os.path.normpath(self._realpath(path))
-        try:
-            return os.path.commonpath((root, resolved)) == root
-        except ValueError:
-            return False
+        roots = [root]
+        configured = os.path.normpath(self.sys_dev_block)
+        if configured.endswith(os.path.join("dev", "block")):
+            sysfs_root = os.path.dirname(os.path.dirname(configured))
+            roots.append(os.path.normpath(self._realpath(
+                os.path.join(sysfs_root, "devices"),
+            )))
+        for candidate in roots:
+            try:
+                if os.path.commonpath((candidate, resolved)) == candidate:
+                    return True
+            except ValueError:
+                continue
+        return False
 
     def _attribute(self, node, name, *, required=False):
         path = os.path.join(node, name)
