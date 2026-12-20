@@ -214,3 +214,13 @@ Al iniciar ASP-B, se deben detectar fabricaciones sin cierre:
 - Registro `FAILED` o `REVOKED`: nunca reabrir esa identidad como una fabricación nueva.
 
 La reentrega copia los bytes archivados; no recompila. Antes de entregar, ASP-B verifica el manifiesto de archivo, los digests de ambos binarios, los manifiestos firmados y la correspondencia de `copy_id`. La copia entregada debe conservar los mismos bytes y metadatos que el archivo maestro.
+
+
+
+## 18. Verificación de firmas de manifiestos
+
+Antes de registrar `VERIFIED`, el proceso privado debe verificar criptográficamente las firmas de los manifiestos ASP-X, ASP-R y pareja. Debe validar la representación canónica exacta, firma, clave pública, política de confianza y estado de autorización de esa clave. Los tres resultados se registran mediante `ManifestSignatureEvidence`, vinculados a los digests exactos de los manifiestos.
+
+El modelo público solo valida la estructura y correspondencia de esos recibos; no realiza la verificación criptográfica. ASP-B no debe construir recibos a partir de valores declarados por el ejecutor nativo ni aceptar un booleano de éxito no autenticado. El recibo solo puede generarse a partir del resultado del verificador privado confiable.
+
+Hasta que se implementen y prueben canonicalización, firma, almacén de claves y verificación, la ruta de fabricación debe permanecer deshabilitada para distribución de producción.
