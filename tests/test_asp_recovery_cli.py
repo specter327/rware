@@ -394,3 +394,55 @@ def test_select_recovery_volume_rejects_symbolic_link_access_point(tmp_path):
         select_recovery_volume(
             "linux:8:2", str(link), _volume_provider(volume),
         )
+
+
+
+def test_aspr_cli_writes_persistent_json_report_without_modifying_files(tmp_path, capsys):
+    import json
+    import fscryptography
+    from rware.asp.recovery_cli import run_recovery_cli
+
+    root = tmp_path / "recovery"
+    root.mkdir()
+    original = root / "report-payload.bin"
+    expected = b"ASP-R report integration"
+    original.write_bytes(expected)
+    key = fscryptography.key.generate()
+    key_file = tmp_path / "recovery.key"
+    key_file.write_text(key + "\n", encoding="ascii")
+    if os.name == "posix":
+        key_file.chmod(0o600)
+    with fscryptography.Manager(key=key, suffix="fscrypt") as manager:
+        encrypted = manager.file.encrypt.replace(original)
+
+    report_file = tmp_path / "reports" / "run.json"
+    report_file.parent.mkdir()
+    result = run_recovery_cli([
+        "--recover-root", str(root),
+        "--key-file", str(key_file),
+        "--report-file", str(report_file),
+    ])
+
+    assert result == 0
+    payload = json.loads(report_file.read_text(encoding="utf-8"))
+    assert payload["schema_version"] == 1
+    assert payload["application"] == "aspr"
+    assert payload["mode"] == "recovery"
+    assert payload["complete"] is True
+    assert payload["totals"]["scanned"] == 1
+    assert payload["totals"]["candidates"] == 1
+    assert payload["totals"]["recovered"] == 0
+    assert payload["volumes"][0]["access_point"] == str(root)
+    assert payload["candidates"] == [str(encrypted)]
+    assert payload["recovered_files"] == []
+    assert encrypted.exists()
+    assert not original.exists()
+
+    result = run_recovery_cli([
+        "--recover-root", str(root),
+        "--key-file", str(key_file),
+        "--report-file", str(report_file),
+    ])
+    assert result == 2
+    assert json.loads(report_file.read_text(encoding="utf-8")) == payload
+    capsys.readouterr()
