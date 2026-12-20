@@ -68,3 +68,20 @@ def test_low_confidence_evidence_cannot_authorize_eligibility():
     weak = (replace(evidence[0], confidence=EvidenceConfidence.LOW), evidence[1])
     classification, _ = classify_entry(make_entry(False, False), weak)
     assert classification is EntryClassification.UNKNOWN
+
+def test_conflicting_high_confidence_evidence_keeps_file_unknown():
+    entry = replace(
+        make_entry(False, False),
+        evidence_ids=("activity", "dependency", "conflict"),
+    )
+    for code, field in (
+        (ACTIVITY_EVIDENCE_CODE, "active"),
+        (DEPENDENCY_EVIDENCE_CODE, "system_dependency"),
+    ):
+        contradictory = evidence_pair(False, False) + (
+            make_evidence("conflict", code, field, True),
+        )
+        classification, reasons = classify_entry(entry, contradictory)
+        assert classification is EntryClassification.UNKNOWN
+        assert reasons == ("MATERIAL_EVIDENCE_MISSING",)
+
