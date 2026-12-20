@@ -1,4 +1,5 @@
 import json
+import sys
 
 import pytest
 
@@ -42,7 +43,7 @@ def test_application_inventory_mode_is_read_only_and_reports_json(main, tmp_path
     assert document["inventory"]["profile_id"] == "asp.readonly.local.v1"
     assert document["inventory"]["scope"]["root"] == str(tmp_path.resolve())
     assert isinstance(document["inventory"]["complete"], bool)
-    if __import__("sys").platform.startswith("linux"):
+    if sys.platform.startswith("linux"):
         assert "platform_assessment" in document
         assert all(item["run_id"] == document["run_id"] for item in document["entries"])
         assert all(item["run_id"] == document["run_id"] for item in document["evidences"])
