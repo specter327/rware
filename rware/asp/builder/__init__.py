@@ -20,11 +20,13 @@ from .runtime import (
     NativeEnvironment, hash_build_artifact, run_native_command,
 )
 from .signing import Ed25519ManifestSigner, Ed25519ManifestVerifier
+from .trust_store import Ed25519TrustStoreVerifier, TrustStoreError
 
 __all__ = [
     "ArchivePublicationError", "ArchiveVerificationError", "ArtifactDigest", "BuildCoordinator",
     "BuildPipelineError", "BuildRequest", "BuildTarget", "CommandResult",
-    "Ed25519ManifestSigner", "Ed25519ManifestVerifier", "ManifestSigner",
+    "Ed25519ManifestSigner", "Ed25519ManifestVerifier", "Ed25519TrustStoreVerifier",
+    "TrustStoreError", "ManifestSigner",
     "NativeBuildError", "NativeEnvironment", "NativePairBuilder",
     "PyInstallerPairBuilder", "ReconciliationResult", "SignatureEnvelope",
     "create_archive_manifest", "deliver_archived_copy", "reconcile_builds",
