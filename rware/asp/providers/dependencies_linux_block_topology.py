@@ -23,7 +23,7 @@ class LinuxBlockTopologyDependencyProvider:
         "securityfs", "debugfs", "tracefs", "pstore", "configfs", "fusectl",
         "mqueue", "hugetlbfs", "rpc_pipefs", "nfs", "nfs4", "cifs", "smb3",
         "9p", "ceph", "ceph-fuse", "glusterfs", "afs", "autofs", "overlay",
-        "aufs", "fuse.sshfs", "virtiofs",
+        "fuse.sshfs", "virtiofs",
     })
     MAX_NODES = 4096
     MAX_DEPTH = 64
@@ -174,6 +174,16 @@ class LinuxBlockTopologyDependencyProvider:
                 record["parent_device"] = parent_dev
                 pending.append((parent, depth + 1))
 
+        # Re-read graph-defining attributes to detect changes during traversal.
+        for node, record in visited.items():
+            if self._attribute(node, "dev", required=True) != record["device_id"]:
+                raise OSError("block device identity changed during inspection")
+            if self._attribute(node, "size", required=True) != str(record["size_512_sectors"]):
+                raise OSError("block device size changed during inspection")
+            if self._relation_names(node, "slaves") != record["slaves"]:
+                raise OSError("block slave relations changed during inspection")
+            if self._relation_names(node, "holders") != record["holders"]:
+                raise OSError("block holder relations changed during inspection")
         return tuple(sorted(visited.values(), key=lambda item: item["device_id"]))
 
     def assess(self, snapshot, run_id, profile_id, observed_at=None):
@@ -182,10 +192,6 @@ class LinuxBlockTopologyDependencyProvider:
 
         issues = []
         evidences = []
-        mount_by_device = {}
-        for mount in snapshot.mount_observations:
-            mount_by_device.setdefault(mount.device_id, []).append(mount)
-
         for volume in snapshot.volumes:
             mounts = [
                 mount for mount in snapshot.mount_observations
@@ -221,8 +227,14 @@ class LinuxBlockTopologyDependencyProvider:
                 ))
                 continue
             try:
+                if (
+                    not isinstance(volume.native_identity, str)
+                    or volume.native_identity.count(":") != 1
+                    or not all(part.isdigit() for part in volume.native_identity.split(":"))
+                ):
+                    raise ValueError("invalid native block device identity")
                 graph = self._inspect_graph(volume.native_identity)
-            except (OSError, UnicodeError, ValueError) as exc:
+            except (OSError, UnicodeError, TypeError, ValueError) as exc:
                 issues.append(f"BLOCK_TOPOLOGY_UNRESOLVED:{volume.volume_id}:{type(exc).__name__}")
                 evidences.append(EvidenceRecord(
                     run_id=run_id, evidence_id=uuid4().hex,
