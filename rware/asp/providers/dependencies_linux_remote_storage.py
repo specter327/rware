@@ -20,7 +20,7 @@ class LinuxRemoteStorageDependencyProvider:
     })
     REMOTE_DEVICE_MARKERS = (
         "iscsi", "iscsi_session", "iscsi_connection", "nbd", "rbd",
-        "nvme-subsystem", "fibre_channel", "fc_remote_ports",
+        "fibre_channel", "fc_remote_ports",
     )
 
     def __init__(
