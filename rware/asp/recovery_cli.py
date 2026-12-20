@@ -1,0 +1,257 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+import os
+from pathlib import Path
+import stat
+from typing import Callable
+
+
+class RecoveryConfigurationError(ValueError):
+    """Invalid recovery scope or key-file configuration."""
+
+
+@dataclass(frozen=True, slots=True)
+class RecoveryReport:
+    scanned: int
+    candidates: tuple[Path, ...]
+    recovered: tuple[Path, ...]
+    skipped: int
+    errors: tuple[tuple[Path, str], ...]
+    mount_boundaries: int
+
+    @property
+    def complete(self) -> bool:
+        return not self.errors and self.skipped == 0 and self.mount_boundaries == 0
+
+
+def _is_reparse_point(info: os.stat_result) -> bool:
+    return bool(getattr(info, "st_file_attributes", 0) & 0x400)
+
+
+def _load_key_file(path: str | os.PathLike[str]) -> str:
+    key_path = Path(path).expanduser()
+    try:
+        info = key_path.lstat()
+    except OSError as exc:
+        raise RecoveryConfigurationError(f"cannot inspect key file: {exc}") from exc
+    if stat.S_ISLNK(info.st_mode) or _is_reparse_point(info) or not stat.S_ISREG(info.st_mode):
+        raise RecoveryConfigurationError("key file must be a regular non-link file")
+    if os.name == "posix" and stat.S_IMODE(info.st_mode) & 0o077:
+        raise RecoveryConfigurationError("key file permissions must not grant group/other access")
+    try:
+        raw = key_path.read_bytes()
+    except OSError as exc:
+        raise RecoveryConfigurationError(f"cannot read key file: {exc}") from exc
+    if not raw or len(raw) > 4096:
+        raise RecoveryConfigurationError("key file has an invalid size")
+    try:
+        key = raw.decode("ascii").strip()
+    except UnicodeDecodeError as exc:
+        raise RecoveryConfigurationError("key file must contain an ASCII Base64 key") from exc
+    if not key or "\n" in key or "\r" in key:
+        raise RecoveryConfigurationError("key file must contain exactly one Base64 key")
+    return key
+
+
+def _discover_regular_files(root: Path) -> tuple[tuple[Path, ...], int]:
+    try:
+        root_info = root.lstat()
+    except OSError as exc:
+        raise RecoveryConfigurationError(f"cannot inspect recovery root: {exc}") from exc
+    if stat.S_ISLNK(root_info.st_mode) or _is_reparse_point(root_info):
+        raise RecoveryConfigurationError("recovery root cannot be a symbolic link or reparse point")
+    resolved = root.resolve(strict=True)
+    if not resolved.is_dir():
+        raise RecoveryConfigurationError("recovery root must be a directory")
+
+    root_device = resolved.stat().st_dev
+    stack = [resolved]
+    files: list[Path] = []
+    boundaries = 0
+    visited: set[tuple[int, int]] = set()
+
+    while stack:
+        directory = stack.pop()
+        try:
+            directory_info = directory.stat(follow_symlinks=False)
+            identity = (directory_info.st_dev, directory_info.st_ino)
+            if identity in visited:
+                continue
+            visited.add(identity)
+            with os.scandir(directory) as iterator:
+                children = sorted(iterator, key=lambda item: item.name, reverse=True)
+        except OSError:
+            boundaries += 1
+            continue
+
+        for child in children:
+            path = Path(child.path)
+            try:
+                info = child.stat(follow_symlinks=False)
+            except OSError:
+                boundaries += 1
+                continue
+            if stat.S_ISLNK(info.st_mode) or _is_reparse_point(info):
+                continue
+            if stat.S_ISDIR(info.st_mode):
+                is_boundary = info.st_dev != root_device
+                try:
+                    is_boundary = is_boundary or path.is_mount()
+                except (OSError, NotImplementedError):
+                    pass
+                if is_boundary:
+                    boundaries += 1
+                else:
+                    stack.append(path)
+            elif stat.S_ISREG(info.st_mode):
+                files.append(path)
+
+    return tuple(sorted(files, key=lambda item: os.fspath(item))), boundaries
+
+
+def recover_directory(
+    root: str | os.PathLike[str],
+    *,
+    key: str,
+    suffix: str | None = "fscrypt",
+    apply: bool = False,
+    manager_factory: Callable[..., object] | None = None,
+) -> RecoveryReport:
+    """Discover authenticated encrypted files and optionally recover them.
+
+    The caller must supply one explicit directory. Recovery never crosses
+    nested mount points, follows links, or overwrites an existing destination.
+    """
+    if not isinstance(key, str) or not key:
+        raise RecoveryConfigurationError("a Base64 recovery key is required")
+    if suffix is not None and (not isinstance(suffix, str) or not suffix):
+        raise RecoveryConfigurationError("suffix must be a non-empty string or None")
+    if not isinstance(apply, bool):
+        raise TypeError("apply must be bool")
+
+    files, boundaries = _discover_regular_files(Path(root).expanduser())
+    if manager_factory is None:
+        from fscryptography import Manager
+        manager_factory = Manager
+
+    candidates: list[Path] = []
+    errors: list[tuple[Path, str]] = []
+    recovered: list[Path] = []
+    skipped = 0
+
+    try:
+        manager_context = manager_factory(key=key, suffix=suffix)
+    except Exception as exc:
+        raise RecoveryConfigurationError(
+            f"cannot initialize recovery manager: {type(exc).__name__}"
+        ) from exc
+
+    with manager_context as manager:
+        for path in files:
+            try:
+                if manager.file.status.verify_encrypted(path):
+                    candidates.append(path)
+                else:
+                    skipped += 1
+            except Exception as exc:
+                errors.append((path, type(exc).__name__))
+
+        if apply:
+            for path in candidates:
+                try:
+                    # Re-verify immediately before transformation. The
+                    # library also authenticates the stream during decrypt.
+                    if not manager.file.status.verify_encrypted(path):
+                        skipped += 1
+                        continue
+                    recovered_path = manager.file.decrypt.replace(
+                        path, replace_suffix=True,
+                    )
+                    recovered.append(Path(recovered_path))
+                except Exception as exc:
+                    errors.append((path, type(exc).__name__))
+
+    return RecoveryReport(
+        scanned=len(files),
+        candidates=tuple(candidates),
+        recovered=tuple(recovered),
+        skipped=skipped,
+        errors=tuple(errors),
+        mount_boundaries=boundaries,
+    )
+
+
+def run_recovery_cli(argv=None) -> int:
+    import argparse
+    import sys
+
+    from .core.serialization import document_to_json
+    from .providers.local import LocalReadOnlyProvider
+
+    parser = argparse.ArgumentParser(
+        prog="aspr",
+        description="ASP-R authenticated recovery; ASP-X license is not required.",
+    )
+    parser.add_argument("--version", action="version", version="aspr 0.1.0")
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--inventory-only", action="store_true")
+    mode.add_argument("--recover-root", metavar="DIRECTORY")
+    parser.add_argument("--root", metavar="DIRECTORY", help=argparse.SUPPRESS)
+    parser.add_argument("--output", metavar="JSON_FILE")
+    parser.add_argument("--key-file", metavar="BASE64_KEY_FILE")
+    suffix = parser.add_mutually_exclusive_group()
+    suffix.add_argument("--suffix", default="fscrypt")
+    suffix.add_argument("--no-suffix", action="store_true")
+    parser.add_argument(
+        "--yes", action="store_true",
+        help="perform recovery after discovery and cryptographic verification",
+    )
+    args = parser.parse_args(argv)
+
+    try:
+        if args.inventory_only:
+            if not args.root:
+                parser.error("--root is required with --inventory-only")
+            provider = LocalReadOnlyProvider(args.root)
+            volume, entries, evidence, operation = provider.scan()
+            payload = document_to_json(
+                operation.run_id, provider=provider.descriptor,
+                volumes=(volume,), entries=entries, evidences=evidence,
+                operations=(operation,),
+            ) + "\n"
+            if args.output:
+                with Path(args.output).expanduser().open("x", encoding="utf-8") as stream:
+                    stream.write(payload)
+            else:
+                sys.stdout.write(payload)
+            return 0 if operation.status.value == "SUCCESS" else 2
+
+        if args.root:
+            parser.error("--root is only valid with --inventory-only")
+        if not args.key_file:
+            parser.error("--key-file is required with --recover-root")
+        key = _load_key_file(args.key_file)
+        selected_suffix = None if args.no_suffix else args.suffix
+        report = recover_directory(
+            args.recover_root,
+            key=key,
+            suffix=selected_suffix,
+            apply=args.yes,
+        )
+        print(f"Archivos inspeccionados: {report.scanned}")
+        print(f"Candidatos autenticados: {len(report.candidates)}")
+        if args.yes:
+            print(f"Archivos recuperados: {len(report.recovered)}")
+        else:
+            print("Modo de previsualización: no se modificó ningún archivo.")
+            print("Para ejecutar la recuperación, repita con --yes.")
+        print(f"Archivos omitidos/no cifrados: {report.skipped}")
+        print(f"Límites de montaje omitidos: {report.mount_boundaries}")
+        print(f"Errores: {len(report.errors)}")
+        for path, reason in report.errors:
+            print(f"ERROR {path}: {reason}", file=sys.stderr)
+        return 2 if report.errors or report.mount_boundaries else 0
+    except (OSError, ValueError) as exc:
+        print(f"aspr: {exc}", file=sys.stderr)
+        return 2

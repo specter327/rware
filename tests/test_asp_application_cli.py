@@ -11,7 +11,8 @@ def test_application_help_and_version_are_available(main, capsys):
     with pytest.raises(SystemExit) as help_exit:
         main(["--help"])
     assert help_exit.value.code == 0
-    assert "inventory-only" in capsys.readouterr().out
+    help_text = capsys.readouterr().out
+    assert ("inventory-only" in help_text) if main is aspx_main else ("recover-root" in help_text)
 
     with pytest.raises(SystemExit) as version_exit:
         main(["--version"])
@@ -22,9 +23,9 @@ def test_application_help_and_version_are_available(main, capsys):
 @pytest.mark.parametrize("main", [aspx_main, aspr_main])
 def test_application_refuses_operational_mode_until_engine_is_integrated(main, capsys):
     with pytest.raises(SystemExit) as result:
-        main(["--root", "."])
+        main([])
     assert result.value.code == 2
-    assert "not enabled" in capsys.readouterr().err
+    assert "required" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("main", [aspx_main, aspr_main])
@@ -61,5 +62,5 @@ def test_pyinstaller_specifications_match_the_pair_executables():
     r_spec = (root / "specs" / "aspr.spec").read_text(encoding="utf-8")
     assert 'name="aspx"' in x_spec
     assert 'name="aspr"' in r_spec
-    assert "rware/asp/entrypoints/aspx.py" in x_spec
-    assert "rware/asp/entrypoints/aspr.py" in r_spec
+    assert 'entrypoint = project_root / "rware" / "asp" / "entrypoints" / "aspx.py"' in x_spec
+    assert 'entrypoint = project_root / "rware" / "asp" / "entrypoints" / "aspr.py"' in r_spec

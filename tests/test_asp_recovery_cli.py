@@ -1,0 +1,140 @@
+from pathlib import Path
+import os
+
+import pytest
+
+from rware.asp.recovery_cli import (
+    RecoveryConfigurationError,
+    recover_directory,
+    _load_key_file,
+)
+
+
+class FakeManager:
+    def __init__(self, *, key, suffix):
+        assert key == "test-base64-key"
+        self.suffix = suffix
+        self.file = self
+        self.status = self
+        self.decrypt = self
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, traceback):
+        return None
+
+    def verify_encrypted(self, path):
+        return Path(path).read_bytes().startswith(b"ENC:")
+
+    def replace(self, path, *, replace_suffix=True):
+        source = Path(path)
+        data = source.read_bytes()
+        if not data.startswith(b"ENC:"):
+            raise ValueError("invalid encrypted file")
+        destination = source
+        marker = "." + self.suffix if self.suffix else None
+        if replace_suffix and marker and source.name.endswith(marker):
+            destination = source.with_name(source.name[:-len(marker)])
+        if destination != source and destination.exists():
+            raise FileExistsError(destination)
+        destination.write_bytes(data[4:])
+        if destination != source:
+            source.unlink()
+        return destination
+
+
+def key_manager(**kwargs):
+    return FakeManager(**kwargs)
+
+
+def test_recovery_preview_authenticates_candidates_without_modifying_files(tmp_path):
+    encrypted = tmp_path / "document.txt.fscrypt"
+    encrypted.write_bytes(b"ENC:original")
+    ordinary = tmp_path / "ordinary.txt"
+    ordinary.write_bytes(b"plain")
+
+    report = recover_directory(
+        tmp_path, key="test-base64-key", manager_factory=key_manager,
+    )
+
+    assert report.scanned == 2
+    assert report.candidates == (encrypted,)
+    assert report.recovered == ()
+    assert report.skipped == 1
+    assert encrypted.read_bytes() == b"ENC:original"
+    assert ordinary.read_bytes() == b"plain"
+
+
+def test_recovery_applies_only_after_explicit_apply_flag(tmp_path):
+    encrypted = tmp_path / "document.txt.fscrypt"
+    encrypted.write_bytes(b"ENC:original")
+
+    report = recover_directory(
+        tmp_path, key="test-base64-key", apply=True,
+        manager_factory=key_manager,
+    )
+
+    restored = tmp_path / "document.txt"
+    assert report.recovered == (restored,)
+    assert restored.read_bytes() == b"original"
+    assert not encrypted.exists()
+
+
+def test_recovery_preserves_encrypted_source_when_destination_exists(tmp_path):
+    encrypted = tmp_path / "document.txt.fscrypt"
+    encrypted.write_bytes(b"ENC:original")
+    destination = tmp_path / "document.txt"
+    destination.write_bytes(b"keep")
+
+    report = recover_directory(
+        tmp_path, key="test-base64-key", apply=True,
+        manager_factory=key_manager,
+    )
+
+    assert not report.recovered
+    assert report.errors == ((encrypted, "FileExistsError"),)
+    assert encrypted.read_bytes() == b"ENC:original"
+    assert destination.read_bytes() == b"keep"
+
+
+def test_recovery_does_not_follow_symlinks(tmp_path):
+    encrypted = tmp_path / "outside.fscrypt"
+    encrypted.write_bytes(b"ENC:outside")
+    link = tmp_path / "linked.fscrypt"
+    try:
+        link.symlink_to(encrypted)
+    except (OSError, NotImplementedError):
+        pytest.skip("symbolic links unavailable")
+    report = recover_directory(
+        tmp_path, key="test-base64-key", manager_factory=key_manager,
+    )
+    assert encrypted in report.candidates
+    assert link not in report.candidates
+
+
+def test_key_file_must_be_private_regular_file(tmp_path):
+    key_file = tmp_path / "recovery.key"
+    key_file.write_text("test-base64-key", encoding="ascii")
+    if os.name == "posix":
+        key_file.chmod(0o600)
+    assert _load_key_file(key_file) == "test-base64-key"
+
+    if os.name == "posix":
+        key_file.chmod(0o644)
+        with pytest.raises(RecoveryConfigurationError):
+            _load_key_file(key_file)
+
+
+def test_recovery_rejects_symlink_root(tmp_path):
+    target = tmp_path / "target"
+    target.mkdir()
+    link = tmp_path / "link"
+    try:
+        link.symlink_to(target, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip("symbolic links unavailable")
+    with pytest.raises(RecoveryConfigurationError):
+        recover_directory(
+            link, key="test-base64-key", manager_factory=key_manager,
+        )
