@@ -104,6 +104,24 @@ def test_inconclusive_file_evidence_remains_unknown(
     assert "MATERIAL_EVIDENCE_MISSING" in reasons
 
 
+def test_positive_dependency_protects_file_when_activity_is_unknown(tmp_path):
+    entry, evidences = make_entry(tmp_path, active=None, dependency=True)
+
+    classification, reasons = classify_entry(entry, evidences)
+
+    assert classification is EntryClassification.PROTECTED
+    assert "OS_DEPENDENCY" in reasons
+
+
+def test_positive_activity_excludes_file_when_dependency_is_unknown(tmp_path):
+    entry, evidences = make_entry(tmp_path, active=True, dependency=None)
+
+    classification, reasons = classify_entry(entry, evidences)
+
+    assert classification is EntryClassification.ACTIVE
+    assert "ACTIVE_FILE" in reasons
+
+
 def test_confirmed_negative_activity_and_dependency_are_eligible(tmp_path):
     entry, evidences = make_entry(tmp_path, active=False, dependency=False)
 
