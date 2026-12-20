@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from enum import Enum
 import re
 
-from .canonical import canonical_manifest_bytes, manifest_sha256
+from .canonical import canonical_manifest_bytes, sha256_digest
 
 
 class ArchiveEntryRole(str, Enum):
@@ -88,15 +88,4 @@ class ArchiveManifest:
         )
 
     def sha256(self) -> str:
-        return manifest_sha256(
-            "ASP_ARCHIVE_MANIFEST",
-            {
-                "schema_version": self.schema_version,
-                "pair_id": self.pair_id,
-                "copy_id": self.copy_id,
-                "asp_version": self.asp_version,
-                "entries": tuple(
-                    sorted(self.entries, key=lambda entry: (entry.role.value, entry.path))
-                ),
-            },
-        )
+        return sha256_digest(self.canonical_bytes())
