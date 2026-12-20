@@ -122,14 +122,15 @@ def correlate_local_inventory(volume, entries, evidences, operation, assessment)
     correlated_evidences.extend(activity_evidences)
     correlated_evidences.extend(dependency_evidences)
     classification_evidences = tuple(correlated_evidences)
-    correlated_entries = [
-        replace(
+    classified_entries = []
+    for entry in correlated_entries:
+        classification, reasons = classify_entry(entry, classification_evidences)
+        classified_entries.append(replace(
             entry,
-            classification=classify_entry(entry, classification_evidences)[0],
-            classification_reasons=classify_entry(entry, classification_evidences)[1],
-        )
-        for entry in correlated_entries
-    ]
+            classification=classification,
+            classification_reasons=reasons,
+        ))
+    correlated_entries = classified_entries
     correlated_evidences.extend(
         item for item in assessment.evidences
         if item.subject_type == "VOLUME" and item.subject_id == platform_volume.volume_id
