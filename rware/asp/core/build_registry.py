@@ -8,7 +8,10 @@ from pathlib import Path
 import threading
 from typing import Iterator
 
-from .manifests import (\n    ArtifactRole, BuildArtifactRecord, BuildRecord, BuildState,\n    ManifestSignatureEvidence, transition_build,\n)
+from .manifests import (
+    ArtifactRole, BuildArtifactRecord, BuildRecord, BuildState,
+    ManifestSignatureEvidence, transition_build,
+)
 
 
 _REGISTRY_LOCK = threading.RLock()
