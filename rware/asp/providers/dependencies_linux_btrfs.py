@@ -341,12 +341,21 @@ class LinuxBtrfsDependencyProvider:
         mounts_by_id = {item.mount_id: item for item in snapshot.mount_observations}
         mount_to_volume = {}
         issues = []
+        if len(mounts_by_id) != len(snapshot.mount_observations):
+            issues.append("DUPLICATE_MOUNT_ID")
         for volume in snapshot.volumes:
+            if len(set(volume.mount_ids)) != len(volume.mount_ids):
+                issues.append(f"DUPLICATE_VOLUME_MOUNT_REFERENCE:{volume.volume_id}")
             for mount_id in volume.mount_ids:
+                if mount_id not in mounts_by_id:
+                    issues.append(f"UNKNOWN_VOLUME_MOUNT_REFERENCE:{volume.volume_id}:{mount_id}")
+                    continue
                 if mount_id in mount_to_volume:
                     issues.append(f"MOUNT_ASSIGNED_TO_MULTIPLE_VOLUMES:{mount_id}")
                 else:
                     mount_to_volume[mount_id] = volume.volume_id
+                if mounts_by_id[mount_id].device_id != volume.native_identity:
+                    issues.append(f"VOLUME_MOUNT_DEVICE_ID_CONFLICT:{volume.volume_id}:{mount_id}")
         if set(mount_to_volume) != set(mounts_by_id):
             issues.append("MOUNT_OBSERVATIONS_NOT_FULLY_ASSOCIATED_WITH_VOLUMES")
 
@@ -619,7 +628,9 @@ class LinuxBtrfsDependencyProvider:
                     "error" not in item for item in mount_results.values()
                 ),
                 "filesystem_count": len(assessments_by_fsid),
-                "mounted_subvolume_count": len(mount_results),
+                "mounted_subvolume_count": sum(
+                    "error" not in item for item in mount_results.values()
+                ),
                 "subvolume_inventory_exhaustive": False,
             },
             limitations=(
