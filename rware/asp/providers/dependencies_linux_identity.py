@@ -225,7 +225,12 @@ class LinuxIdentityDependencyProvider:
                         token for token in re.findall(r"[A-Za-z0-9_.+-]+", providers)
                         if token not in {"return", "continue", "SUCCESS", "NOTFOUND", "UNAVAIL", "TRYAGAIN"}
                     )
-                    nss_sources[database] = sources
+                    safe_database = {
+                        "passwd": "account", "group": "group", "shadow": "shadow",
+                        "gshadow": "group_shadow", "netgroup": "netgroup",
+                        "automount": "automount", "services": "services", "hosts": "hosts",
+                    }[database]
+                    nss_sources[safe_database] = sources
                     for source_name in sources:
                         if source_name in self.REMOTE_NSS_SOURCES:
                             remote_backends.add(source_name)
@@ -427,7 +432,7 @@ class LinuxIdentityDependencyProvider:
             },
             limitations=tuple(issues) + (
                 "identity and authentication dependency coverage remains incomplete",
-                "configuration is inspected read-only; no authentication or remote directory request is initiated",
+                "configuration is inspected read-only; NSS enumeration may query configured remote identity sources, but no authentication or configuration change is performed",
             ),
         ))
         return DependencyAssessmentResult(

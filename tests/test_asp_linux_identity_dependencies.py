@@ -49,6 +49,7 @@ def test_nss_remote_sources_are_reported_without_negative_dependency_evidence():
     assert any(issue.startswith("NSS_REMOTE_BACKEND_REQUIRES_ASSESSMENT:group:ldap") for issue in result.issues)
     run_evidence = next(item for item in result.evidences if item.subject_type == "RUN")
     assert run_evidence.outcome is EvidenceOutcome.INCONCLUSIVE
+    assert run_evidence.details["nss_sources"]["account"] == ["files", "sss"]
     assert not any(item.code == "VOLUME_DATA_ONLY_ASSESSED" for item in result.evidences)
 
 
