@@ -268,3 +268,18 @@ def test_coordinator_passes_prior_evidence_to_contextual_provider():
         item.source.provider_id == "provider.first"
         for item in contextual.received_evidences
     )
+
+
+def test_native_linux_coordinator_runs_btrfs_before_block_topology(monkeypatch):
+    import rware.asp.providers.coordinator as coordinator_module
+
+    monkeypatch.setattr(coordinator_module.sys, "platform", "linux")
+    coordinator = coordinator_module.native_dependency_coordinator()
+    provider_ids = tuple(
+        item.provider_id for item in coordinator._dependency_providers
+    )
+
+    assert "asp.dependencies.linux.btrfs" in provider_ids
+    assert provider_ids.index("asp.dependencies.linux.btrfs") < provider_ids.index(
+        "asp.dependencies.linux.block-topology"
+    )
