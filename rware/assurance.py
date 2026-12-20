@@ -397,9 +397,9 @@ class AssuranceEngine:
 
             before_hash = AssuranceEngine._sha256_file(source_path)
             if operation is AssuranceEngine.OPERATIONS.ENCRYPT:
-                self._transform_with_manager(manager, source_path, encrypt=True)
+                AssuranceEngine._transform_with_manager(manager, source_path, encrypt=True)
             else:
-                self._transform_with_manager(manager, source_path, encrypt=False)
+                AssuranceEngine._transform_with_manager(manager, source_path, encrypt=False)
             partial_effects.append("content_transformed_in_place")
 
             after_hash = AssuranceEngine._sha256_file(source_path)
