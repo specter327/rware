@@ -60,6 +60,8 @@ class ProcessSafeJsonlBuildRegistry(JsonlBuildRegistry):
     def __init__(self, path: str | os.PathLike[str]) -> None:
         absolute_path = Path(path).absolute()
         absolute_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        if os.name != "nt" and stat.S_IMODE(absolute_path.parent.stat().st_mode) & 0o077:
+            raise ValueError("registry directory must not grant group or other access")
         self._lock_path = absolute_path.with_name(absolute_path.name + ".lock")
         with _REGISTRY_LOCK, _exclusive_file_lock(self._lock_path):
             super().__init__(absolute_path)
