@@ -107,7 +107,7 @@ def test_overlay_provider_resolves_longest_mountpoint_prefix():
 def test_overlay_provider_preserves_escaped_comma_and_colon_in_paths():
     parsed = LinuxOverlayStorageDependencyProvider.parse_overlay_options((
         "rw",
-        r"lowerdir=/data/layer\\:blue:/data/layer\\,green",
+        r"lowerdir=/data/layer\:blue:/data/layer\,green",
     ))
     assert parsed["lowerdir"] == (
         "/data/layer:blue", "/data/layer,green",
@@ -186,7 +186,7 @@ def test_overlay_provider_empty_overlay_inventory_is_a_complete_noop():
 
     assert result.complete
     assert not result.issues
-    assert result.primary_volume_ids
+    assert result.primary_volume_ids == ()
     assert result.evidences[-1].code == "LINUX_OVERLAY_STORAGE_SCAN_COMPLETE"
 
 
