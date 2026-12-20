@@ -9,6 +9,7 @@ from .dependencies import (
     create_provider_completion_receipt,
 )
 from .dependencies_linux_operational import LinuxOperationalDependencyProvider
+from .dependencies_linux_block_topology import LinuxBlockTopologyDependencyProvider
 from .dependencies_linux_boot_storage import LinuxBootStorageDependencyProvider
 from .dependencies_linux_identity import LinuxIdentityDependencyProvider
 from .dependencies_linux_remote_storage import LinuxRemoteStorageDependencyProvider
@@ -32,6 +33,7 @@ __all__ = [
     "DependencyAssessmentResult", "LinuxSystemDependencyProvider",
     "create_provider_completion_receipt",
     "LinuxOperationalDependencyProvider", "LinuxBootStorageDependencyProvider",
+    "LinuxBlockTopologyDependencyProvider",
     "LinuxIdentityDependencyProvider", "LinuxRemoteStorageDependencyProvider",
     "WindowsSystemDependencyProvider", "WindowsOperationalDependencyProvider",
     "WindowsBootDependencyProvider", "WindowsPartitionMetadataProvider",
