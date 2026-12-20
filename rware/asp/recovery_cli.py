@@ -218,6 +218,8 @@ def run_recovery_cli(argv=None) -> int:
 
     try:
         if args.inventory_only:
+            if args.key_file or args.yes or args.no_suffix or args.suffix != "fscrypt":
+                parser.error("recovery options are only valid with --recover-root")
             if not args.root:
                 parser.error("--root is required with --inventory-only")
             try:
@@ -242,8 +244,8 @@ def run_recovery_cli(argv=None) -> int:
                 sys.stdout.write(payload)
             return 0 if operation.status.value == "SUCCESS" else 2
 
-        if args.root:
-            parser.error("--root is only valid with --inventory-only")
+        if args.root or args.output:
+            parser.error("--root and --output are only valid with --inventory-only")
         if not args.key_file:
             parser.error("--key-file is required with --recover-root")
         try:
