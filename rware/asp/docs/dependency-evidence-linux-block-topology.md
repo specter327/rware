@@ -5,7 +5,7 @@
 `LinuxBlockTopologyDependencyProvider` inspects the current mount snapshot and
 correlates mounted major:minor identities with `/sys/dev/block`. It follows
 partition-parent relationships and the sysfs `slaves` and `holders` graph,
-collecting bounded metadata for each discovered block node:
+collecting bounded metadata for each discovered block node. Loop backing-file references are detected but deliberately leave the assessment incomplete until the backing file can be correlated with its filesystem volume:
 
 - device identity and kernel block-device name;
 - partition number and size in 512-byte sectors;
@@ -50,5 +50,5 @@ modify devices. Sysfs topology alone does not establish:
 - absence of operating-system, boot, authentication, service or user-profile
   dependencies.
 
-Unknown filesystem layers and missing sysfs correlations remain inconclusive.
+Unknown filesystem layers, unresolved loop backing files and missing sysfs correlations remain inconclusive.
 No volume becomes `SECONDARY` from this provider alone.
