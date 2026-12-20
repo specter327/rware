@@ -42,12 +42,12 @@ def classify_entry(entry, evidences=()):
 
     active = _fact(entry, evidences, ACTIVITY_EVIDENCE_CODE, "active")
     dependency = _fact(entry, evidences, DEPENDENCY_EVIDENCE_CODE, "system_dependency")
-    if active is None or dependency is None:
-        return C.UNKNOWN, ("MATERIAL_EVIDENCE_MISSING",)
     if entry.metadata.active is not active or entry.metadata.system_dependency is not dependency:
         return C.UNKNOWN, ("EVIDENCE_METADATA_CONFLICT",)
-    if dependency:
+    if dependency is True:
         return C.PROTECTED, ("OS_DEPENDENCY",)
-    if active:
+    if active is True:
         return C.ACTIVE, ("ACTIVE_FILE",)
+    if active is None or dependency is None:
+        return C.UNKNOWN, ("MATERIAL_EVIDENCE_MISSING",)
     return C.ELIGIBLE, ("REGULAR_FILE_CONFIRMED_SAFE",)
