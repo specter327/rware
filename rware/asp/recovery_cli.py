@@ -193,7 +193,7 @@ def run_recovery_cli(argv=None) -> int:
     import argparse
     import sys
 
-    from .core.serialization import document_to_json
+    from .core.serialization import inventory_document_to_json
     from .providers.local import LocalReadOnlyProvider
 
     parser = argparse.ArgumentParser(
@@ -232,9 +232,16 @@ def run_recovery_cli(argv=None) -> int:
                 parser.error(str(exc))
             provider = LocalReadOnlyProvider(parameters.root)
             volume, entries, evidence, operation = provider.scan()
-            payload = document_to_json(
-                operation.run_id, provider=provider.descriptor,
-                volumes=(volume,), entries=entries, evidences=evidence,
+            payload = inventory_document_to_json(
+                operation.run_id,
+                kind="DIRECTORY",
+                profile_id=provider.descriptor.profile_id,
+                scope={"root": str(provider.root)},
+                complete=operation.summary.complete,
+                provider=provider.descriptor,
+                volumes=(volume,),
+                entries=entries,
+                evidences=evidence,
                 operations=(operation,),
             ) + "\n"
             if parameters.output:
