@@ -197,6 +197,7 @@ def compatibility_contract():
     return CompatibilityContract(
         matrix_id="asp-compatibility",
         matrix_version="1",
+        manifest_schema_version=1,
         asp_version=1,
         target_platform="windows",
         target_architecture="x86_64",
@@ -261,4 +262,15 @@ def test_build_record_rejects_sensitive_failure_details():
         BuildRecord(
             "build-1", "pair-1", "copy-1", 1, "windows", "x86_64",
             BuildState.FAILED, NOW, NOW, "token=do-not-store",
+        )
+
+
+
+def test_pair_rejects_unapproved_manifest_schema():
+    x = artifact(ArtifactRole.ASP_X, "artifact-x", DIGEST_X)
+    r = artifact(ArtifactRole.ASP_R, "artifact-r", DIGEST_R)
+    pair = replace(pair_manifest(x, r), manifest_schema_version=2)
+    with pytest.raises(ValueError, match="compatibility matrix"):
+        validate_pair_compatibility(
+            pair, (x, r), compatibility_contract(),
         )
