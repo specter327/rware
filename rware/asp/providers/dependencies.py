@@ -196,3 +196,81 @@ class LinuxSystemDependencyProvider:
             issues=tuple(issues),
             complete=False,
         )
+
+
+
+def create_provider_completion_receipt(
+    result: DependencyAssessmentResult,
+    *,
+    run_id: str,
+    profile_id: str,
+    observed_at: datetime | None = None,
+) -> EvidenceRecord:
+    """Create the only accepted run-scoped receipt for a complete provider scan.
+
+    Providers may issue this receipt only after their assessment is complete,
+    issue-free, internally consistent, and supported exclusively by
+    high-confidence conclusive evidence for one provider, run, and profile.
+    """
+    if not isinstance(result, DependencyAssessmentResult):
+        raise TypeError("result must be DependencyAssessmentResult")
+    if not isinstance(run_id, str) or not run_id.strip():
+        raise ValueError("run_id must be a non-empty string")
+    if not isinstance(profile_id, str) or not profile_id.strip():
+        raise ValueError("profile_id must be a non-empty string")
+    observed_at = observed_at or datetime.now(timezone.utc)
+    if not isinstance(observed_at, datetime) or observed_at.tzinfo is None or observed_at.utcoffset() is None:
+        raise ValueError("observed_at must be timezone-aware")
+    if result.complete is not True:
+        raise ValueError("provider assessment is not complete")
+    if result.issues:
+        raise ValueError("provider assessment contains issues")
+    if not result.evidences:
+        raise ValueError("provider assessment has no supporting evidence")
+
+    providers = set()
+    evidence_ids = set()
+    for item in result.evidences:
+        if not isinstance(item, EvidenceRecord):
+            raise ValueError("provider assessment contains invalid evidence")
+        if item.run_id != run_id or item.profile_id != profile_id:
+            raise ValueError("provider evidence belongs to another run or profile")
+        if item.outcome not in {EvidenceOutcome.CONFIRMED, EvidenceOutcome.REFUTED}:
+            raise ValueError("provider evidence is inconclusive or failed")
+        if item.confidence is not EvidenceConfidence.HIGH:
+            raise ValueError("provider evidence is not high confidence")
+        providers.add(item.source.provider_id)
+        if item.evidence_id in evidence_ids:
+            raise ValueError("provider assessment contains duplicate evidence IDs")
+        evidence_ids.add(item.evidence_id)
+
+    if len(providers) != 1:
+        raise ValueError("provider assessment must originate from exactly one provider")
+
+    provider_id = next(iter(providers))
+    source = EvidenceSource(
+        provider_id=provider_id,
+        provider_version="1",
+        contract_version="1",
+        capability_id="dependency.assessment.completion",
+        mechanism_id="provider-completion-contract-v1",
+    )
+    return EvidenceRecord(
+        run_id=run_id,
+        evidence_id=uuid4().hex,
+        subject_type="RUN",
+        subject_id=run_id,
+        code="VOLUME_AUTHORIZATION_ASSESSMENT_COMPLETE",
+        outcome=EvidenceOutcome.CONFIRMED,
+        confidence=EvidenceConfidence.HIGH,
+        source=source,
+        observed_at=observed_at,
+        profile_id=profile_id,
+        details={
+            "complete": True,
+            "assessed_evidence_count": len(result.evidences),
+            "assessment_evidence_ids": sorted(evidence_ids),
+            "primary_volume_count": len(set(result.primary_volume_ids)),
+            "issue_count": 0,
+        },
+    )
