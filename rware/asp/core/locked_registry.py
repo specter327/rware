@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
+from datetime import datetime
 import os
 from pathlib import Path
 import stat
@@ -79,7 +80,7 @@ class ProcessSafeJsonlBuildRegistry(JsonlBuildRegistry):
         self,
         build_id: str,
         new_state: BuildState,
-        updated_at,
+        updated_at: datetime,
         failure_reason: str | None = None,
         artifacts: tuple[BuildArtifactRecord, ...] | None = None,
         pair_manifest_digest: str | None = None,
