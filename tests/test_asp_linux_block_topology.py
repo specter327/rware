@@ -13,13 +13,16 @@ PROFILE = "gnu-linux-v1"
 
 
 def _snapshot(*, pseudo=False):
+    device_id = "0:42" if pseudo else "8:1"
+    filesystem = "tmpfs" if pseudo else "ext4"
+    source = "tmpfs" if pseudo else "/dev/sda1"
     volume = VolumeObservation(
-        volume_id="linux:8:1",
-        native_identity="8:1",
+        volume_id=f"linux:{device_id}",
+        native_identity=device_id,
         identity_stability="SESSION_ONLY",
         access_points=("/data",),
-        filesystem_type="ext4",
-        source="/dev/sda1",
+        filesystem_type=filesystem,
+        source=source,
         role="UNKNOWN",
         inspection_status="PARTIAL",
         mount_ids=(7,),
@@ -27,9 +30,9 @@ def _snapshot(*, pseudo=False):
         is_pseudo_filesystem=pseudo,
     )
     mount = MountObservation(
-        mount_id=7, parent_id=1, major=8, minor=1,
+        mount_id=7, parent_id=1, major=0 if pseudo else 8, minor=42 if pseudo else 1,
         root="/", mount_point="/data", mount_options=("rw",),
-        optional_fields=(), filesystem_type="ext4", source="/dev/sda1",
+        optional_fields=(), filesystem_type=filesystem, source=source,
         super_options=("rw",),
     )
     return StorageSnapshot(
