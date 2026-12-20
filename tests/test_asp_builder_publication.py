@@ -42,11 +42,10 @@ def test_scan_archive_rejects_unlisted_files(tmp_path):
     staging.mkdir()
     make_staging(staging)
     (staging / "extra.bin").write_bytes(b"extra")
-    manifest = create_archive_manifest(
-        staging, pair_id="pair-1", copy_id="copy-1", asp_version=1, roles=ROLES,
-    )
     with pytest.raises(ValueError, match="exactly match"):
-        publish_archive(staging, tmp_path / "published", manifest=manifest, roles=ROLES)
+        create_archive_manifest(
+            staging, pair_id="pair-1", copy_id="copy-1", asp_version=1, roles=ROLES,
+        )
 
 
 def test_scan_archive_rejects_symlink_entries(tmp_path):
