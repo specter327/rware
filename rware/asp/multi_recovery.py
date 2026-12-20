@@ -64,6 +64,7 @@ def recover_selected_volumes(
     records: list[dict] = []
     owners: dict[object, tuple[int, Path]] = {}
     files: list[Path] = []
+    path_owners: dict[Path, int] = {}
     total_boundaries = 0
 
     for volume_id, root_value in selections:
@@ -99,6 +100,7 @@ def recover_selected_volumes(
             owners[identity] = (index, path)
             record["scanned"] += 1
             files.append(path)
+            path_owners[path] = index
 
     candidates: list[Path] = []
     recovered: list[Path] = []
@@ -113,10 +115,7 @@ def recover_selected_volumes(
 
     with manager_context as manager:
         for path in files:
-            owner = owners[next(
-                identity for identity, (_, owned_path) in owners.items()
-                if owned_path == path
-            )][0]
+            owner = path_owners[path]
             try:
                 if manager.file.status.verify_encrypted(path):
                     candidates.append(path)
@@ -130,10 +129,7 @@ def recover_selected_volumes(
 
         if apply:
             for path in candidates:
-                owner = next(
-                    index for index, record in enumerate(records)
-                    if path.is_relative_to(record["root"].resolve())
-                )
+                owner = path_owners[path]
                 try:
                     if not manager.file.status.verify_encrypted(path):
                         records[owner]["skipped"] += 1
