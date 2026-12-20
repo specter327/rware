@@ -15,6 +15,7 @@ from .file_metadata import (
     RecoveryCompatibility, SecuredFileMetadata, validate_file_metadata,
 )
 from .build_registry import JsonlBuildRegistry, REGISTRY_SCHEMA_VERSION
+from .locked_registry import ProcessSafeJsonlBuildRegistry
 from .verification import (
     ManifestSignatureVerifier, ManifestVerificationError,
     SignatureVerificationRequest, verify_manifest_signature,
@@ -31,7 +32,7 @@ __all__ = [
     "validate_pair_manifests", "CompatibilityContract",
     "validate_pair_compatibility", "RecoveryCompatibility",
     "SecuredFileMetadata", "validate_file_metadata", "JsonlBuildRegistry",
-    "REGISTRY_SCHEMA_VERSION", "ArchiveEntry", "ArchiveEntryRole",
+    "ProcessSafeJsonlBuildRegistry", "REGISTRY_SCHEMA_VERSION", "ArchiveEntry", "ArchiveEntryRole",
     "ArchiveFileObservation", "ArchiveManifest", "validate_archive_inventory",
     "canonical_json_bytes", "canonical_manifest_bytes", "manifest_sha256", "sha256_digest",
     "ManifestSignatureVerifier", "ManifestVerificationError",
