@@ -37,7 +37,7 @@ El coordinador nativo vuelve a leer `/proc/self/mountinfo` al terminar la evalua
 
 Esta capacidad no emite evidencia `VOLUME_PRIMARY_DEPENDENCY_ASSESSED`, `VOLUME_DATA_ONLY_ASSESSED` ni `data_only=true`. No asigna roles PRIMARY/SECONDARY y no autoriza el aseguramiento de ningún volumen.
 
-La resolución completa de OverlayFS no demuestra por sí sola la ausencia de dependencias funcionales, ni cubre capas no montadas, almacenamiento remoto no representado, subvolúmenes internos, dependencias del host fuera del namespace observado o cambios posteriores al snapshot. El proveedor de topología de bloques conserva su resultado inconcluso para OverlayFS; esta evidencia complementaria no se convierte automáticamente en prueba de que el backing local no aplica.
+La resolución completa de OverlayFS no demuestra por sí sola la ausencia de dependencias funcionales, ni cubre capas no montadas, almacenamiento remoto no representado, subvolúmenes internos, dependencias del host fuera del namespace observado o cambios posteriores al snapshot. El coordinador entrega esta evidencia al proveedor de topología de bloques. Este solo delega OverlayFS cuando encuentra un recibo global completo y una evidencia confirmada por cada montaje; en ese caso registra `VOLUME_BLOCK_TOPOLOGY_DELEGATED_ASSESSED`. Sin esa correspondencia, OverlayFS permanece inconcluso. La delegación no declara que el backing local no aplique: los volúmenes de backing se evalúan independientemente.
 
 ## Integración
 
