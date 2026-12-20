@@ -183,6 +183,7 @@ def native_dependency_coordinator() -> PlatformDependencyCoordinator:
     if sys.platform.startswith("linux"):
         from .dependencies import LinuxSystemDependencyProvider
         from .dependencies_linux_boot_storage import LinuxBootStorageDependencyProvider
+        from .dependencies_linux_block_topology import LinuxBlockTopologyDependencyProvider
         from .dependencies_linux_identity import LinuxIdentityDependencyProvider
         from .dependencies_linux_operational import LinuxOperationalDependencyProvider
         from .dependencies_linux_remote_storage import LinuxRemoteStorageDependencyProvider
@@ -192,6 +193,7 @@ def native_dependency_coordinator() -> PlatformDependencyCoordinator:
             (
                 LinuxSystemDependencyProvider(),
                 LinuxBootStorageDependencyProvider(),
+                LinuxBlockTopologyDependencyProvider(),
                 LinuxOperationalDependencyProvider(),
                 LinuxIdentityDependencyProvider(),
                 LinuxRemoteStorageDependencyProvider(),
