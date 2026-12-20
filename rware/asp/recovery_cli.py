@@ -69,13 +69,17 @@ def _discover_regular_files(root: Path) -> tuple[tuple[Path, ...], int]:
     stack = [resolved]
     files: list[Path] = []
     boundaries = 0
-    visited: set[tuple[int, int]] = set()
+    visited: set[object] = set()
 
     while stack:
         directory = stack.pop()
         try:
             directory_info = directory.stat(follow_symlinks=False)
-            identity = (directory_info.st_dev, directory_info.st_ino)
+            identity = (
+                (directory_info.st_dev, directory_info.st_ino)
+                if directory_info.st_dev or directory_info.st_ino
+                else os.path.normcase(os.path.abspath(os.fspath(directory)))
+            )
             if identity in visited:
                 continue
             visited.add(identity)
