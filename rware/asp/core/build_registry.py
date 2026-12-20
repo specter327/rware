@@ -12,11 +12,11 @@ from .manifests import ArtifactRole, BuildArtifactRecord, BuildRecord, BuildStat
 
 
 _REGISTRY_LOCK = threading.RLock()
-REGISTRY_SCHEMA_VERSION = 1
+REGISTRY_SCHEMA_VERSION = 2
 _RECORD_FIELDS = {
     "build_id", "pair_id", "copy_id", "asp_version", "target_platform",
     "target_architecture", "state", "created_at", "updated_at", "failure_reason",
-    "artifacts", "pair_manifest_digest",
+    "artifacts", "pair_manifest_digest", "archive_manifest_digest",
 }
 
 
@@ -50,6 +50,7 @@ def _record_to_dict(record: BuildRecord) -> dict[str, object]:
             for item in record.artifacts
         ],
         "pair_manifest_digest": record.pair_manifest_digest,
+        "archive_manifest_digest": record.archive_manifest_digest,
     }
 
 
@@ -80,6 +81,7 @@ def _record_from_dict(value: object) -> BuildRecord:
                 for item in value["artifacts"]
             ),
             pair_manifest_digest=value["pair_manifest_digest"],
+            archive_manifest_digest=value["archive_manifest_digest"],
         )
     except (TypeError, ValueError, KeyError) as exc:
         raise ValueError("registry contains an invalid build record") from exc
@@ -157,6 +159,11 @@ class JsonlBuildRegistry:
                             if record.pair_manifest_digest != current.pair_manifest_digest
                             else None
                         ),
+                        archive_manifest_digest=(
+                            record.archive_manifest_digest
+                            if record.archive_manifest_digest != current.archive_manifest_digest
+                            else None
+                        ),
                     )
                     if expected != record:
                         raise ValueError(f"invalid state transition at line {line_number}")
@@ -212,6 +219,7 @@ class JsonlBuildRegistry:
         failure_reason: str | None = None,
         artifacts: tuple[BuildArtifactRecord, ...] | None = None,
         pair_manifest_digest: str | None = None,
+        archive_manifest_digest: str | None = None,
     ) -> BuildRecord:
         with _REGISTRY_LOCK:
             current = self._records.get(build_id)
@@ -220,6 +228,7 @@ class JsonlBuildRegistry:
             updated = transition_build(
                 current, new_state, updated_at, failure_reason,
                 artifacts=artifacts, pair_manifest_digest=pair_manifest_digest,
+                archive_manifest_digest=archive_manifest_digest,
             )
             self._append("UPDATED", updated)
             self._records[build_id] = updated
