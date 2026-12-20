@@ -224,3 +224,12 @@ Antes de registrar `VERIFIED`, el proceso privado debe verificar criptográficam
 El modelo público solo valida la estructura y correspondencia de esos recibos; no realiza la verificación criptográfica. ASP-B no debe construir recibos a partir de valores declarados por el ejecutor nativo ni aceptar un booleano de éxito no autenticado. El recibo solo puede generarse a partir del resultado del verificador privado confiable.
 
 Hasta que se implementen y prueben canonicalización, firma, almacén de claves y verificación, la ruta de fabricación debe permanecer deshabilitada para distribución de producción.
+
+
+## 19. ASP-B integrado en rware
+
+La decisión de integración sustituye la separación anterior: ASP-B se implementa dentro de `rware/asp/builder/` y forma parte del proyecto rware. No es un ejecutable distribuible; es una herramienta de fabricación invocada por el propietario desde el entorno de desarrollo. Si el repositorio rware es público, el código de ASP-B también es público. No se deben describir estos módulos como privados ni asumir confidencialidad del repositorio.
+
+La implementación inicial incorpora detección del entorno nativo, validación estricta de plataforma/arquitectura, ejecución de comandos sin shell, hash SHA-256 de artefactos estables y escaneo físico del archivo sin seguir enlaces o reparse points. La publicación de directorios utiliza `renameat2(RENAME_NOREPLACE)` en Linux y `os.rename` en Windows; los demás hosts fallan de forma cerrada. El destino debe estar en el mismo volumen y no existir previamente.
+
+Estos módulos son primitivas de ASP-B, no todavía un flujo de fabricación integral. Aún deben integrarse el ejecutor PyInstaller de ASP-X/ASP-R, el generador y firmante de manifiestos, la verificación real de firmas y confianza, la asignación de identidades, la orquestación de estados, la reconciliación y la reentrega. No se debe declarar una copia `READY` hasta que todas esas fases estén implementadas y probadas.
