@@ -222,6 +222,42 @@ def discover_recovery_volumes(provider_factory=None) -> dict:
         ],
     }
 
+
+def select_recovery_volume(volume_id: str, access_point: str, provider_factory=None) -> Path:
+    """Resolve an explicitly selected native volume/access point for recovery."""
+    if not isinstance(volume_id, str) or not volume_id:
+        raise RecoveryConfigurationError("a volume identifier is required")
+    if not isinstance(access_point, str) or not access_point:
+        raise RecoveryConfigurationError("an explicit volume access point is required")
+    inventory = discover_recovery_volumes(provider_factory)
+    volume = next(
+        (item for item in inventory["volumes"] if item["volume_id"] == volume_id),
+        None,
+    )
+    if volume is None:
+        raise RecoveryConfigurationError("selected volume was not found in the current inventory")
+    if volume["pseudo_filesystem"]:
+        raise RecoveryConfigurationError("pseudo-filesystems cannot be selected for recovery")
+    requested = os.path.normcase(os.path.abspath(os.path.expanduser(access_point)))
+    known = {
+        os.path.normcase(os.path.abspath(os.path.expanduser(item)))
+        for item in volume["access_points"]
+    }
+    if requested not in known:
+        raise RecoveryConfigurationError(
+            "selected access point does not belong to the selected volume"
+        )
+    root = Path(access_point).expanduser()
+    try:
+        info = root.lstat()
+    except OSError as exc:
+        raise RecoveryConfigurationError(f"cannot inspect selected access point: {exc}") from exc
+    if stat.S_ISLNK(info.st_mode) or _is_reparse_point(info) or not stat.S_ISDIR(info.st_mode):
+        raise RecoveryConfigurationError(
+            "selected access point must be an existing directory, not a link or reparse point"
+        )
+    return root
+
 def run_recovery_cli(argv=None) -> int:
     import argparse
     import sys
@@ -237,6 +273,8 @@ def run_recovery_cli(argv=None) -> int:
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--inventory-only", action="store_true")
     mode.add_argument("--recover-root", metavar="DIRECTORY")
+    mode.add_argument("--recover-volume", metavar="VOLUME_ID", help="recover one explicitly selected discovered volume")
+    parser.add_argument("--access-point", metavar="PATH", help="mount/access point belonging to --recover-volume")
     mode.add_argument("--list-volumes", action="store_true", help="list detected volumes and their mount/access points without modifying data")
     parser.add_argument("--root", metavar="DIRECTORY", help=argparse.SUPPRESS)
     parser.add_argument("--output", metavar="JSON_FILE")
@@ -252,14 +290,14 @@ def run_recovery_cli(argv=None) -> int:
 
     try:
         if args.list_volumes:
-            if args.root or args.output or args.key_file or args.yes or args.no_suffix or args.suffix != "fscrypt":
+            if args.root or args.output or args.key_file or args.yes or args.no_suffix or args.suffix != "fscrypt" or args.access_point:
                 parser.error("inventory and recovery options cannot be combined with --list-volumes")
             import json
             print(json.dumps(discover_recovery_volumes(), ensure_ascii=False, indent=2))
             return 0
 
         if args.inventory_only:
-            if args.key_file or args.yes or args.no_suffix or args.suffix != "fscrypt":
+            if args.key_file or args.yes or args.no_suffix or args.suffix != "fscrypt" or args.access_point:
                 parser.error("recovery options are only valid with --recover-root")
             if not args.root:
                 parser.error("--root is required with --inventory-only")
@@ -294,11 +332,21 @@ def run_recovery_cli(argv=None) -> int:
 
         if args.root or args.output:
             parser.error("--root and --output are only valid with --inventory-only")
+        if args.recover_root and args.access_point:
+            parser.error("--access-point is only valid with --recover-volume")
+        if args.recover_volume and not args.access_point:
+            parser.error("--access-point is required with --recover-volume")
+        if not args.recover_root and args.access_point and not args.recover_volume:
+            parser.error("--access-point requires --recover-volume")
         if not args.key_file:
             parser.error("--key-file is required with --recover-root")
         try:
+            recovery_root = (
+                select_recovery_volume(args.recover_volume, args.access_point)
+                if args.recover_volume else args.recover_root
+            )
             parameters = ExecutionParametersInterface.recovery(
-                root=args.recover_root,
+                root=recovery_root,
                 key_file=args.key_file,
                 suffix=None if args.no_suffix else args.suffix,
                 apply=args.yes,
