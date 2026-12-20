@@ -360,3 +360,18 @@ El núcleo compartido incorpora `ArchiveManifest` y `ArchiveEntry`. El manifiest
 Cada entrada registra ruta relativa POSIX, rol, tamaño y digest SHA-256. Se rechazan rutas absolutas, prefijos de unidad, separadores inversos, componentes vacíos, `.` y `..`, rutas duplicadas, tamaños no positivos, digests no canónicos y roles ausentes o repetidos. Los enlaces simbólicos y archivos no regulares deben rechazarse durante el inventario físico antes de construir el modelo.
 
 `canonical_bytes()` serializa el manifiesto con claves ordenadas, separadores compactos y entradas ordenadas por ruta. `sha256()` calcula el digest de esa representación canónica. La implementación no abre archivos ni verifica que los tamaños y digests declarados correspondan a los bytes físicos: esa comprobación pertenece al ejecutor privado ASP-B, que debe calcularlos desde los archivos reales y volver a verificar el archivo publicado.
+
+
+## 21. Contrato de verificación criptográfica de manifiestos
+
+Se incorpora `rware/asp/core/verification.py` como contrato compartido para emitir evidencia de verificación únicamente después de una comprobación criptográfica delegada:
+
+- `SignatureVerificationRequest` transporta los bytes exactos del manifiesto, la firma y los identificadores del algoritmo, clave y política de confianza.
+- `ManifestSignatureVerifier` define la interfaz que debe implementar el adaptador criptográfico privado. Este debe verificar la firma sobre los bytes recibidos y aplicar la política de algoritmos, confianza, revocación y versión.
+- `verify_manifest_signature()` exige que el verificador devuelva el booleano literal `True`; calcula SHA-256 de los bytes exactos del manifiesto y de la firma, y solo entonces construye `ManifestSignatureEvidence`.
+- Una respuesta falsa, ambigua o una excepción del verificador impide emitir el recibo.
+- El contrato no implementa algoritmo de firma, canonicalización, almacén de claves, rotación ni política de confianza. Tampoco interpreta ni serializa manifiestos.
+
+El llamador debe entregar los bytes exactos cubiertos por la firma. La definición de canonicalización y del formato de firma sigue pendiente de decisión formal. El verificador real y la custodia de claves pertenecen a ASP-B privado; no deben incorporarse secretos ni implementación de firma privada al repositorio público.
+
+Las pruebas usan verificadores falsos exclusivamente para comprobar el contrato, el fail-closed y la emisión de recibos. No constituyen validación criptográfica de producción.
