@@ -237,3 +237,34 @@ def test_coordinator_never_invents_data_only_evidence_or_authorizes_volume():
         item.code == "VOLUME_DATA_ONLY_ASSESSED"
         for item in result.evidences
     )
+
+
+class ContextualFixtureDependency(FixtureDependency):
+    def __init__(self, provider_id):
+        super().__init__(provider_id)
+        self.received_evidences = None
+
+    def assess_with_evidences(
+        self, snapshot, run_id, profile_id, *, evidences, observed_at=None,
+    ):
+        self.received_evidences = evidences
+        return self.assess(snapshot, run_id, profile_id, observed_at)
+
+
+def test_coordinator_passes_prior_evidence_to_contextual_provider():
+    first = FixtureDependency("provider.first")
+    contextual = ContextualFixtureDependency("provider.contextual")
+    coordinator = PlatformDependencyCoordinator(
+        FixtureStorage(), (first, contextual),
+    )
+
+    result = coordinator.assess(
+        run_id=RUN, profile_id=PROFILE, observed_at=NOW,
+    )
+
+    assert result.complete
+    assert contextual.received_evidences is not None
+    assert any(
+        item.source.provider_id == "provider.first"
+        for item in contextual.received_evidences
+    )
