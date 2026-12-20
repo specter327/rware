@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from uuid import uuid4
 import os
+import posixpath
 import re
 import stat
 
@@ -299,7 +300,7 @@ class LinuxIdentityDependencyProvider:
                 if not line or line.startswith("@"):
                     if line.startswith("@include "):
                         include = line.split(None, 1)[1].strip()
-                        include_path = include if include.startswith("/") else os.path.join(self.PAM_ROOT, include)
+                        include_path = include if include.startswith("/") else posixpath.join(self.PAM_ROOT, include)
                         if self._path_exists(include_path):
                             pending.append(include_path)
                         else:
