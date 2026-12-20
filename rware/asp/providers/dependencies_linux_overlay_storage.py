@@ -32,7 +32,7 @@ class LinuxOverlayStorageDependencyProvider:
         escaped = False
         for char in value:
             if escaped:
-                if char in (",", ":", "\\"):
+                if char == delimiter:
                     current.append(char)
                 else:
                     current.extend(("\\", char))
@@ -44,10 +44,27 @@ class LinuxOverlayStorageDependencyProvider:
                 current = []
             else:
                 current.append(char)
+        parts.append("".join(current))
+                current = []
+            else:
+                current.append(char)
         if escaped:
             current.append("\\")
         parts.append("".join(current))
         return parts
+
+    @staticmethod
+    def _decode_path(value: str) -> str:
+        result = []
+        index = 0
+        while index < len(value):
+            if value[index] == "\\" and index + 1 < len(value) and value[index + 1] == "\\":
+                result.append("\\")
+                index += 2
+            else:
+                result.append(value[index])
+                index += 1
+        return "".join(result)
 
     @classmethod
     def parse_overlay_options(cls, super_options: tuple[str, ...]) -> dict[str, tuple[str, ...]]:
@@ -83,13 +100,17 @@ class LinuxOverlayStorageDependencyProvider:
         if bool(parsed["upperdir"]) != bool(parsed["workdir"]):
             raise ValueError("overlay upperdir and workdir must be specified together")
         for key, paths in parsed.items():
+            decoded = []
             for path in paths:
+                path = cls._decode_path(path)
                 if (
                     not path.startswith("/")
                     or "\x00" in path
                     or posixpath.normpath(path) != path.rstrip("/") and path != "/"
                 ):
                     raise ValueError(f"overlay {key} path is not a normalized absolute path")
+                decoded.append(path)
+            parsed[key] = decoded
         return {key: tuple(value) for key, value in parsed.items()}
 
     @staticmethod
