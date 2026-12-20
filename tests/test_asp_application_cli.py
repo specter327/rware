@@ -50,6 +50,17 @@ def test_application_inventory_mode_is_read_only_and_reports_json(main, tmp_path
         assert document["volumes"][0]["functional_role"] in {
             "UNKNOWN", "PRIMARY", "SECONDARY"
         }
+        assert all(
+            item["classification"] in {
+                "ELIGIBLE", "PROTECTED", "ACTIVE", "UNSUPPORTED", "UNKNOWN", "ERROR"
+            }
+            and isinstance(item["classification_reasons"], list)
+            for item in document["entries"]
+        )
+        assert any(item["code"] == "ENTRY_ACTIVITY_ASSESSED"
+                   for item in document["evidences"])
+        assert any(item["code"] == "ENTRY_SYSTEM_DEPENDENCY_ASSESSED"
+                   for item in document["evidences"])
     assert (tmp_path / "sample.txt").read_text(encoding="utf-8") == "fixture"
 
 
