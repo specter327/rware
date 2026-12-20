@@ -99,3 +99,29 @@ def test_multi_volume_deduplicates_overlapping_selected_roots(tmp_path):
     assert report.volumes[0].scanned == 1
     assert report.volumes[1].scanned == 0
     assert report.volumes[1].duplicate_files == 1
+
+
+
+def test_multi_volume_progress_callback_reports_global_file_counts(tmp_path):
+    first = tmp_path / "progress-a"
+    second = tmp_path / "progress-b"
+    first.mkdir()
+    second.mkdir()
+    (first / "one.fscrypt").write_bytes(b"ENC:one")
+    (second / "two.fscrypt").write_bytes(b"ENC:two")
+    events = []
+
+    report = recover_selected_volumes(
+        (("a", first), ("b", second)),
+        key="test-base64-key",
+        manager_factory=manager_factory,
+        progress_callback=lambda phase, done, total, path: events.append(
+            (phase, done, total, path.name)
+        ),
+    )
+
+    assert len(report.candidates) == 2
+    assert events == [
+        ("verify", 1, 2, "one.fscrypt"),
+        ("verify", 2, 2, "two.fscrypt"),
+    ]
