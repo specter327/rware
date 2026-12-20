@@ -328,3 +328,15 @@ El ciclo persistido de fabricación conserva ahora `archive_manifest_digest`. La
 El registro JSONL evoluciona a esquema de eventos 2 para incluir esta evidencia. El cambio de esquema es deliberado: un registro anterior no se interpreta como si contuviera verificación de archivo. No hay migración automática que eleve registros históricos a `READY`.
 
 Esta validación de modelo no calcula ni verifica por sí misma el contenido del archivo. ASP-B debe generar el inventario, calcular el digest sobre su representación canónica, publicar el directorio de pareja de forma atómica y volver a verificar el archivo final antes de solicitar la transición a `READY`.
+
+
+
+## 19. Recibos de verificación de firmas
+
+El modelo `ManifestSignatureEvidence` registra la verificación de los tres manifiestos: ASP-X, ASP-R y pareja. Cada recibo conserva identidad y digest del manifiesto, algoritmo de firma, digest de la firma, identificador de clave de firma, política de confianza y versión, y timestamp de verificación.
+
+La transición a `VERIFIED` exige exactamente tres recibos cuyos identificadores y digests coincidan con los dos manifiestos de artefacto y el manifiesto de pareja. Los estados `READY` y `REVOKED` conservan los mismos recibos; no se pueden sustituir después de verificar.
+
+El registro JSONL evoluciona a esquema 3 para conservar estos recibos. Los esquemas anteriores no se interpretan automáticamente como si contuvieran evidencia de firma.
+
+**Límite de implementación:** `ManifestSignatureEvidence` es un recibo estructurado; no verifica firmas criptográficas. El verificador privado de ASP-B debe validar realmente la firma, la clave pública contra la política de confianza, la canonicalización y la identidad del manifiesto antes de crear el recibo. La selección del algoritmo, canonicalización, formato de firma y gestión/rotación de claves sigue pendiente. Hasta que ese verificador exista y se pruebe, ningún artefacto debe considerarse distribuible en producción aunque el modelo permita representar el estado `READY`.
