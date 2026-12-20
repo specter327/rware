@@ -284,3 +284,17 @@ Estas decisiones no pueden resolverse implícitamente en una implementación. De
 - [Modelos de datos](data-models.md)
 - [Contrato de compatibilidad](version-compatibility.md)
 - [Pruebas y CI](ci-testing.md)
+
+
+## 16. Estado de implementación del contrato
+
+La primera capa de modelos y validación está implementada en `rware/asp/core/manifests.py`:
+
+- `ArtifactManifest`: identidad y metadatos técnicos de un artefacto final.
+- `PairArtifactReference` y `PairManifest`: asociación exacta de ASP-X y ASP-R.
+- `validate_pair_manifests()`: correspondencia entre manifiestos individuales y referencias de pareja, incluidos identificadores, versión, destino, tamaño y digest.
+- `BuildRecord`, `BuildState` y `transition_build()`: máquina de estados de fabricación con transiciones explícitas y terminales.
+
+La validación actual exige una pareja con exactamente un artefacto ASP-X y uno ASP-R, mismo `copy_id`, versión ASP, plataforma y arquitectura. También rechaza artefactos que no declaren fabricación nativa.
+
+Esta fase **no implementa todavía** canonicalización criptográfica, firma/verificación, almacén de claves, registro privado persistente, cálculo de hashes sobre ejecutables ni metadatos binarios autenticados de archivos. Esos elementos dependen de las decisiones técnicas pendientes de este documento y no deben simularse con validaciones estructurales.
