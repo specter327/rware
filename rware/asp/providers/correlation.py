@@ -14,8 +14,8 @@ def correlate_local_inventory(volume, entries, evidences, operation, assessment)
     """Bind a local directory scan to its platform volume without inferring safety.
 
     Linux device numbers are correlated with the current mount-namespace
-    inventory. File activity and system-dependency facts remain UNKNOWN until
-    dedicated entry-level evidence exists.
+    inventory. Entry activity and dependency evidence is collected separately;
+    missing observations remain inconclusive and never imply eligibility.
     """
     if not isinstance(volume, VolumeRecord):
         raise TypeError("volume must be a VolumeRecord")
