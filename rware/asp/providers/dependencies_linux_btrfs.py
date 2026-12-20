@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import ctypes
 from datetime import datetime, timezone
-import errno
-import fcntl
+try:
+    import fcntl
+except ImportError:  # pragma: no cover - native Linux operation only
+    fcntl = None
 import os
 import re
 import stat
@@ -80,7 +82,6 @@ class LinuxBtrfsDependencyProvider:
     provider_id = "asp.dependencies.linux.btrfs"
     SYSFS_BTRFS_ROOT = "/sys/fs/btrfs"
     SYSFS_DEVICES_ROOT = "/sys/devices"
-    MAX_FILESYSTEMS = 1024
     MAX_DEVICES = 4096
     MAX_MOUNTS = 8192
 
@@ -134,6 +135,8 @@ class LinuxBtrfsDependencyProvider:
 
     @staticmethod
     def _read_filesystem_info(mount_point):
+        if fcntl is None:
+            raise OSError("Btrfs ioctl access is available only on GNU/Linux")
         descriptor = LinuxBtrfsDependencyProvider._open_mountpoint(mount_point)
         try:
             info = _BtrfsFsInfo()
@@ -152,6 +155,8 @@ class LinuxBtrfsDependencyProvider:
 
     @staticmethod
     def _read_subvolume_info(mount_point):
+        if fcntl is None:
+            raise OSError("Btrfs ioctl access is available only on GNU/Linux")
         descriptor = LinuxBtrfsDependencyProvider._open_mountpoint(mount_point)
         try:
             info = _BtrfsSubvolumeInfo()
