@@ -265,6 +265,7 @@ def test_btrfs_sysfs_device_inventory_resolves_member_major_minor(tmp_path):
         (status / "missing").write_text("0", encoding="ascii")
         (status / "in_fs_metadata").write_text("1", encoding="ascii")
         (status / "replace_target").write_text("0", encoding="ascii")
+        (status / "fsid").write_text(FSID, encoding="ascii")
 
     provider = LinuxBtrfsDependencyProvider(
         sysfs_btrfs_root=str(tmp_path / "sys" / "fs" / "btrfs"),
