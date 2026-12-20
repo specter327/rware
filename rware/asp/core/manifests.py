@@ -291,20 +291,27 @@ class BuildRecord:
             raise ValueError("signature evidence manifest identifiers must be unique")
         if self.state in {BuildState.CREATED, BuildState.PREPARING, BuildState.BUILT} and self.signature_evidence:
             raise ValueError("signature evidence is only valid after manifest verification")
-        if self.state in {BuildState.VERIFIED, BuildState.READY, BuildState.REVOKED}:
-            expected_digests = {
-                item.artifact_id: item.manifest_digest for item in self.artifacts
-            }
+        expected_digests = {
+            item.artifact_id: item.manifest_digest
+            for item in self.artifacts
+            if item.manifest_digest is not None
+        }
+        if self.pair_manifest_digest is not None:
             expected_digests[self.pair_id] = self.pair_manifest_digest
-            if len(self.signature_evidence) != 3:
-                raise ValueError("verified and later states require three signature verification records")
-            actual_digests = {
-                item.manifest_id: item.manifest_digest for item in self.signature_evidence
-            }
-            if actual_digests != expected_digests:
-                raise ValueError("signature evidence does not match the artifact and pair manifests")
-            if any(item.verified_at > self.updated_at for item in self.signature_evidence):
-                raise ValueError("signature evidence cannot postdate the build update")
+        actual_digests = {
+            item.manifest_id: item.manifest_digest for item in self.signature_evidence
+        }
+        if any(
+            manifest_id not in expected_digests
+            or expected_digests[manifest_id] != digest
+            for manifest_id, digest in actual_digests.items()
+        ):
+            raise ValueError("signature evidence does not match the artifact and pair manifests")
+        if any(item.verified_at > self.updated_at for item in self.signature_evidence):
+            raise ValueError("signature evidence cannot postdate the build update")
+        if self.state in {BuildState.VERIFIED, BuildState.READY, BuildState.REVOKED}:
+            if len(self.signature_evidence) != 3 or actual_digests != expected_digests:
+                raise ValueError("verified and later states require three matching signature verification records")
         if self.archive_manifest_digest is not None:
             _digest("sha256", self.archive_manifest_digest)
         if self.state in {BuildState.CREATED, BuildState.PREPARING, BuildState.BUILT, BuildState.VERIFIED} and self.archive_manifest_digest is not None:
