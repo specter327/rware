@@ -397,3 +397,6 @@ La implementación compartida está en `rware/asp/core/canonical.py`. `ArtifactM
 **Límite normativo:** ASP-CJ1 es un perfil propio y versionado, no una declaración de conformidad con RFC 8785/JCS. Su uso para firmas queda condicionado a que el formato del manifiesto identifique explícitamente este perfil. Cualquier cambio de reglas requiere una nueva versión del perfil y pruebas de vectores de referencia. No se deben firmar manifiestos usando una canonicalización implícita o distinta.
 
 La elección de algoritmo/formato de firma y la política de claves de fabricante permanecen pendientes. La serialización general de inventarios ASP no sustituye ASP-CJ1 ni debe reutilizarse como bytes firmables sin declarar el perfil.
+
+
+La canonicalización inicial ya está definida en la sección 22 mediante ASP-CJ1. Antes de usarla en producción aún deben congelarse vectores de referencia interoperables y vincular explícitamente el identificador del perfil al esquema/formato firmado.
