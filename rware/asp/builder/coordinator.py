@@ -239,6 +239,24 @@ class BuildCoordinator:
             for role in (ArtifactRole.ASP_X, ArtifactRole.ASP_R):
                 digest = hash_build_artifact(built[role], staging_root=output_root)
                 digests[role] = digest
+            if len({item.path for item in digests.values()}) != 2:
+                raise BuildPipelineError("ASP-X and ASP-R must be distinct artifact files")
+            output_roles = {
+                digest.path.relative_to(output_root.resolve()).as_posix(): role
+                for role, digest in digests.items()
+            }
+            from .publication import scan_archive
+            output_inventory = scan_archive(output_root, output_roles)
+            if (
+                len(output_inventory) != 2
+                or any(not item.is_regular_file or item.role is None for item in output_inventory)
+                or {
+                    item.path: item.digest for item in output_inventory
+                } != {
+                    path: digests[role].digest for path, role in output_roles.items()
+                }
+            ):
+                raise BuildPipelineError("native output directory contains unexpected or unstable entries")
             artifact_ids = {
                 ArtifactRole.ASP_X: _identifier("artifact"),
                 ArtifactRole.ASP_R: _identifier("artifact"),
@@ -344,7 +362,7 @@ class BuildCoordinator:
             )
 
             for role in (ArtifactRole.ASP_X, ArtifactRole.ASP_R):
-                shutil.copyfile(digests[role].path, package_root / binary_names[role])
+                shutil.copy2(digests[role].path, package_root / binary_names[role])
                 copied = hash_build_artifact(
                     package_root / binary_names[role], staging_root=package_root,
                 )
