@@ -1,0 +1,93 @@
+from datetime import datetime, timezone
+from dataclasses import replace
+import pytest
+
+from rware.asp.providers.dependencies_linux_operational import LinuxOperationalDependencyProvider
+from rware.asp.providers.storage import MountObservation, StorageSnapshot, VolumeObservation
+
+NOW = datetime.now(timezone.utc)
+
+
+def snapshot():
+    return StorageSnapshot(
+        "asp.storage.linux.mountinfo", "Linux", "x86_64",
+        (
+            VolumeObservation("linux:8:1", "8:1", "SESSION_ONLY", ("/", "/usr"), "ext4", "/dev/sda1", "UNKNOWN", "PARTIAL", (10, 11), (1, 10), False),
+            VolumeObservation("linux:8:2", "8:2", "SESSION_ONLY", ("/mnt/data",), "xfs", "/dev/sdb1", "UNKNOWN", "PARTIAL", (12,), (10,), False),
+        ),
+        (
+            MountObservation(10, 1, 8, 1, "/", "/", ("rw",), (), "ext4", "/dev/sda1", ("rw",)),
+            MountObservation(11, 10, 8, 1, "/", "/usr", ("rw",), (), "ext4", "/dev/sda1", ("rw",)),
+            MountObservation(12, 10, 8, 2, "/", "/mnt/data", ("rw",), (), "xfs", "/dev/sdb1", ("rw",)),
+        ),
+        True,
+    )
+
+
+def make_provider(units=(), swaps=(), exists=None, realpath=None, reader=None):
+    content = (
+        "[Unit]\nDescription=SSH service\n[Service]\n"
+        "ExecStart=/usr/sbin/sshd -D\n"
+        "EnvironmentFile=-/etc/default/sshd\nStateDirectory=sshd\n"
+    )
+    return LinuxOperationalDependencyProvider(
+        unit_files_provider=lambda: units,
+        read_text=reader or (lambda path: content),
+        path_exists=exists or (lambda path: True),
+        realpath=realpath or (lambda path: path),
+        swaps_provider=lambda: swaps,
+    )
+
+
+def test_systemd_unit_and_referenced_paths_protect_their_volumes():
+    result = make_provider(
+        units=("/etc/systemd/system/sshd.service",),
+        exists=lambda path: path != "/var/lib/sshd",
+    ).assess(snapshot(), "run", "gnu-linux.test.v1", NOW)
+    assert result.complete is False
+    assert result.primary_volume_ids == ("linux:8:1",)
+    evidence = next(item for item in result.evidences if item.subject_type == "VOLUME")
+    assert evidence.details["primary_dependency"] is True
+    assert "SYSTEMD_UNIT_CONFIGURATION" in evidence.details["dependency_kinds"]
+    assert "SYSTEMD_UNIT_RESOURCE_REFERENCE" in evidence.details["dependency_kinds"]
+
+
+def test_active_swap_file_is_correlated_to_its_containing_volume():
+    result = make_provider(swaps=("/mnt/data/swapfile",), units=()).assess(
+        snapshot(), "run", "gnu-linux.test.v1", NOW
+    )
+    assert result.primary_volume_ids == ("linux:8:2",)
+    evidence = next(item for item in result.evidences if item.subject_type == "VOLUME")
+    assert evidence.details["dependency_kinds"] == ["ACTIVE_SWAP_FILE"]
+
+
+def test_unresolved_service_path_is_reported_without_negative_evidence():
+    result = make_provider(
+        units=("/etc/systemd/system/sshd.service",),
+        realpath=lambda path: "/unmapped/resource",
+    ).assess(snapshot(), "run", "gnu-linux.test.v1", NOW)
+    assert result.primary_volume_ids == ()
+    assert any(item.startswith("DEPENDENCY_PATH_VOLUME_UNRESOLVED") for item in result.issues)
+    assert not any(item.code == "VOLUME_DATA_ONLY_ASSESSED" for item in result.evidences)
+
+
+def test_unit_file_read_failure_keeps_assessment_incomplete():
+    result = make_provider(
+        units=("/etc/systemd/system/broken.service",),
+        reader=lambda path: (_ for _ in ()).throw(PermissionError("denied")),
+        swaps=(),
+    ).assess(snapshot(), "run", "gnu-linux.test.v1", NOW)
+    assert result.complete is False
+    assert any(item.startswith("SYSTEMD_UNIT_INSPECTION_FAILED") for item in result.issues)
+    run_evidence = next(item for item in result.evidences if item.subject_type == "RUN")
+    assert run_evidence.outcome is EvidenceOutcome.INCONCLUSIVE
+
+
+def test_provider_rejects_non_linux_snapshot():
+    with pytest.raises(OSError):
+        make_provider().assess(replace(snapshot(), platform="Windows"), "run", "profile", NOW)
+
+
+def test_provider_rejects_naive_timestamp():
+    with pytest.raises(ValueError):
+        make_provider().assess(snapshot(), "run", "profile", datetime.now())
