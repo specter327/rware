@@ -21,6 +21,16 @@ def correlate_local_inventory(volume, entries, evidences, operation, assessment)
     if not isinstance(assessment, object) or not hasattr(assessment, "storage"):
         raise TypeError("assessment must be a platform dependency assessment")
 
+    if operation.run_id != volume.run_id:
+        raise ValueError("local operation and volume belong to different inventory runs")
+    if any(
+        not isinstance(item, EntryRecord)
+        or item.run_id != volume.run_id
+        or item.volume_id != volume.volume_id
+        for item in entries
+    ):
+        raise ValueError("local entries do not belong to the supplied inventory volume")
+
     snapshot = assessment.snapshot
     if not str(snapshot.platform).casefold().startswith("linux"):
         raise OSError("local inventory correlation is currently supported on Linux only")
@@ -44,6 +54,8 @@ def correlate_local_inventory(volume, entries, evidences, operation, assessment)
         raise ValueError("local directory does not map to exactly one platform volume")
 
     platform_volume = candidates[0]
+    if platform_volume.run_id != assessment.run_id:
+        raise ValueError("matched platform volume belongs to a different assessment run")
     root = Path(volume.access_points[0].path).resolve(strict=True)
     mount_points = [
         Path(point.path)
