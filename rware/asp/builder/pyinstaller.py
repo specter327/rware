@@ -67,9 +67,9 @@ class PyInstallerPairBuilder:
             role_name = "aspx" if role is ArtifactRole.ASP_X else "aspr"
             role_root = output_directory / role_name
             dist_path = role_root / "dist"
-            work_path = role_root / "work"
+            work_path = output_directory.parent / "work" / role_name
             dist_path.mkdir(parents=True, exist_ok=False, mode=0o700)
-            work_path.mkdir(mode=0o700)
+            work_path.mkdir(parents=True, mode=0o700, exist_ok=False)
             run_native_command(
                 [
                     self.python_executable,
