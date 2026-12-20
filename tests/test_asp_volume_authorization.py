@@ -103,6 +103,8 @@ def test_missing_provider_receipts_fail_closed():
     result = classify_volume_for_authorization(
         volume(), role_evidence(), required_provider_ids=("system", "boot"),
     )
+    assert result.run_id == RUN
+    assert result.volume_id == "volume-data"
     assert result.role is VolumeRole.UNKNOWN
     assert not result.authorized_for_assurance
     assert "REQUIRED_PROVIDER_ASSESSMENT_MISSING" in result.reasons
@@ -114,6 +116,7 @@ def test_all_required_provider_receipts_authorize_secondary_volume():
         role_evidence() + (receipt("system"), receipt("boot")),
         required_provider_ids=("system", "boot"),
     )
+    assert result.run_id == RUN
     assert result.role is VolumeRole.SECONDARY
     assert result.authorized_for_assurance
     assert len(result.evidence_ids) == 4
