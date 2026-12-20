@@ -5,6 +5,7 @@ import pytest
 
 from rware.asp.core.manifests import (
     ArtifactManifest,
+    CompatibilityContract,
     ArtifactRole,
     BuildRecord,
     BuildState,
@@ -12,6 +13,7 @@ from rware.asp.core.manifests import (
     PairManifest,
     transition_build,
     validate_pair_manifests,
+    validate_pair_compatibility,
 )
 
 NOW = datetime(2026, 12, 20, 12, 0, tzinfo=timezone.utc)
@@ -188,3 +190,60 @@ def test_ready_build_can_only_be_revoked():
     )
     revoked = transition_build(record, BuildState.REVOKED, NOW + timedelta(seconds=1))
     assert revoked.state is BuildState.REVOKED
+
+
+
+def compatibility_contract():
+    return CompatibilityContract(
+        matrix_id="asp-compatibility",
+        matrix_version="1",
+        asp_version=1,
+        target_platform="windows",
+        target_architecture="x86_64",
+        format_id="fscryptography-stream",
+        format_version="1",
+        metadata_schema_version=1,
+        provider_contract_version="1",
+        profile_id="windows-profile",
+        profile_version="1",
+        fscryptography_version="1.0",
+        crypto_backend="approved-backend",
+    )
+
+
+def test_pair_must_match_approved_compatibility_contract():
+    x = artifact(ArtifactRole.ASP_X, "artifact-x", DIGEST_X)
+    r = artifact(ArtifactRole.ASP_R, "artifact-r", DIGEST_R)
+    pair = pair_manifest(x, r)
+    assert validate_pair_compatibility(
+        pair, (x, r), compatibility_contract(),
+    ) is pair
+
+
+def test_pair_rejects_unapproved_format_or_profile():
+    x = artifact(ArtifactRole.ASP_X, "artifact-x", DIGEST_X)
+    r = artifact(ArtifactRole.ASP_R, "artifact-r", DIGEST_R)
+    incompatible = replace(r, format_version="2")
+    pair = pair_manifest(x, r)
+    with pytest.raises(ValueError, match="incompatible"):
+        validate_pair_compatibility(
+            pair, (x, incompatible), compatibility_contract(),
+        )
+
+
+def test_pair_rejects_unapproved_compatibility_matrix_version():
+    x = artifact(ArtifactRole.ASP_X, "artifact-x", DIGEST_X)
+    r = artifact(ArtifactRole.ASP_R, "artifact-r", DIGEST_R)
+    pair = replace(pair_manifest(x, r), compatibility_matrix_version="2")
+    with pytest.raises(ValueError, match="compatibility matrix"):
+        validate_pair_compatibility(
+            pair, (x, r), compatibility_contract(),
+        )
+
+
+def test_pair_rejects_artifact_not_built_natively():
+    x = artifact(ArtifactRole.ASP_X, "artifact-x", DIGEST_X)
+    r = replace(artifact(ArtifactRole.ASP_R, "artifact-r", DIGEST_R), native_build=False)
+    pair = pair_manifest(x, r)
+    with pytest.raises(ValueError, match="native build"):
+        validate_pair_manifests(pair, (x, r))
