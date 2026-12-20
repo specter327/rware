@@ -375,3 +375,25 @@ Se incorpora `rware/asp/core/verification.py` como contrato compartido para emit
 El llamador debe entregar los bytes exactos cubiertos por la firma. La definición de canonicalización y del formato de firma sigue pendiente de decisión formal. El verificador real y la custodia de claves pertenecen a ASP-B privado; no deben incorporarse secretos ni implementación de firma privada al repositorio público.
 
 Las pruebas usan verificadores falsos exclusivamente para comprobar el contrato, el fail-closed y la emisión de recibos. No constituyen validación criptográfica de producción.
+
+
+
+## 22. Perfil canónico de manifiestos ASP-CJ1
+
+Se establece el perfil determinista inicial **ASP-CJ1** para obtener los bytes que identifican manifiestos antes de firmarlos. No selecciona algoritmo ni formato de firma.
+
+- Codificación UTF-8, JSON sin BOM.
+- Claves de objetos ordenadas lexicográficamente por la representación Unicode de Python; separadores compactos `,` y `:`; `ensure_ascii=False`.
+- No se convierten claves de objeto a texto: las claves deben ser strings.
+- Los valores admitidos son null, booleanos, enteros, strings, arrays/tuplas, objetos y enums representados por su valor.
+- Se rechazan todos los valores de punto flotante para evitar diferencias de representación entre runtimes.
+- Los timestamps deben ser timezone-aware; se normalizan a UTC, con seis dígitos de microsegundos y sufijo `Z`.
+- Los manifiestos llevan un campo `manifest_type` que separa dominios: `ASP_ARTIFACT_MANIFEST`, `ASP_PAIR_MANIFEST` y `ASP_ARCHIVE_MANIFEST`.
+- Las referencias de pareja se ordenan por rol; las entradas del archivo se ordenan por ruta POSIX. El orden de entrada no cambia la representación.
+- El digest de la representación canónica es SHA-256, en hexadecimal minúsculo. Este digest es distinto del digest del binario contenido en el manifiesto.
+
+La implementación compartida está en `rware/asp/core/canonical.py`. `ArtifactManifest`, `PairManifest` y `ArchiveManifest` exponen bytes canónicos y digest. Las pruebas verifican normalización de zonas horarias, independencia del orden, separación de dominio y rechazo de entradas ambiguas.
+
+**Límite normativo:** ASP-CJ1 es un perfil propio y versionado, no una declaración de conformidad con RFC 8785/JCS. Su uso para firmas queda condicionado a que el formato del manifiesto identifique explícitamente este perfil. Cualquier cambio de reglas requiere una nueva versión del perfil y pruebas de vectores de referencia. No se deben firmar manifiestos usando una canonicalización implícita o distinta.
+
+La elección de algoritmo/formato de firma y la política de claves de fabricante permanecen pendientes. La serialización general de inventarios ASP no sustituye ASP-CJ1 ni debe reutilizarse como bytes firmables sin declarar el perfil.
