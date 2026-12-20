@@ -6,6 +6,8 @@ from pathlib import Path
 import stat
 from typing import Callable
 
+from .execution_parameters import ExecutionParametersInterface
+
 
 class RecoveryConfigurationError(ValueError):
     """Invalid recovery scope or key-file configuration."""
@@ -218,15 +220,23 @@ def run_recovery_cli(argv=None) -> int:
         if args.inventory_only:
             if not args.root:
                 parser.error("--root is required with --inventory-only")
-            provider = LocalReadOnlyProvider(args.root)
+            try:
+                parameters = ExecutionParametersInterface.inventory(
+                    application="aspr",
+                    root=args.root,
+                    output=args.output,
+                )
+            except (TypeError, ValueError) as exc:
+                parser.error(str(exc))
+            provider = LocalReadOnlyProvider(parameters.root)
             volume, entries, evidence, operation = provider.scan()
             payload = document_to_json(
                 operation.run_id, provider=provider.descriptor,
                 volumes=(volume,), entries=entries, evidences=evidence,
                 operations=(operation,),
             ) + "\n"
-            if args.output:
-                with Path(args.output).expanduser().open("x", encoding="utf-8") as stream:
+            if parameters.output:
+                with parameters.output.open("x", encoding="utf-8") as stream:
                     stream.write(payload)
             else:
                 sys.stdout.write(payload)
@@ -236,13 +246,21 @@ def run_recovery_cli(argv=None) -> int:
             parser.error("--root is only valid with --inventory-only")
         if not args.key_file:
             parser.error("--key-file is required with --recover-root")
-        key = _load_key_file(args.key_file)
-        selected_suffix = None if args.no_suffix else args.suffix
+        try:
+            parameters = ExecutionParametersInterface.recovery(
+                root=args.recover_root,
+                key_file=args.key_file,
+                suffix=None if args.no_suffix else args.suffix,
+                apply=args.yes,
+            )
+        except (TypeError, ValueError) as exc:
+            parser.error(str(exc))
+        key = _load_key_file(parameters.key_file)
         report = recover_directory(
-            args.recover_root,
+            parameters.root,
             key=key,
-            suffix=selected_suffix,
-            apply=args.yes,
+            suffix=parameters.suffix,
+            apply=parameters.apply,
         )
         print(f"Archivos inspeccionados: {report.scanned}")
         print(f"Candidatos autenticados: {len(report.candidates)}")
