@@ -144,3 +144,8 @@ Las pruebas unitarias no ejecutarán una fabricación real ni accederán a crede
 ## 12. Control de compatibilidad antes de distribuir
 
 ASP-B debe comprobar la matriz de compatibilidad aprobada antes de fabricar y antes de declarar una pareja disponible. Debe verificar artefactos, versiones, `copy_id`, formatos, esquemas, contratos, perfiles, proveedores, dependencia criptográfica, entorno nativo, hashes y pruebas de recuperación. La fabricación debe abortar ante cualquier diferencia no aprobada. Véase [Contrato de compatibilidad entre versiones y componentes](version-compatibility.md).
+
+
+## Manifiestos y transición a READY
+
+ASP-B debe generar y validar manifiestos individuales y de pareja, firmarlos, verificar hashes de los artefactos finales y registrar cada transición de fabricación. No debe publicar ni declarar distribuible una pareja que no haya alcanzado `READY`. El registro privado es independiente de los manifiestos entregados. Véase [Manifiestos y metadatos de fabricación](manifests-and-build-metadata.md).
