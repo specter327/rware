@@ -198,16 +198,24 @@ class LinuxBlockTopologyDependencyProvider:
                 issues.append(f"DUPLICATE_MOUNT_ID:{mount.mount_id}")
             else:
                 mounts_by_id[mount.mount_id] = mount
+        covered_mount_ids = set()
         for volume in snapshot.volumes:
+            mapping_valid = True
+            if len(set(volume.mount_ids)) != len(volume.mount_ids):
+                issues.append(f"DUPLICATE_VOLUME_MOUNT_REFERENCE:{volume.volume_id}")
+                mapping_valid = False
             volume_mounts = [
                 mounts_by_id[mount_id]
                 for mount_id in volume.mount_ids
                 if mount_id in mounts_by_id
             ]
+            covered_mount_ids.update(item.mount_id for item in volume_mounts)
             if not volume.mount_ids or len(volume_mounts) != len(volume.mount_ids):
                 issues.append(f"VOLUME_MOUNT_RELATIONS_INCOMPLETE:{volume.volume_id}")
+                mapping_valid = False
             if any(item.device_id != volume.native_identity for item in volume_mounts):
                 issues.append(f"VOLUME_MOUNT_DEVICE_ID_CONFLICT:{volume.volume_id}")
+                mapping_valid = False
             mounts = volume_mounts
             fs_types = {item.filesystem_type.casefold() for item in mounts}
             source = EvidenceSource(
@@ -217,6 +225,18 @@ class LinuxBlockTopologyDependencyProvider:
                 capability_id="storage.linux.block-topology",
                 mechanism_id="sys-dev-block-slaves-holders-and-partitions",
             )
+            if not mapping_valid:
+                evidences.append(EvidenceRecord(
+                    run_id=run_id, evidence_id=uuid4().hex,
+                    subject_type="VOLUME", subject_id=volume.volume_id,
+                    code="VOLUME_BLOCK_TOPOLOGY_ASSESSED",
+                    outcome=EvidenceOutcome.INCONCLUSIVE,
+                    confidence=EvidenceConfidence.UNASSESSED, source=source,
+                    observed_at=observed_at, profile_id=profile_id,
+                    details={"device_id": volume.native_identity, "mount_mapping_valid": False},
+                    limitations=("mount-to-volume identity mapping is incomplete or conflicting",),
+                ))
+                continue
             if volume.is_pseudo_filesystem or (
                 fs_types and fs_types.issubset(self.NON_BLOCK_FILESYSTEMS)
             ):
@@ -279,6 +299,8 @@ class LinuxBlockTopologyDependencyProvider:
                 ),
             ))
 
+        if covered_mount_ids != set(mounts_by_id):
+            issues.append("MOUNT_OBSERVATIONS_NOT_FULLY_ASSOCIATED_WITH_VOLUMES")
         complete = not issues and all(
             item.outcome is EvidenceOutcome.CONFIRMED
             for item in evidences
