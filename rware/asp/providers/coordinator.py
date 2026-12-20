@@ -104,9 +104,16 @@ class PlatformDependencyCoordinator:
         for provider in self._dependency_providers:
             provider_id = provider.provider_id
             try:
-                result = provider.assess(
-                    snapshot, run_id, profile_id, observed_at=observed_at,
-                )
+                contextual_assessment = getattr(provider, "assess_with_evidences", None)
+                if callable(contextual_assessment):
+                    result = contextual_assessment(
+                        snapshot, run_id, profile_id,
+                        evidences=tuple(evidences), observed_at=observed_at,
+                    )
+                else:
+                    result = provider.assess(
+                        snapshot, run_id, profile_id, observed_at=observed_at,
+                    )
                 if not isinstance(result, DependencyAssessmentResult):
                     raise TypeError("provider returned an invalid assessment result")
                 evidences.extend(result.evidences)
@@ -195,13 +202,13 @@ def native_dependency_coordinator() -> PlatformDependencyCoordinator:
             (
                 LinuxSystemDependencyProvider(),
                 LinuxBootStorageDependencyProvider(),
+                LinuxOverlayStorageDependencyProvider(
+                    snapshot_reader=linux_storage_provider.discover,
+                ),
                 LinuxBlockTopologyDependencyProvider(),
                 LinuxOperationalDependencyProvider(),
                 LinuxIdentityDependencyProvider(),
                 LinuxRemoteStorageDependencyProvider(),
-                LinuxOverlayStorageDependencyProvider(
-                    snapshot_reader=linux_storage_provider.discover,
-                ),
             ),
         )
     if sys.platform == "win32":
