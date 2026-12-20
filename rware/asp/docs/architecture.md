@@ -111,3 +111,7 @@ Los cambios de código deben superar las pruebas obligatorias de su ámbito ante
 ## 9. Ciclo de vida y validación de perfiles
 
 La identidad, versionado inmutable, selección, baseline, detección de desviaciones y revalidación de perfiles se rigen por [Ciclo de vida de perfiles y control de desviaciones](profile-lifecycle-and-drift.md). La arquitectura debe mantener separada la plataforma observada del perfil validado y no permitir que un cambio de entorno amplíe automáticamente el ámbito elegible.
+
+## 10. Compatibilidad entre componentes
+
+La arquitectura debe resolver compatibilidad mediante identidades y versiones explícitas para parejas ASP-X/ASP-R, formatos, esquemas, contratos de proveedores, perfiles y dependencias criptográficas. La coincidencia de versión de aplicación no sustituye la validación de cada dependencia. Véase [Contrato de compatibilidad entre versiones y componentes](version-compatibility.md).
