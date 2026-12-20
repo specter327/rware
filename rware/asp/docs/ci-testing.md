@@ -176,3 +176,6 @@ Cuando se aprueben las primeras combinaciones de producto, CI deberá separar:
 
 Las imágenes de CI deben fijarse a versiones concretas o digests reproducibles. Los contenedores no sustituyen la validación de firmware, NVRAM, cadena de arranque ni identidad del host. Los resultados se asocian siempre al perfil, commit, versión de ASP y combinación exacta probada.
 
+## 9. Conformidad y ciclo de vida de perfiles
+
+La CI debe probar perfiles versionados e inmutables, selección contra plataforma observada, canonicalización del baseline, desviaciones compatibles y bloqueantes, invalidación de caché, revalidación durante el recorrido, actualización sin cambios en caliente y rollback. Los fixtures deben cubrir cambios de topología y dependencias, además de perfiles no aprobados. Los criterios normativos se detallan en [Ciclo de vida de perfiles y control de desviaciones](profile-lifecycle-and-drift.md).
