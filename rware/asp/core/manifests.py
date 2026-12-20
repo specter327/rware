@@ -275,6 +275,8 @@ def validate_pair_manifests(
         )
         if expected != actual:
             raise ValueError("artifact manifest does not match pair reference")
+        if not artifact.native_build:
+            raise ValueError("artifact was not produced by a native build")
         if artifact.pair_id != pair.pair_id:
             raise ValueError("artifact manifest pair_id mismatch")
     return pair
