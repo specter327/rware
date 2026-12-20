@@ -99,7 +99,7 @@ def _discover_regular_files(root: Path) -> tuple[tuple[Path, ...], int]:
             if stat.S_ISLNK(info.st_mode) or _is_reparse_point(info):
                 continue
             if stat.S_ISDIR(info.st_mode):
-                is_boundary = info.st_dev != root_device
+                is_boundary = info.st_dev != root_device if os.name == "posix" else False
                 if os.name == "posix":
                     try:
                         is_boundary = is_boundary or path.is_mount()
