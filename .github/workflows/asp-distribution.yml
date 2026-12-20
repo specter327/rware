@@ -1,0 +1,37 @@
+name: ASP installable distribution
+
+on:
+  pull_request:
+    paths:
+      - "rware/**"
+      - "tests/asp_distribution_smoke.py"
+      - "pyproject.toml"
+      - ".github/workflows/asp-distribution.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  wheel-install:
+    name: ${{ matrix.os }} / Python ${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ["3.11", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Build wheel
+        run: |
+          python -m pip install --upgrade pip build
+          python -m build --wheel
+      - name: Install built wheel and optional WebGUI dependencies
+        run: python -m pip install --no-cache-dir "dist/rware-0.1.0-py3-none-any.whl[web]"
+      - name: Verify installed ASP-X and ASP-R workflows
+        run: python tests/asp_distribution_smoke.py
