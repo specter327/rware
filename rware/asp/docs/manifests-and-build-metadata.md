@@ -392,11 +392,11 @@ Se establece el perfil determinista inicial **ASP-CJ1** para obtener los bytes q
 - Las referencias de pareja se ordenan por rol; las entradas del archivo se ordenan por ruta POSIX. El orden de entrada no cambia la representación.
 - El digest de la representación canónica es SHA-256, en hexadecimal minúsculo. Este digest es distinto del digest del binario contenido en el manifiesto.
 
-La implementación compartida está en `rware/asp/core/canonical.py`. `ArtifactManifest`, `PairManifest` y `ArchiveManifest` exponen bytes canónicos y digest. Las pruebas verifican normalización de zonas horarias, independencia del orden, separación de dominio y rechazo de entradas ambiguas.
+La implementación compartida está en `rware/asp/core/canonical.py`. `ArtifactManifest`, `PairManifest` y `ArchiveManifest` exponen bytes canónicos y digest. Las pruebas verifican normalización de zonas horarias, independencia del orden, separación de dominio y rechazo de entradas ambiguas. Se congelaron vectores de referencia para `ArtifactManifest`, `PairManifest` y `ArchiveManifest` en `tests/test_asp_canonical_vectors.py`, incluyendo bytes esperados y digests SHA-256. Estos vectores deben permanecer inmutables para ASP-CJ1; cualquier cambio incompatible exige un perfil nuevo.
 
 **Límite normativo:** ASP-CJ1 es un perfil propio y versionado, no una declaración de conformidad con RFC 8785/JCS. Su uso para firmas queda condicionado a que el formato del manifiesto identifique explícitamente este perfil. Cualquier cambio de reglas requiere una nueva versión del perfil y pruebas de vectores de referencia. No se deben firmar manifiestos usando una canonicalización implícita o distinta.
 
 La elección de algoritmo/formato de firma y la política de claves de fabricante permanecen pendientes. La serialización general de inventarios ASP no sustituye ASP-CJ1 ni debe reutilizarse como bytes firmables sin declarar el perfil.
 
 
-La canonicalización inicial ya está definida en la sección 22 mediante ASP-CJ1. Antes de usarla en producción aún deben congelarse vectores de referencia interoperables y vincular explícitamente el identificador del perfil al esquema/formato firmado.
+La canonicalización inicial está definida en la sección 22 mediante ASP-CJ1. El identificador del perfil se incorpora ahora a los bytes canónicos y existen vectores congelados para los tres manifiestos. Antes de producción todavía se requiere validación cruzada con una segunda implementación independiente y vinculación del perfil al formato externo de firma.
