@@ -247,3 +247,65 @@ def test_aspx_generated_key_recovers_file_through_aspr_cli(tmp_path, capsys):
     assert original.read_bytes() == expected
     assert not encrypted.exists()
 
+
+
+def test_volume_discovery_preserves_unknown_role_and_access_points():
+    from types import SimpleNamespace
+    from rware.asp.recovery_cli import discover_recovery_volumes
+
+    volume = SimpleNamespace(
+        volume_id="linux:8:1",
+        access_points=("/", "/home"),
+        filesystem_type="ext4",
+        source="/dev/sda1",
+        role="UNKNOWN",
+        inspection_status="PARTIAL",
+        is_pseudo_filesystem=False,
+        limitations=("role not established",),
+    )
+    snapshot = SimpleNamespace(
+        platform="Linux",
+        architecture="x86_64",
+        provider_id="asp.storage.linux.mountinfo",
+        complete=True,
+        issues=(),
+        volumes=(volume,),
+    )
+    provider = SimpleNamespace(discover=lambda: snapshot)
+    result = discover_recovery_volumes(lambda: provider)
+
+    assert result["complete"] is True
+    assert result["volumes"][0]["volume_id"] == "linux:8:1"
+    assert result["volumes"][0]["access_points"] == ["/", "/home"]
+    assert result["volumes"][0]["role"] == "UNKNOWN"
+    assert result["volumes"][0]["pseudo_filesystem"] is False
+
+
+def test_aspr_list_volumes_cli_is_read_only_and_emits_json(monkeypatch, capsys):
+    import json
+    import rware.asp.recovery_cli as recovery_cli
+
+    monkeypatch.setattr(
+        recovery_cli,
+        "discover_recovery_volumes",
+        lambda: {
+            "platform": "Linux",
+            "architecture": "x86_64",
+            "provider_id": "test",
+            "complete": True,
+            "issues": [],
+            "volumes": [],
+        },
+    )
+    assert recovery_cli.run_recovery_cli(["--list-volumes"]) == 0
+    output = capsys.readouterr()
+    assert json.loads(output.out)["platform"] == "Linux"
+    assert output.err == ""
+
+
+def test_aspr_list_volumes_rejects_recovery_options(capsys):
+    from rware.asp.recovery_cli import run_recovery_cli
+
+    with pytest.raises(SystemExit) as exc:
+        run_recovery_cli(["--list-volumes", "--yes"])
+    assert exc.value.code == 2
