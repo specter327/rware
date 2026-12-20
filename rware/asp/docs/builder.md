@@ -155,3 +155,62 @@ ASP-B debe generar y validar manifiestos individuales y de pareja, firmarlos, ve
 La implementación inicial de `JsonlBuildRegistry` persiste el historial de fabricación en JSON Lines, valida las transiciones al cargarlo y aplica `fsync` por evento. Está limitada a un único proceso escritor y no debe considerarse un almacén inviolable ni un mecanismo de autenticación. El directorio y archivo deben permanecer bajo control exclusivo del propietario.
 
 ASP-B debe validar los manifiestos contra `CompatibilityContract` antes de permitir el estado `VERIFIED`. La futura firma digital y verificación de hashes de los binarios finales seguirán siendo requisitos previos a `READY`; los modelos actuales no simulan esas garantías.
+
+
+## 13. Separación entre ASP-B privado y contratos públicos
+
+ASP-B es código fuente privado y no debe implementarse ni almacenarse en el repositorio público de ASP. Este repositorio contiene únicamente contratos, modelos compartidos, documentación y pruebas no sensibles. La aplicación ASP-B, sus credenciales, configuración de fabricación, claves de firma, herramientas internas y archivo de copias deben residir en un entorno privado controlado por el propietario.
+
+La separación no impide que ASP-B consuma los modelos públicos de manifiestos y registro. La integración debe fijar una versión exacta de esos contratos y validar su identidad antes de cada fabricación. No debe importar código fuente de una rama mutable ni ejecutar scripts de fabricación obtenidos sin verificación.
+
+## 14. Ciclo de vida persistido y subfases operativas
+
+La máquina de estados persistida en `BuildRecord` es la autoridad del registro. Las fases detalladas de este documento son subfases operativas y no deben introducir estados persistidos alternativos:
+
+| Estado persistido | Fase operativa | Requisito |
+|---|---|---|
+| `CREATED` | REQUESTED | Identificadores irrepetibles asignados antes de fabricar. |
+| `PREPARING` | VALIDATING | Matriz, fuentes, dependencias y entorno nativo validados. |
+| `PREPARING` | BUILDING | Fabricación de ambos artefactos en staging aislado. |
+| `BUILT` | BUILD COMPLETE | Ambos binarios finales identificados por tamaño y digest. |
+| `VERIFIED` | VERIFYING | Manifiestos de artefacto y pareja validados y firmados; pruebas aprobadas. |
+| `VERIFIED` | ARCHIVING | Archivo temporal completo, inventariado y verificado. |
+| `READY` | REGISTERED / AVAILABLE | Archivo final publicado atómicamente y su manifiesto de archivo verificado; transición persistida. |
+| `FAILED` | FAILED | Fallo terminal de esa fabricación; el identificador no se reutiliza. |
+| `REVOKED` | REVOKED | Copia previamente lista retirada de distribución, sin alterar sus bytes archivados. |
+
+`INTERRUPTED` es una condición de ejecución, no un estado persistido adicional. Al reiniciar, ASP-B debe reconciliar el último evento persistido con staging, archivo y manifiestos. Nunca debe inferir `READY` únicamente por encontrar dos ejecutables en disco.
+
+## 15. Protocolo de fabricación nativa
+
+El coordinador privado ASP-B prepara una solicitud inmutable que contiene `build_id`, `pair_id`, `copy_id`, versión, plataforma, arquitectura, matriz aprobada, revisión exacta de fuentes y referencias de dependencias. Los identificadores se generan antes de compilar porque deben incorporarse a ambos artefactos.
+
+El ejecutor nativo recibe esa solicitud y solo debe operar en el entorno SO/hardware correspondiente. Antes de aceptar su resultado, ASP-B comprueba:
+- Identidad de solicitud y objetivo, sin permitir que el ejecutor cambie versión o `copy_id`.
+- Revisión de fuentes y dependencias esperadas.
+- Evidencia de entorno nativo y herramientas aprobadas.
+- Salidas limitadas al directorio de staging asignado.
+- Artefactos regulares, no enlaces simbólicos, con nombres y roles esperados.
+- Ausencia de archivos adicionales no declarados.
+
+La identidad declarada por un ejecutor no es por sí sola una atestación confiable. El propietario debe controlar físicamente o administrativamente el entorno nativo y verificar el resultado allí. No se habilita una plataforma hasta que su procedimiento y hardware objetivo hayan superado pruebas.
+
+## 16. Publicación atómica y archivo de parejas
+
+La fabricación se realiza en un directorio de staging privado y exclusivo de `build_id`. Los dos ejecutables, manifiestos y resultados se verifican antes de preparar el archivo definitivo.
+
+El manifiesto de archivo debe enumerar de forma determinista cada archivo relativo, su rol, tamaño y digest; rechazar rutas absolutas, componentes `..`, enlaces simbólicos, entradas duplicadas y archivos no declarados. Su digest SHA-256 se guarda como `archive_manifest_digest` en `BuildRecord`.
+
+La publicación se realiza como una única operación atómica de directorio dentro del mismo volumen, con destino inexistente. No se permite publicar primero ASP-X y después ASP-R en ubicaciones visibles por separado. Si la plataforma no ofrece una operación segura de publicación no-overwrite, la fabricación no puede alcanzar `READY`.
+
+La transición `VERIFIED → READY` exige el digest del manifiesto de archivo verificado. El registro persistente se actualiza después de confirmar la publicación y la lectura de verificación del archivo final. Si falla el registro después de publicar, la pareja queda en estado de reconciliación y no debe entregarse hasta que el registro y el archivo concuerden.
+
+## 17. Reconciliación y reentrega
+
+Al iniciar ASP-B, se deben detectar fabricaciones sin cierre:
+- Staging sin evento final: validar si puede descartarse; no reanudar una compilación con identidad ambigua.
+- Archivo publicado sin estado `READY`: verificar manifiestos y registro; bloquear entrega hasta reconciliar.
+- Registro `READY` con archivo ausente o alterado: marcar incidencia crítica y bloquear reentrega.
+- Registro `FAILED` o `REVOKED`: nunca reabrir esa identidad como una fabricación nueva.
+
+La reentrega copia los bytes archivados; no recompila. Antes de entregar, ASP-B verifica el manifiesto de archivo, los digests de ambos binarios, los manifiestos firmados y la correspondencia de `copy_id`. La copia entregada debe conservar los mismos bytes y metadatos que el archivo maestro.
