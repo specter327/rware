@@ -12,6 +12,7 @@ from .manifests import BuildRecord, BuildState, transition_build
 
 
 _REGISTRY_LOCK = threading.RLock()
+REGISTRY_SCHEMA_VERSION = 1
 _RECORD_FIELDS = {
     "build_id", "pair_id", "copy_id", "asp_version", "target_platform",
     "target_architecture", "state", "created_at", "updated_at", "failure_reason",
@@ -94,8 +95,10 @@ class JsonlBuildRegistry:
                     event = json.loads(line)
                 except json.JSONDecodeError as exc:
                     raise ValueError(f"registry has invalid JSON at line {line_number}") from exc
-                if not isinstance(event, dict) or set(event) != {"event", "record"}:
+                if not isinstance(event, dict) or set(event) != {"schema_version", "event", "record"}:
                     raise ValueError(f"registry event at line {line_number} has invalid fields")
+                if isinstance(event["schema_version"], bool) or event["schema_version"] != REGISTRY_SCHEMA_VERSION:
+                    raise ValueError(f"unsupported registry schema at line {line_number}")
                 record = _record_from_dict(event["record"])
                 event_type = event["event"]
                 current = self._records.get(record.build_id)
@@ -124,7 +127,7 @@ class JsonlBuildRegistry:
 
     def _append(self, event_type: str, record: BuildRecord) -> None:
         payload = json.dumps(
-            {"event": event_type, "record": _record_to_dict(record)},
+            {"schema_version": REGISTRY_SCHEMA_VERSION, "event": event_type, "record": _record_to_dict(record)},
             ensure_ascii=False,
             sort_keys=True,
             separators=(",", ":"),
