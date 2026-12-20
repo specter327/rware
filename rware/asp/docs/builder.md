@@ -308,3 +308,29 @@ verifier = Ed25519TrustStoreVerifier.from_json_file(
 El archivo debe ser regular, no un symlink y no permitir escritura a grupo/otros en POSIX. El pin SHA-256 es un ancla externa: debe custodiarse y distribuirse por un canal independiente. Un cambio del almacén sin actualizar el pin detiene la verificación.
 
 La clase no crea ni rota claves privadas, no distribuye políticas y no implementa HSM/ceremonias de doble control. Tampoco resuelve la confianza en el reloj del sistema usado para evaluar las ventanas temporales. Esos puntos deben cerrarse antes de fabricación de producción.
+
+
+## 24. CLI de fabricación ASP-B
+
+La interfaz de fabricación se invoca mediante `asp-build` desde el entorno de desarrollo del propietario. No forma parte de ASP-X/ASP-R ni se incluye en sus paquetes:
+
+```text
+asp-build build \
+  --asp-version 3 \
+  --platform gnu-linux \
+  --architecture x86_64 \
+  --project-root /workspace/rware \
+  --archive-root /secure/asp/archive \
+  --registry /secure/asp/registry/builds.jsonl \
+  --compatibility-file /secure/asp/config/compatibility.json \
+  --signing-key /secure/asp/keys/manufacturer-ed25519.pem \
+  --signing-key-id manufacturer-key-1 \
+  --trust-store /secure/asp/config/trust-store.json \
+  --trust-store-sha256 <pin-independiente>
+```
+
+La CLI exige que la versión y el objetivo coincidan exactamente con el contrato de compatibilidad JSON. Ese contrato contiene los campos de `CompatibilityContract` y no admite campos adicionales ni ausentes. Las especificaciones por defecto son `rware/asp/specs/aspx.spec` y `rware/asp/specs/aspr.spec`; pueden sustituirse con `--aspx-spec` y `--aspr-spec`, siempre dentro del proyecto. La compilación debe ejecutarse en el mismo sistema operativo y arquitectura objetivo; no hay compilación cruzada.
+
+La clave privada PEM debe ser un archivo regular, no un enlace simbólico y con permisos POSIX que excluyan grupo y otros usuarios. La CLI no acepta la clave por argumentos ni variables de entorno y nunca la imprime. El almacén de confianza se carga con el pin SHA-256 indicado explícitamente. El registro utiliza `ProcessSafeJsonlBuildRegistry`; el archivo final solo se informa si el coordinador alcanza `READY`.
+
+La salida es un resumen JSON con versión, identificadores, objetivo, ubicación archivada y digest del manifiesto. Ante error la CLI devuelve código distinto de cero y no presenta la ejecución como distribuible. Esta interfaz no sustituye la aprobación de la matriz de compatibilidad ni la validación física del entorno nativo.
