@@ -63,10 +63,19 @@ def test_active_swap_file_is_correlated_to_its_containing_volume():
 
 
 def test_unresolved_service_path_is_reported_without_negative_evidence():
+    observed = snapshot()
+    root_volume = replace(
+        observed.volumes[0], access_points=("/usr",), mount_ids=(11,), parent_mount_ids=(1,)
+    )
+    observed = replace(
+        observed,
+        volumes=(root_volume, observed.volumes[1]),
+        mount_observations=tuple(item for item in observed.mount_observations if item.mount_id != 10),
+    )
     result = make_provider(
         units=("/etc/systemd/system/sshd.service",),
         realpath=lambda path: "/unmapped/resource",
-    ).assess(snapshot(), "run", "gnu-linux.test.v1", NOW)
+    ).assess(observed, "run", "gnu-linux.test.v1", NOW)
     assert result.primary_volume_ids == ()
     assert any(item.startswith("DEPENDENCY_PATH_VOLUME_UNRESOLVED") for item in result.issues)
     assert not any(item.code == "VOLUME_DATA_ONLY_ASSESSED" for item in result.evidences)
