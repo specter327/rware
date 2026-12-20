@@ -30,6 +30,8 @@ class ExecutionParametersInterface:
             raise ValueError("application must be 'aspx' or 'aspr'")
         if self.operation not in {"generate-key", "inventory", "recover"}:
             raise ValueError("unsupported execution operation")
+        if not isinstance(self.apply, bool):
+            raise TypeError("apply must be bool")
 
         for field_name in ("root", "output", "key_file"):
             value = getattr(self, field_name)
