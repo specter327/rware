@@ -360,3 +360,23 @@ def test_btrfs_provider_rejects_mount_subvolid_conflicting_with_ioctl():
 
     assert not result.complete
     assert any("BTRFS_MOUNT_ASSESSMENT_FAILED" in item for item in result.issues)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="sysfs device links are Linux-specific")
+def test_btrfs_sysfs_rejects_member_link_outside_kernel_device_tree(tmp_path):
+    fsroot = tmp_path / "sys" / "fs" / "btrfs" / FSID
+    devices_root = fsroot / "devices"
+    devinfo_root = fsroot / "devinfo"
+    sys_devices = tmp_path / "sys" / "devices"
+    external = tmp_path / "external" / "sda1"
+    devices_root.mkdir(parents=True)
+    devinfo_root.mkdir(parents=True)
+    external.mkdir(parents=True)
+    (devices_root / "sda1").symlink_to(external, target_is_directory=True)
+
+    provider = LinuxBtrfsDependencyProvider(
+        sysfs_btrfs_root=str(tmp_path / "sys" / "fs" / "btrfs"),
+        sysfs_devices_root=str(sys_devices),
+    )
+    with pytest.raises(OSError):
+        provider._read_device_inventory(FSID)
