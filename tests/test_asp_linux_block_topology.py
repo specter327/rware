@@ -1,5 +1,3 @@
-from pathlib import Path
-
 from rware.asp.providers.dependencies_linux_block_topology import (
     LinuxBlockTopologyDependencyProvider,
 )
@@ -128,3 +126,73 @@ def test_linux_block_topology_rejects_non_linux_snapshot():
         pass
     else:
         raise AssertionError("non-Linux snapshots must be rejected")
+
+
+def test_linux_block_topology_does_not_treat_overlay_as_non_block_data():
+    base = _snapshot()
+    volume = base.volumes[0]
+    mount = base.mount_observations[0]
+    overlay_volume = VolumeObservation(
+        volume_id="linux:0:52", native_identity="0:52",
+        identity_stability="SESSION_ONLY", access_points=("/merged",),
+        filesystem_type="overlay", source="overlay", role="UNKNOWN",
+        inspection_status="PARTIAL", mount_ids=(8,), parent_mount_ids=(1,),
+        is_pseudo_filesystem=False,
+    )
+    overlay_mount = MountObservation(
+        mount_id=8, parent_id=1, major=0, minor=52, root="/",
+        mount_point="/merged", mount_options=("rw",), optional_fields=(),
+        filesystem_type="overlay", source="overlay", super_options=("rw",),
+    )
+    snapshot = StorageSnapshot(
+        provider_id=base.provider_id, platform=base.platform,
+        architecture=base.architecture, volumes=(overlay_volume,),
+        mount_observations=(overlay_mount,), complete=True,
+    )
+
+    result = LinuxBlockTopologyDependencyProvider(
+        sys_dev_block="/sys/nonexistent/for-test",
+    ).assess(snapshot, RUN, PROFILE)
+
+    assert not result.complete
+    evidence = next(item for item in result.evidences if item.subject_type == "VOLUME")
+    assert evidence.outcome.value == "INCONCLUSIVE"
+
+
+def test_linux_block_topology_keeps_loop_backing_file_unresolved(tmp_path):
+    devices = tmp_path / "sys" / "devices"
+    loop = devices / "virtual" / "block" / "loop0"
+    loop.mkdir(parents=True)
+    (loop / "dev").write_text("7:0", encoding="ascii")
+    (loop / "size").write_text("4096", encoding="ascii")
+    (loop / "slaves").mkdir()
+    (loop / "holders").mkdir()
+    (loop / "loop").mkdir()
+    (loop / "loop" / "backing_file").write_text(
+        "/var/lib/images/disk.img", encoding="ascii",
+    )
+    (devices / "7:0").symlink_to(loop, target_is_directory=True)
+    volume = VolumeObservation(
+        volume_id="linux:7:0", native_identity="7:0",
+        identity_stability="SESSION_ONLY", access_points=("/mnt/image",),
+        filesystem_type="ext4", source="/dev/loop0", role="UNKNOWN",
+        inspection_status="PARTIAL", mount_ids=(9,), parent_mount_ids=(1,),
+        is_pseudo_filesystem=False,
+    )
+    mount = MountObservation(
+        mount_id=9, parent_id=1, major=7, minor=0, root="/",
+        mount_point="/mnt/image", mount_options=("rw",), optional_fields=(),
+        filesystem_type="ext4", source="/dev/loop0", super_options=("rw",),
+    )
+    snapshot = StorageSnapshot(
+        provider_id="asp.storage.fixture", platform="Linux",
+        architecture="x86_64", volumes=(volume,), mount_observations=(mount,),
+        complete=True,
+    )
+
+    result = LinuxBlockTopologyDependencyProvider(
+        sys_dev_block=str(devices),
+    ).assess(snapshot, RUN, PROFILE)
+
+    assert not result.complete
+    assert any("BLOCK_TOPOLOGY_UNRESOLVED" in item for item in result.issues)
