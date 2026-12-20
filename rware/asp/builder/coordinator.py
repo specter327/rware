@@ -242,8 +242,8 @@ class BuildCoordinator:
             if len({item.path for item in digests.values()}) != 2:
                 raise BuildPipelineError("ASP-X and ASP-R must be distinct artifact files")
             output_roles = {
-                digest.path.relative_to(output_root.resolve()).as_posix(): role
-                for role, digest in digests.items()
+                digests[ArtifactRole.ASP_X].path.relative_to(output_root.resolve()).as_posix(): ArchiveEntryRole.ASP_X,
+                digests[ArtifactRole.ASP_R].path.relative_to(output_root.resolve()).as_posix(): ArchiveEntryRole.ASP_R,
             }
             from .publication import scan_archive
             output_inventory = scan_archive(output_root, output_roles)
