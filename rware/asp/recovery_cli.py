@@ -124,6 +124,7 @@ def recover_directory(
     suffix: str | None = "fscrypt",
     apply: bool = False,
     manager_factory: Callable[..., object] | None = None,
+    progress_callback: Callable[[str, int, int, Path], None] | None = None,
 ) -> RecoveryReport:
     """Discover authenticated encrypted files and optionally recover them.
 
@@ -155,7 +156,9 @@ def recover_directory(
         ) from exc
 
     with manager_context as manager:
-        for path in files:
+        for index, path in enumerate(files, 1):
+            if progress_callback is not None:
+                progress_callback("verify", index, len(files), path)
             try:
                 if manager.file.status.verify_encrypted(path):
                     candidates.append(path)
@@ -165,7 +168,9 @@ def recover_directory(
                 errors.append((path, type(exc).__name__))
 
         if apply:
-            for path in candidates:
+            for index, path in enumerate(candidates, 1):
+                if progress_callback is not None:
+                    progress_callback("recover", index, len(candidates), path)
                 try:
                     # Re-verify immediately before transformation. The
                     # library also authenticates the stream during decrypt.
@@ -328,6 +333,7 @@ def run_recovery_cli(argv=None) -> int:
     parser.add_argument("--root", metavar="DIRECTORY", help=argparse.SUPPRESS)
     parser.add_argument("--output", metavar="JSON_FILE")
     parser.add_argument("--report-file", metavar="JSON_FILE", help="create a persistent JSON recovery report; existing files are never overwritten")
+    parser.add_argument("--progress", action="store_true", help="print per-file verification and recovery progress to stderr")
     parser.add_argument("--key-file", metavar="BASE64_KEY_FILE")
     suffix = parser.add_mutually_exclusive_group()
     suffix.add_argument("--suffix", default="fscrypt")
@@ -340,14 +346,14 @@ def run_recovery_cli(argv=None) -> int:
 
     try:
         if args.list_volumes:
-            if args.root or args.output or args.report_file or args.key_file or args.yes or args.no_suffix or args.suffix != "fscrypt" or args.access_point:
+            if args.root or args.output or args.report_file or args.key_file or args.yes or args.progress or args.no_suffix or args.suffix != "fscrypt" or args.access_point:
                 parser.error("inventory and recovery options cannot be combined with --list-volumes")
             import json
             print(json.dumps(discover_recovery_volumes(), ensure_ascii=False, indent=2))
             return 0
 
         if args.inventory_only:
-            if args.key_file or args.report_file or args.yes or args.no_suffix or args.suffix != "fscrypt" or args.access_point:
+            if args.key_file or args.report_file or args.yes or args.progress or args.no_suffix or args.suffix != "fscrypt" or args.access_point:
                 parser.error("recovery options are only valid with --recover-root or --recover-volume")
             if not args.root:
                 parser.error("--root is required with --inventory-only")
@@ -424,6 +430,11 @@ def run_recovery_cli(argv=None) -> int:
                 print("aspr: report destination already exists; refusing to overwrite", file=sys.stderr)
                 return 2
         key = _load_key_file(parameters.key_file)
+        progress_callback = None
+        if args.progress:
+            progress_callback = lambda phase, done, total, path: print(
+                f"[{phase}] {done}/{total} {path}", file=sys.stderr,
+            )
         if selections:
             from .multi_recovery import recover_selected_volumes
             report = recover_selected_volumes(
@@ -431,6 +442,7 @@ def run_recovery_cli(argv=None) -> int:
                 key=key,
                 suffix=parameters.suffix,
                 apply=parameters.apply,
+                progress_callback=progress_callback,
             )
             if args.report_file:
                 payload = {
@@ -488,6 +500,7 @@ def run_recovery_cli(argv=None) -> int:
                 key=key,
                 suffix=parameters.suffix,
                 apply=parameters.apply,
+                progress_callback=progress_callback,
             )
             if args.report_file:
                 payload = _single_recovery_payload(report, Path(parameters.root))
