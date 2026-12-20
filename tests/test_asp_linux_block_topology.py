@@ -5,6 +5,9 @@ import pytest
 from rware.asp.providers.dependencies_linux_block_topology import (
     LinuxBlockTopologyDependencyProvider,
 )
+from rware.asp.providers.dependencies_linux_overlay_storage import (
+    LinuxOverlayStorageDependencyProvider,
+)
 from rware.asp.providers.storage import (
     MountObservation, StorageSnapshot, VolumeObservation,
 )
@@ -240,3 +243,82 @@ def test_linux_block_topology_does_not_claim_btrfs_multi_device_completeness(tmp
 
     assert not result.complete
     assert any("FILESYSTEM_TOPOLOGY_REQUIRES_SPECIALIZED_PROVIDER" in item for item in result.issues)
+
+
+def test_linux_block_topology_delegates_overlay_only_after_complete_backing_assessment(tmp_path):
+    base = _snapshot()
+    overlay_volume = VolumeObservation(
+        volume_id="linux:0:52", native_identity="0:52",
+        identity_stability="SESSION_ONLY", access_points=("/merged",),
+        filesystem_type="overlay", source="overlay", role="UNKNOWN",
+        inspection_status="PARTIAL", mount_ids=(8,), parent_mount_ids=(1,),
+        is_pseudo_filesystem=False,
+    )
+    overlay_mount = MountObservation(
+        mount_id=8, parent_id=1, major=0, minor=52, root="/",
+        mount_point="/merged", mount_options=("rw",), optional_fields=(),
+        filesystem_type="overlay", source="overlay",
+        super_options=(
+            "rw", "lowerdir=/data/lower", "upperdir=/data/upper",
+            "workdir=/data/work",
+        ),
+    )
+    snapshot = StorageSnapshot(
+        provider_id=base.provider_id, platform=base.platform,
+        architecture=base.architecture,
+        volumes=base.volumes + (overlay_volume,),
+        mount_observations=base.mount_observations + (overlay_mount,),
+        complete=True,
+    )
+    overlay_result = LinuxOverlayStorageDependencyProvider().assess(
+        snapshot, RUN, PROFILE,
+    )
+    assert overlay_result.complete
+
+    result = LinuxBlockTopologyDependencyProvider(
+        sys_dev_block=str(_sysfs_tree(tmp_path)),
+    ).assess(
+        snapshot, RUN, PROFILE,
+        overlay_evidences=overlay_result.evidences,
+    )
+
+    assert result.complete
+    delegated = next(
+        item for item in result.evidences
+        if item.code == "VOLUME_BLOCK_TOPOLOGY_DELEGATED_ASSESSED"
+    )
+    assert delegated.subject_id == "linux:0:52"
+    assert delegated.details["backing_volume_ids"] == ["linux:8:1"]
+    assert not any(
+        item.code == "VOLUME_DATA_ONLY_ASSESSED"
+        for item in result.evidences
+    )
+
+
+def test_linux_block_topology_keeps_overlay_inconclusive_without_overlay_evidence():
+    base = _snapshot()
+    overlay_volume = VolumeObservation(
+        volume_id="linux:0:52", native_identity="0:52",
+        identity_stability="SESSION_ONLY", access_points=("/merged",),
+        filesystem_type="overlay", source="overlay", role="UNKNOWN",
+        inspection_status="PARTIAL", mount_ids=(8,), parent_mount_ids=(1,),
+        is_pseudo_filesystem=False,
+    )
+    overlay_mount = MountObservation(
+        mount_id=8, parent_id=1, major=0, minor=52, root="/",
+        mount_point="/merged", mount_options=("rw",), optional_fields=(),
+        filesystem_type="overlay", source="overlay", super_options=("rw",),
+    )
+    snapshot = StorageSnapshot(
+        provider_id=base.provider_id, platform=base.platform,
+        architecture=base.architecture,
+        volumes=base.volumes + (overlay_volume,),
+        mount_observations=base.mount_observations + (overlay_mount,),
+        complete=True,
+    )
+    result = LinuxBlockTopologyDependencyProvider(
+        sys_dev_block="/sys/nonexistent/for-test",
+    ).assess(snapshot, RUN, PROFILE)
+
+    assert not result.complete
+    assert any("OVERLAY_BACKING_RELATIONS_NOT_VERIFIED" in item for item in result.issues)
