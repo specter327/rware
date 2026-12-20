@@ -16,7 +16,7 @@ Las opciones se tokenizan respetando escapes de coma, dos puntos y barra inversa
 
 Por cada montaje overlay resuelto se emite `VOLUME_OVERLAY_BACKING_RELATIONS_ASSESSED`, con el identificador del montaje, la ruta visible, las rutas de cada opción, los mount IDs seleccionados y los IDs de los volúmenes de backing.
 
-La evidencia describe relaciones de almacenamiento observadas. No altera `VolumeTopology` ni crea relaciones padre-hijo que no estén representadas por el modelo de volúmenes. En particular, las capas pueden ser subdirectorios de filesystems ya montados, no volúmenes independientes.
+La correlación es léxica dentro del namespace de montajes observado; mountinfo no aporta para cada ruta de backing una identidad de inode independiente. La evidencia describe relaciones de almacenamiento observadas. No altera `VolumeTopology` ni crea relaciones padre-hijo que no estén representadas por el modelo de volúmenes. En particular, las capas pueden ser subdirectorios de filesystems ya montados, no volúmenes independientes.
 
 La evidencia de ejecución `LINUX_OVERLAY_STORAGE_SCAN_COMPLETE` significa únicamente que se resolvieron las relaciones de todos los montajes overlay observados dentro del snapshot. Una ejecución sin montajes overlay también puede completarse como no-op.
 
