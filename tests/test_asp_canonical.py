@@ -52,3 +52,8 @@ def test_canonical_encoding_rejects_non_string_mapping_keys():
 def test_canonical_encoding_rejects_floating_point_numbers(value):
     with pytest.raises(TypeError, match="floating-point"):
         canonical_json_bytes({"value": value})
+
+
+def test_manifest_type_cannot_be_overridden_by_payload():
+    with pytest.raises(ValueError, match="reserved"):
+        canonical_manifest_bytes("ASP_X", {"manifest_type": "ASP_R"})
