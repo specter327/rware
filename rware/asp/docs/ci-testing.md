@@ -183,3 +183,8 @@ La CI debe probar perfiles versionados e inmutables, selección contra plataform
 ## 10. Pruebas de compatibilidad entre versiones
 
 La CI debe probar parejas válidas e inválidas, `copy_id` y versiones discordantes, manifiestos alterados, esquemas desconocidos, contratos incompatibles, perfiles no aprobados, dependencia criptográfica incorrecta, recuperación histórica y recuperación sin licencia vigente. Los resultados de conformidad deben vincularse a la versión ASP y matriz exactas. Véase [Contrato de compatibilidad entre versiones y componentes](version-compatibility.md).
+
+
+## 11. Manifiestos y fabricación verificable
+
+La CI debe validar canonicalización, firmas, hashes, coincidencia de identidad de pareja, metadatos autenticados, estados de fabricación, publicación atómica y recuperación independiente del registro privado. La matriz completa de pruebas se define en [Manifiestos y metadatos de fabricación](manifests-and-build-metadata.md).
