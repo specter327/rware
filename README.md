@@ -60,7 +60,7 @@ After reviewing the preview, perform recovery:
 aspr --recover-root ./data --key-file ./recovery.key --yes
 ```
 
-ASP-R does not overwrite an existing destination. It does not follow symbolic links or traverse nested mount boundaries. Preserve the recovery key independently of the files being recovered.
+ASP-R does not overwrite an existing destination or follow symbolic links/reparse points. On POSIX systems, it also skips nested mount boundaries. Preserve the recovery key independently of the files being recovered.
 
 To use the local WebGUI:
 
