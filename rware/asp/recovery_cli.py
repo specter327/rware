@@ -298,7 +298,7 @@ def run_recovery_cli(argv=None) -> int:
 
         if args.inventory_only:
             if args.key_file or args.yes or args.no_suffix or args.suffix != "fscrypt" or args.access_point:
-                parser.error("recovery options are only valid with --recover-root")
+                parser.error("recovery options are only valid with --recover-root or --recover-volume")
             if not args.root:
                 parser.error("--root is required with --inventory-only")
             try:
@@ -339,7 +339,7 @@ def run_recovery_cli(argv=None) -> int:
         if not args.recover_root and args.access_point and not args.recover_volume:
             parser.error("--access-point requires --recover-volume")
         if not args.key_file:
-            parser.error("--key-file is required with --recover-root")
+            parser.error("--key-file is required for recovery")
         try:
             recovery_root = (
                 select_recovery_volume(args.recover_volume, args.access_point)
