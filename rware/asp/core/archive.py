@@ -82,7 +82,7 @@ class ArchiveManifest:
                 "copy_id": self.copy_id,
                 "asp_version": self.asp_version,
                 "entries": tuple(
-                    sorted(self.entries, key=lambda entry: (entry.role.value, entry.path))
+                    sorted(self.entries, key=lambda entry: entry.path)
                 ),
             },
         )
