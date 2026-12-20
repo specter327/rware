@@ -1,7 +1,7 @@
 """Platform-independent ASP core."""
 from .classifier import classify_entry
 from .manifests import (
-    ArtifactManifest, ArtifactRole, BuildArtifactRecord, BuildRecord, BuildState, CompatibilityContract,
+    ArtifactManifest, ArtifactRole, BuildArtifactRecord, BuildRecord, BuildState, CompatibilityContract, ManifestSignatureEvidence,
     PairArtifactReference, PairManifest, transition_build, validate_pair_manifests,
     validate_pair_compatibility,
 )
@@ -18,7 +18,7 @@ __all__ = [
     "classify_entry", "classify_volume", "normalize_storage_snapshot",
     "StorageNormalizationResult", "SCHEMA_VERSION", "document_to_json",
     "parse_document", "ArtifactManifest", "ArtifactRole", "BuildRecord",
-    "BuildState", "BuildArtifactRecord", "PairArtifactReference", "PairManifest", "transition_build",
+    "BuildState", "BuildArtifactRecord", "ManifestSignatureEvidence", "PairArtifactReference", "PairManifest", "transition_build",
     "validate_pair_manifests", "CompatibilityContract",
     "validate_pair_compatibility", "RecoveryCompatibility",
     "SecuredFileMetadata", "validate_file_metadata", "JsonlBuildRegistry",
