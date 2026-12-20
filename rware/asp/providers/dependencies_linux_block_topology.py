@@ -192,14 +192,23 @@ class LinuxBlockTopologyDependencyProvider:
 
         issues = []
         evidences = []
+        mounts_by_id = {}
+        for mount in snapshot.mount_observations:
+            if mount.mount_id in mounts_by_id:
+                issues.append(f"DUPLICATE_MOUNT_ID:{mount.mount_id}")
+            else:
+                mounts_by_id[mount.mount_id] = mount
         for volume in snapshot.volumes:
-            mounts = [
-                mount for mount in snapshot.mount_observations
-                if mount.device_id in {
-                    item.device_id for item in snapshot.mount_observations
-                    if item.mount_id in volume.mount_ids
-                }
+            volume_mounts = [
+                mounts_by_id[mount_id]
+                for mount_id in volume.mount_ids
+                if mount_id in mounts_by_id
             ]
+            if not volume.mount_ids or len(volume_mounts) != len(volume.mount_ids):
+                issues.append(f"VOLUME_MOUNT_RELATIONS_INCOMPLETE:{volume.volume_id}")
+            if any(item.device_id != volume.native_identity for item in volume_mounts):
+                issues.append(f"VOLUME_MOUNT_DEVICE_ID_CONFLICT:{volume.volume_id}")
+            mounts = volume_mounts
             fs_types = {item.filesystem_type.casefold() for item in mounts}
             source = EvidenceSource(
                 provider_id=self.provider_id,
