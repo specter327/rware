@@ -15,6 +15,8 @@ def _exclusive_file_lock(path: Path) -> Iterator[None]:
     flags = os.O_CREAT | os.O_RDWR
     if hasattr(os, "O_NOFOLLOW"):
         flags |= os.O_NOFOLLOW
+    if path.is_symlink():
+        raise ValueError("registry lock must not be a symbolic link")
     descriptor = os.open(path, flags, 0o600)
     try:
         if not stat.S_ISREG(os.fstat(descriptor).st_mode):
@@ -57,10 +59,10 @@ class ProcessSafeJsonlBuildRegistry(JsonlBuildRegistry):
 
     def __init__(self, path: str | os.PathLike[str]) -> None:
         absolute_path = Path(path).absolute()
-        super().__init__(absolute_path)
+        absolute_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         self._lock_path = absolute_path.with_name(absolute_path.name + ".lock")
         with _REGISTRY_LOCK, _exclusive_file_lock(self._lock_path):
-            self._refresh()
+            super().__init__(absolute_path)
 
     def _refresh(self) -> None:
         self._records.clear()
