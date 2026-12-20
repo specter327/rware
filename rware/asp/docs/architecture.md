@@ -108,3 +108,6 @@ La CI de ASP será independiente de las pruebas existentes de rware y no se cons
 
 Los cambios de código deben superar las pruebas obligatorias de su ámbito antes de considerarse validados. Los cambios documentales podrán ejecutar validaciones documentales mientras los componentes funcionales correspondientes aún no existan.
 
+## 9. Ciclo de vida y validación de perfiles
+
+La identidad, versionado inmutable, selección, baseline, detección de desviaciones y revalidación de perfiles se rigen por [Ciclo de vida de perfiles y control de desviaciones](profile-lifecycle-and-drift.md). La arquitectura debe mantener separada la plataforma observada del perfil validado y no permitir que un cambio de entorno amplíe automáticamente el ámbito elegible.
