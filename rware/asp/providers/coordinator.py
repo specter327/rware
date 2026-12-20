@@ -187,6 +187,7 @@ def native_dependency_coordinator() -> PlatformDependencyCoordinator:
         from .dependencies_linux_identity import LinuxIdentityDependencyProvider
         from .dependencies_linux_operational import LinuxOperationalDependencyProvider
         from .dependencies_linux_remote_storage import LinuxRemoteStorageDependencyProvider
+        from .dependencies_linux_overlay_storage import LinuxOverlayStorageDependencyProvider
 
         return PlatformDependencyCoordinator(
             LinuxStorageProvider(),
@@ -197,6 +198,7 @@ def native_dependency_coordinator() -> PlatformDependencyCoordinator:
                 LinuxOperationalDependencyProvider(),
                 LinuxIdentityDependencyProvider(),
                 LinuxRemoteStorageDependencyProvider(),
+                LinuxOverlayStorageDependencyProvider(),
             ),
         )
     if sys.platform == "win32":
