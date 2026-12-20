@@ -401,3 +401,22 @@ La implementación de referencia independiente `tests/asp_cj1_reference.mjs` rep
 **Límite normativo:** ASP-CJ1 es un perfil propio y versionado, no una declaración de conformidad con RFC 8785/JCS. Su uso para firmas queda condicionado a que el formato del manifiesto identifique explícitamente este perfil. No se deben firmar manifiestos usando una canonicalización implícita o distinta.
 
 La elección de algoritmo/formato de firma y la política de claves de fabricante permanecen pendientes. La serialización general de inventarios ASP no sustituye ASP-CJ1 ni debe reutilizarse como bytes firmables sin declarar el perfil.
+
+
+## 23. Validación del inventario físico del archivo
+
+Se amplía el contrato compartido de archivo con `ArchiveFileObservation` y `validate_archive_inventory()`. El verificador recibe observaciones producidas por el escáner privado y comprueba, sin realizar IO, que:
+
+- Cada ruta observada es relativa POSIX y no contiene componentes ambiguos.
+- No hay rutas duplicadas.
+- Todas las entradas file-like observadas son archivos regulares; enlaces simbólicos y entradas especiales bloquean la validación.
+- El conjunto de rutas observadas coincide exactamente con las cinco rutas declaradas por `ArchiveManifest`: no se aceptan archivos ausentes ni archivos adicionales.
+- Para cada ruta coinciden exactamente rol, tamaño y digest SHA-256.
+
+El escáner debe enumerar todos los archivos, enlaces y entradas especiales del directorio de archivo; las carpetas contenedoras no se incluyen como observaciones. Los archivos no declarados se representan con rol `None` para que el validador pueda rechazarlos como contenido adicional. Los enlaces y entradas especiales se representan sin tamaño, digest ni rol.
+
+Este contrato no lee archivos, calcula hashes, resuelve enlaces ni autentica la fuente de las observaciones. ASP-B privado debe producirlas a partir de una exploración física segura, calcular SHA-256 sobre los bytes reales y volver a explorar el directorio después de publicarlo. La validación de inventario es una condición necesaria, no suficiente, para `READY`.
+
+La publicación sigue siendo responsabilidad exclusiva del componente privado: staging aislado por `build_id`, destino inexistente, publicación atómica no-overwrite del directorio completo en el mismo volumen, verificación posterior del destino y solo entonces transición persistida a `READY`. Si no existe una primitiva segura de publicación atómica en el entorno, el proceso debe fallar cerrado; no se permite publicar ASP-X y ASP-R por separado ni recurrir a una secuencia de copias visibles parcialmente.
+
+Las pruebas del contrato cubren inventario exacto, rutas ausentes/adicionales/duplicadas, discrepancias de rol/tamaño/digest, enlaces simbólicos y entradas no regulares. No simulan una publicación física ni sustituyen las pruebas nativas del ASP-B privado.
