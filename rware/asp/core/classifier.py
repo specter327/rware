@@ -11,7 +11,9 @@ DEPENDENCY_EVIDENCE_CODE = "ENTRY_SYSTEM_DEPENDENCY_ASSESSED"
 
 
 def _fact(entry, evidences, code, field):
-    for item in evidences:
+    values = {
+        item.details[field]
+        for item in evidences
         if (
             item.evidence_id in entry.evidence_ids
             and item.subject_type == "ENTRY"
@@ -20,9 +22,11 @@ def _fact(entry, evidences, code, field):
             and item.outcome is EvidenceOutcome.CONFIRMED
             and item.confidence is EvidenceConfidence.HIGH
             and item.details.get(field) in (True, False)
-        ):
-            return item.details[field]
-    return None
+        )
+    }
+    if len(values) != 1:
+        return None
+    return next(iter(values))
 
 
 def classify_entry(entry, evidences=()):
