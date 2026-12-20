@@ -369,6 +369,7 @@ def test_archive_manifest_digest_must_be_sha256():
             artifacts=build_artifacts(include_manifest_digests=True),
             pair_manifest_digest="e" * 64,
             archive_manifest_digest="not-a-digest",
+            signature_evidence=signature_evidence(),
         )
 
 
