@@ -212,17 +212,17 @@ class BuildCoordinator:
             updated_at=now,
         )
         self.registry.create(record)
-        _private_directory(self.archive_root)
-        staging_root = self.archive_root / ".staging"
-        _private_directory(staging_root)
-        build_root = staging_root / request.build_id
-        build_root.mkdir(mode=0o700)
-        output_root = build_root / "output"
-        output_root.mkdir(mode=0o700)
-        package_root = build_root / "package"
-        package_root.mkdir(mode=0o700)
         destination = self.archive_root / request.copy_id
         try:
+            _private_directory(self.archive_root)
+            staging_root = self.archive_root / ".staging"
+            _private_directory(staging_root)
+            build_root = staging_root / request.build_id
+            build_root.mkdir(mode=0o700)
+            output_root = build_root / "output"
+            output_root.mkdir(mode=0o700)
+            package_root = build_root / "package"
+            package_root.mkdir(mode=0o700)
             self.registry.transition(
                 request.build_id, BuildState.PREPARING, datetime.now(timezone.utc),
             )
@@ -352,7 +352,6 @@ class BuildCoordinator:
                     raise BuildPipelineError("packaged artifact differs from verified build output")
             manifest_directory = package_root / "manifests"
             manifest_directory.mkdir(mode=0o700)
-            _write_exclusive(manifest_directory / binary_names[ArtifactRole.ASP_X] .replace(".exe", "") + ".json", b"") if False else None
             _write_exclusive(manifest_directory / "aspx.json", artifact_envelopes[ArtifactRole.ASP_X])
             _write_exclusive(manifest_directory / "aspr.json", artifact_envelopes[ArtifactRole.ASP_R])
             _write_exclusive(manifest_directory / "pair.json", pair_envelope)
@@ -373,6 +372,7 @@ class BuildCoordinator:
             publish_archive(
                 package_root, destination, manifest=archive_manifest, roles=roles,
             )
+            shutil.rmtree(build_root)
             return self.registry.transition(
                 request.build_id,
                 BuildState.READY,
