@@ -300,3 +300,41 @@ def test_btrfs_provider_detects_member_device_size_change():
 
     assert not result.complete
     assert any("BTRFS_TOPOLOGY_CHANGED_DURING_ASSESSMENT" in item for item in result.issues)
+
+
+def test_btrfs_provider_rejects_device_replacement_in_progress():
+    snapshot = _snapshot()
+    status = (
+        {
+            **DEVICES["device_status"][0],
+            "replace_target": True,
+        },
+        DEVICES["device_status"][1],
+    )
+    result = _provider(
+        snapshot, devices={
+            "devices": DEVICES["devices"], "device_status": status,
+        },
+    ).assess(snapshot, RUN, PROFILE, NOW)
+
+    assert not result.complete
+    assert any("BTRFS_MOUNT_ASSESSMENT_FAILED" in item for item in result.issues)
+
+
+def test_btrfs_provider_rejects_seed_device_from_another_filesystem():
+    snapshot = _snapshot()
+    status = (
+        DEVICES["device_status"][0],
+        {
+            **DEVICES["device_status"][1],
+            "fsid": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+        },
+    )
+    result = _provider(
+        snapshot, devices={
+            "devices": DEVICES["devices"], "device_status": status,
+        },
+    ).assess(snapshot, RUN, PROFILE, NOW)
+
+    assert not result.complete
+    assert any("BTRFS_MOUNT_ASSESSMENT_FAILED" in item for item in result.issues)
