@@ -171,3 +171,39 @@ def test_recovery_discovers_nested_directories_on_filesystems_without_inode_ids(
         tmp_path, key="test-base64-key", manager_factory=key_manager,
     )
     assert report.candidates == (encrypted,)
+
+def test_aspr_cli_performs_real_fscryptography_round_trip(tmp_path, capsys):
+    import fscryptography
+
+    from rware.asp.recovery_cli import run_recovery_cli
+
+    root = tmp_path / "recovery"
+    root.mkdir()
+    original = root / "document.bin"
+    expected = b"ASP-R CLI end-to-end integration" * 128
+    original.write_bytes(expected)
+
+    key = fscryptography.key.generate()
+    key_file = tmp_path / "recovery.key"
+    key_file.write_text(key + "\\n", encoding="ascii")
+    if os.name == "posix":
+        key_file.chmod(0o600)
+
+    with fscryptography.Manager(key=key, suffix="fscrypt") as manager:
+        encrypted = manager.file.encrypt.replace(original)
+
+    assert encrypted.exists()
+    assert not original.exists()
+
+    result = run_recovery_cli([
+        "--recover-root", str(root),
+        "--key-file", str(key_file),
+        "--yes",
+    ])
+
+    output = capsys.readouterr()
+    assert result == 0
+    assert "Archivos recuperados: 1" in output.out
+    assert original.read_bytes() == expected
+    assert not encrypted.exists()
+
