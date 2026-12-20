@@ -262,3 +262,7 @@ El contrato se considera implementado cuando:
 - [Ciclo de vida de perfiles](profile-lifecycle-and-drift.md): soporte y drift.
 - [Fabricación](manufacturing.md) y [ASP-B](builder.md): producción, validación y archivo.
 - [CI y pruebas](ci-testing.md): matrices y conformidad.
+
+## Manifiestos y metadatos de fabricación
+
+La identidad de artefactos, pareja, `copy_id`, firmas, hashes, metadatos incorporados en archivos y registro privado se rige por [Manifiestos y metadatos de fabricación](manifests-and-build-metadata.md). La matriz de compatibilidad debe validar esos campos antes y después de fabricar.
