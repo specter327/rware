@@ -5,6 +5,8 @@ from datetime import datetime
 from enum import Enum
 import re
 
+from .canonical import canonical_manifest_bytes, manifest_sha256
+
 
 class ManifestValue(str, Enum):
     def __str__(self) -> str:
@@ -113,6 +115,18 @@ class ArtifactManifest:
         _aware_datetime(self.created_at, "created_at")
         _digest(self.digest_algorithm, self.artifact_digest)
 
+    def canonical_bytes(self) -> bytes:
+        return canonical_manifest_bytes(
+            "ASP_ARTIFACT_MANIFEST",
+            {name: getattr(self, name) for name in self.__dataclass_fields__},
+        )
+
+    def manifest_sha256(self) -> str:
+        return manifest_sha256(
+            "ASP_ARTIFACT_MANIFEST",
+            {name: getattr(self, name) for name in self.__dataclass_fields__},
+        )
+
 
 @dataclass(frozen=True, slots=True)
 class PairArtifactReference:
@@ -173,6 +187,18 @@ class PairManifest:
         targets = {(item.target_platform, item.target_architecture) for item in self.artifacts}
         if len(targets) != 1:
             raise ValueError("pair artifacts must target the same platform and architecture")
+
+    def canonical_bytes(self) -> bytes:
+        return canonical_manifest_bytes(
+            "ASP_PAIR_MANIFEST",
+            {name: getattr(self, name) for name in self.__dataclass_fields__},
+        )
+
+    def manifest_sha256(self) -> str:
+        return manifest_sha256(
+            "ASP_PAIR_MANIFEST",
+            {name: getattr(self, name) for name in self.__dataclass_fields__},
+        )
 
 
 @dataclass(frozen=True, slots=True)
