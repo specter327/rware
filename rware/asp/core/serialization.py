@@ -34,6 +34,34 @@ def document_to_json(run_id: str, **records: Any) -> str:
     return json.dumps(document, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
 
 
+def inventory_document_to_json(
+    run_id: str,
+    *,
+    kind: str,
+    profile_id: str,
+    scope: Mapping[str, Any],
+    complete: bool,
+    **records: Any,
+) -> str:
+    if kind not in {"DIRECTORY", "PLATFORM"}:
+        raise ValueError("inventory kind must be DIRECTORY or PLATFORM")
+    if not isinstance(profile_id, str) or not profile_id.strip():
+        raise ValueError("profile_id must be a non-empty string")
+    if not isinstance(scope, Mapping):
+        raise ValueError("inventory scope must be a mapping")
+    if not isinstance(complete, bool):
+        raise ValueError("inventory complete must be bool")
+    if "inventory" in records:
+        raise ValueError("inventory metadata is reserved")
+    metadata = {
+        "kind": kind,
+        "profile_id": profile_id,
+        "scope": _encode(scope),
+        "complete": complete,
+    }
+    return document_to_json(run_id, inventory=metadata, **records)
+
+
 def parse_document(payload: str) -> dict[str, Any]:
     try:
         document = json.loads(payload)
