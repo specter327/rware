@@ -197,3 +197,50 @@ def test_overlay_provider_rejects_non_linux_snapshot():
     )
     with pytest.raises(OSError):
         LinuxOverlayStorageDependencyProvider().assess(snapshot, RUN, PROFILE)
+
+
+def test_overlay_provider_rejects_stacked_mount_ids_even_on_same_volume():
+    snapshot = _snapshot()
+    stacked = _mount(14, "8:1", "/data", "ext4")
+    data_volume = snapshot.volumes[0]
+    updated_data_volume = VolumeObservation(
+        volume_id=data_volume.volume_id,
+        native_identity=data_volume.native_identity,
+        identity_stability=data_volume.identity_stability,
+        access_points=data_volume.access_points,
+        filesystem_type=data_volume.filesystem_type,
+        source=data_volume.source, role=data_volume.role,
+        inspection_status=data_volume.inspection_status,
+        mount_ids=(10, 14), parent_mount_ids=(1, 1),
+        is_pseudo_filesystem=data_volume.is_pseudo_filesystem,
+    )
+    snapshot = StorageSnapshot(
+        provider_id=snapshot.provider_id, platform=snapshot.platform,
+        architecture=snapshot.architecture,
+        volumes=(updated_data_volume, snapshot.volumes[1]),
+        mount_observations=snapshot.mount_observations + (stacked,),
+        complete=True,
+    )
+    result = LinuxOverlayStorageDependencyProvider().assess(snapshot, RUN, PROFILE)
+
+    assert not result.complete
+    assert any("OVERLAY_BACKING_UNRESOLVED" in item for item in result.issues)
+
+
+def test_overlay_provider_correlates_datadir_layers():
+    snapshot = _snapshot(
+        overlay_options=(
+            "rw", "lowerdir=/data/lower", "upperdir=/data/upper",
+            "workdir=/data/work", "datadir=/data/data-a:/data/data-b",
+        ),
+    )
+    result = LinuxOverlayStorageDependencyProvider().assess(snapshot, RUN, PROFILE)
+
+    assert result.complete
+    evidence = next(
+        item for item in result.evidences
+        if item.code == "VOLUME_OVERLAY_BACKING_RELATIONS_ASSESSED"
+    )
+    assert [item["path"] for item in evidence.details["relationships"]["datadir"]] == [
+        "/data/data-a", "/data/data-b",
+    ]
