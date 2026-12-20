@@ -71,17 +71,28 @@ class Ed25519TrustStoreVerifier:
         supplied = Path(path).expanduser().absolute()
         if not isinstance(expected_sha256, str) or not re.fullmatch(r"[0-9a-f]{64}", expected_sha256):
             raise TrustStoreError("expected_sha256 must be a lowercase SHA-256 digest")
-        if supplied.is_symlink():
-            raise TrustStoreError("trust store must not be a symbolic link")
+        flags = os.O_RDONLY
+        if hasattr(os, "O_NOFOLLOW"):
+            flags |= os.O_NOFOLLOW
         try:
-            metadata = supplied.stat(follow_symlinks=False)
+            descriptor = os.open(supplied, flags)
         except OSError as exc:
-            raise TrustStoreError("trust store cannot be inspected") from exc
-        if not stat.S_ISREG(metadata.st_mode):
-            raise TrustStoreError("trust store must be a regular file")
-        if os.name != "nt" and stat.S_IMODE(metadata.st_mode) & 0o022:
-            raise TrustStoreError("trust store must not be writable by group or other users")
-        raw = supplied.read_bytes()
+            raise TrustStoreError("trust store cannot be opened safely") from exc
+        try:
+            metadata = os.fstat(descriptor)
+            if not stat.S_ISREG(metadata.st_mode):
+                raise TrustStoreError("trust store must be a regular file")
+            if os.name != "nt" and stat.S_IMODE(metadata.st_mode) & 0o022:
+                raise TrustStoreError("trust store must not be writable by group or other users")
+            chunks = []
+            while True:
+                chunk = os.read(descriptor, 1024 * 1024)
+                if not chunk:
+                    break
+                chunks.append(chunk)
+            raw = b"".join(chunks)
+        finally:
+            os.close(descriptor)
         if hashlib.sha256(raw).hexdigest() != expected_sha256:
             raise TrustStoreError("trust store digest does not match the independently supplied pin")
         try:
