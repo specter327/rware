@@ -53,7 +53,7 @@ def canonical_manifest_bytes(manifest_type: str, payload: Any) -> bytes:
         raise TypeError("manifest payload must be a mapping")
     if "manifest_type" in payload:
         raise ValueError("manifest_type is reserved by the canonical profile")
-    document = {"manifest_type": manifest_type, **payload}
+    document = {"canonicalization_profile": "ASP-CJ1", "manifest_type": manifest_type, **payload}
     return canonical_json_bytes(document)
 
 
