@@ -315,3 +315,6 @@ Se implementó `JsonlBuildRegistry` como registro privado inicial basado en even
 Estas implementaciones no incorporan todavía canonicalización firmable, firma digital, cálculo de digest sobre ejecutables reales, metadatos binarios integrados en fscryptography ni un proceso de fabricación ASP-B completo.
 
 El registro utiliza eventos con `schema_version` explícito y rechaza la reutilización de `pair_id` o `copy_id`, incluso después de reabrir el historial. La versión del esquema del manifiesto individual y de pareja también se valida contra `CompatibilityContract`.
+
+
+Los registros de fabricación también conservan los dos `artifact_id`, sus tamaños y digests, los digests de los manifiestos individuales y el digest del manifiesto de pareja. La transición a `BUILT` exige ambos artefactos; la transición a `VERIFIED` exige además los manifiestos y el digest de pareja. Por ello, el estado `READY` no puede construirse a partir de un registro que carezca de identidad e integridad declarada para ambos binarios.
