@@ -8,7 +8,7 @@ from rware.asp.core.file_metadata import (
     SecuredFileMetadata,
     validate_file_metadata,
 )
-from rware.asp.core.manifests import BuildRecord, BuildState
+from rware.asp.core.manifests import ArtifactRole, BuildArtifactRecord, BuildRecord, BuildState
 from rware.asp.core.build_registry import JsonlBuildRegistry
 
 NOW = datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc)
@@ -92,6 +92,20 @@ def test_recovery_contract_rejects_invalid_version():
         expected(asp_version=True)
 
 
+
+def build_artifacts(include_manifest_digests=False):
+    return (
+        BuildArtifactRecord(
+            "artifact-x", ArtifactRole.ASP_X, 1024, "sha256", "a" * 64,
+            "c" * 64 if include_manifest_digests else None,
+        ),
+        BuildArtifactRecord(
+            "artifact-r", ArtifactRole.ASP_R, 2048, "sha256", "b" * 64,
+            "d" * 64 if include_manifest_digests else None,
+        ),
+    )
+
+
 def test_registry_persists_creation_and_transitions(tmp_path):
     path = tmp_path / "private" / "builds.jsonl"
     registry = JsonlBuildRegistry(path)
@@ -103,11 +117,17 @@ def test_registry_persists_creation_and_transitions(tmp_path):
     )
     built = registry.transition(
         "build-1", BuildState.BUILT, NOW + timedelta(seconds=2),
+        artifacts=build_artifacts(),
     )
-    assert built.state is BuildState.BUILT
+    verified = registry.transition(
+        "build-1", BuildState.VERIFIED, NOW + timedelta(seconds=3),
+        artifacts=build_artifacts(include_manifest_digests=True),
+        pair_manifest_digest="e" * 64,
+    )
+    assert verified.state is BuildState.VERIFIED
 
     reopened = JsonlBuildRegistry(path)
-    assert reopened.get("build-1") == built
+    assert reopened.get("build-1") == verified
     assert len(reopened.records()) == 1
     assert preparing.state is BuildState.PREPARING
 
