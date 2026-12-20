@@ -28,7 +28,7 @@ class ExecutionParametersInterface:
     def __post_init__(self) -> None:
         if self.application not in {"aspx", "aspr"}:
             raise ValueError("application must be 'aspx' or 'aspr'")
-        if self.operation not in {"generate-key", "inventory", "recover"}:
+        if self.operation not in {"generate-key", "inventory", "platform-inventory", "recover"}:
             raise ValueError("unsupported execution operation")
         if not isinstance(self.apply, bool):
             raise TypeError("apply must be bool")
