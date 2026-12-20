@@ -567,7 +567,7 @@ class LinuxBtrfsDependencyProvider:
 
         by_volume = {}
         for mount_id, item in mount_results.items():
-            if "error" not in item:
+            if item["volume_id"] is not None:
                 by_volume.setdefault(item["volume_id"], []).append(item)
 
         # Relations are emitted only when the referenced subvolume is itself observed.
@@ -576,7 +576,61 @@ class LinuxBtrfsDependencyProvider:
             if "error" not in record:
                 records_by_fsid.setdefault(record["fsid"], []).append(record)
 
-        for volume_id, records in sorted(by_volume.items()):
+        for volume_id, volume_mount_results in sorted(by_volume.items()):
+            records = [
+                item for item in volume_mount_results
+                if "error" not in item
+            ]
+            failed_mount_ids = sorted(
+                mount_id
+                for mount_id, item in zip(
+                    (
+                        mount.mount_id
+                        for mount in btrfs_mounts
+                        if mount_to_volume.get(mount.mount_id) == volume_id
+                    ),
+                    volume_mount_results,
+                )
+                if "error" in item
+            )
+            if not records:
+                evidences.append(EvidenceRecord(
+                    run_id=run_id, evidence_id=uuid4().hex,
+                    subject_type="VOLUME", subject_id=volume_id,
+                    code="VOLUME_BTRFS_TOPOLOGY_ASSESSED",
+                    outcome=EvidenceOutcome.INCONCLUSIVE,
+                    confidence=EvidenceConfidence.UNASSESSED,
+                    source=source, observed_at=observed_at, profile_id=profile_id,
+                    details={
+                        "complete": False,
+                        "mount_ids": sorted(
+                            mount.mount_id
+                            for mount in btrfs_mounts
+                            if mount_to_volume.get(mount.mount_id) == volume_id
+                        ),
+                        "failed_mount_ids": failed_mount_ids,
+                        "filesystem_uuid": None,
+                        "device_count": 0,
+                        "devices": [],
+                        "device_status": [],
+                        "device_ids": [],
+                        "mounted_subvolume_count": 0,
+                        "mounted_subvolumes": [],
+                        "observed_subvolume_relationships": [],
+                        "subvolume_inventory_exhaustive": False,
+                        "block_devices_are_not_subvolumes": True,
+                    },
+                    limitations=(
+                        "Btrfs mount assessment failed before filesystem topology could be established",
+                    ) + tuple(
+                        issue for issue in issues
+                        if any(
+                            issue.startswith(f"BTRFS_MOUNT_ASSESSMENT_FAILED:{mount_id}:")
+                            for mount_id in failed_mount_ids
+                        )
+                    ),
+                ))
+                continue
             fsids = {item["fsid"] for item in records}
             if len(fsids) != 1:
                 issues.append(f"BTRFS_VOLUME_SPANS_MULTIPLE_FILESYSTEMS:{volume_id}")
@@ -604,7 +658,11 @@ class LinuxBtrfsDependencyProvider:
                         "source_treeid": snapshot_parent["treeid"],
                     })
             devices = records[0]["devices"]
-            complete = not issues and snapshot.complete is True
+            complete = (
+                not issues
+                and snapshot.complete is True
+                and not failed_mount_ids
+            )
             evidences.append(EvidenceRecord(
                 run_id=run_id, evidence_id=uuid4().hex,
                 subject_type="VOLUME", subject_id=volume_id,
@@ -614,7 +672,12 @@ class LinuxBtrfsDependencyProvider:
                 source=source, observed_at=observed_at, profile_id=profile_id,
                 details={
                     "complete": complete,
-                    "mount_ids": sorted(item["subvolume"]["mount_id"] for item in records),
+                    "mount_ids": sorted(
+                        mount.mount_id
+                        for mount in btrfs_mounts
+                        if mount_to_volume.get(mount.mount_id) == volume_id
+                    ),
+                    "failed_mount_ids": failed_mount_ids,
                     "filesystem_uuid": next(iter(fsids)),
                     "device_count": len(devices),
                     "devices": devices,
