@@ -241,13 +241,9 @@ class LinuxBtrfsDependencyProvider:
                 or replace_target not in {"0", "1"}
             ):
                 raise OSError("Btrfs device status attributes are invalid")
-            device_fsid_path = os.path.join(base, "fsid")
-            device_fsid = (
-                self._read_text(device_fsid_path)
-                if self._path_exists(device_fsid_path) else None
-            )
-            if device_fsid is not None:
-                device_fsid = str(UUID(device_fsid))
+            device_fsid = str(UUID(self._read_text(os.path.join(base, "fsid"))))
+            if device_fsid != fsid:
+                raise OSError("Btrfs device belongs to a different filesystem UUID")
             device_status.append({
                 "devid": int(devid),
                 "missing": missing == "1",
@@ -405,7 +401,7 @@ class LinuxBtrfsDependencyProvider:
                     item.get("missing") is not False
                     or item.get("in_fs_metadata") is not True
                     or item.get("replace_target") is not False
-                    or item.get("fsid") not in (None, fs_info["fsid"])
+                    or item.get("fsid") != fs_info["fsid"]
                     for item in device_status
                 ):
                     raise ValueError("Btrfs reports a missing, replacing, unregistered or seed device")
@@ -435,8 +431,7 @@ class LinuxBtrfsDependencyProvider:
                         or type(item.get("missing")) is not bool
                         or type(item.get("in_fs_metadata")) is not bool
                         or type(item.get("replace_target")) is not bool
-                        or item.get("fsid") is not None
-                        and item.get("fsid") != fs_info["fsid"]
+                        or item.get("fsid") != fs_info["fsid"]
                     ):
                         raise ValueError("Btrfs device status record is invalid")
                     status_ids.append(item["devid"])
