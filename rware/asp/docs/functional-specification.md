@@ -209,3 +209,7 @@ Ninguna decisión técnica pendiente debe interpretarse como autorización para 
 ## 10. Perfiles y desviaciones del entorno
 
 La selección del perfil, el baseline técnico, la detección de drift y los estados de revalidación son requisitos transversales. ASP-X debe pausar los ámbitos afectados ante evidencia obsoleta, contradicción o entorno no soportado. ASP-R no depende del perfil actual para la compatibilidad criptográfica histórica, pero mantiene los límites de recorrido y seguridad del entorno. Véase [Ciclo de vida de perfiles y control de desviaciones](profile-lifecycle-and-drift.md).
+
+## 11. Compatibilidad y recuperación histórica
+
+Cada pareja distribuible debe compartir versión ASP y `copy_id`. ASP-X solo opera con las dependencias y perfiles aprobados para su versión. ASP-R debe reconocer y verificar formatos declarados y recuperar con la pareja histórica exacta, sin requerir licencia vigente de ASP-X ni el registro privado del fabricante. Las reglas detalladas están en [Contrato de compatibilidad entre versiones y componentes](version-compatibility.md).
