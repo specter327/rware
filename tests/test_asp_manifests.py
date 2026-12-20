@@ -446,3 +446,28 @@ def test_verified_build_rejects_signature_receipt_from_future():
             pair_manifest_digest="e" * 64,
             signature_evidence=future_receipts,
         )
+
+
+
+def test_artifact_manifest_canonical_bytes_and_digest_are_stable():
+    item = artifact(ArtifactRole.ASP_X, "artifact-x", DIGEST_X)
+    equivalent_time = replace(
+        item,
+        created_at=NOW.astimezone(timezone(timedelta(hours=-5))),
+    )
+    assert item.canonical_bytes() == equivalent_time.canonical_bytes()
+    assert item.manifest_sha256() == equivalent_time.manifest_sha256()
+    assert len(item.manifest_sha256()) == 64
+
+
+def test_pair_manifest_canonicalizes_artifact_order_and_timezone():
+    x = artifact(ArtifactRole.ASP_X, "artifact-x", DIGEST_X)
+    r = artifact(ArtifactRole.ASP_R, "artifact-r", DIGEST_R)
+    pair = pair_manifest(x, r)
+    reordered = replace(
+        pair,
+        artifacts=tuple(reversed(pair.artifacts)),
+        created_at=NOW.astimezone(timezone(timedelta(hours=2))),
+    )
+    assert pair.canonical_bytes() == reordered.canonical_bytes()
+    assert pair.manifest_sha256() == reordered.manifest_sha256()
