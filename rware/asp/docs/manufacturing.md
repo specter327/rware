@@ -123,3 +123,7 @@ Quedan por especificar:
 - Tratamiento de reintentos y fabricaciones fallidas.
 - Mecanismo de delegación a entornos nativos.
 - Procedimiento de entrega y confirmación de recepción.
+
+## 11. Validación de compatibilidad de la pareja
+
+Antes de marcar una pareja como disponible, ASP-B debe verificar la identidad exacta de ASP-X y ASP-R, versión ASP, `copy_id`, formato, esquemas, proveedores, perfiles, dependencia criptográfica, hashes finales y pruebas de recuperación. Una pareja incoherente o incompleta no puede archivarse como distribuible. La matriz normativa se define en [Contrato de compatibilidad entre versiones y componentes](version-compatibility.md).
