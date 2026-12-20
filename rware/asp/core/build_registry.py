@@ -8,11 +8,11 @@ from pathlib import Path
 import threading
 from typing import Iterator
 
-from .manifests import ArtifactRole, BuildArtifactRecord, BuildRecord, BuildState, transition_build
+from .manifests import (\n    ArtifactRole, BuildArtifactRecord, BuildRecord, BuildState,\n    ManifestSignatureEvidence, transition_build,\n)
 
 
 _REGISTRY_LOCK = threading.RLock()
-REGISTRY_SCHEMA_VERSION = 2
+REGISTRY_SCHEMA_VERSION = 3
 _RECORD_FIELDS = {
     "build_id", "pair_id", "copy_id", "asp_version", "target_platform",
     "target_architecture", "state", "created_at", "updated_at", "failure_reason",
@@ -51,6 +51,19 @@ def _record_to_dict(record: BuildRecord) -> dict[str, object]:
         ],
         "pair_manifest_digest": record.pair_manifest_digest,
         "archive_manifest_digest": record.archive_manifest_digest,
+        "signature_evidence": [
+            {
+                "manifest_id": item.manifest_id,
+                "manifest_digest": item.manifest_digest,
+                "signature_algorithm": item.signature_algorithm,
+                "signature_digest": item.signature_digest,
+                "signing_key_id": item.signing_key_id,
+                "trust_policy_id": item.trust_policy_id,
+                "trust_policy_version": item.trust_policy_version,
+                "verified_at": _timestamp(item.verified_at),
+            }
+            for item in record.signature_evidence
+        ],
     }
 
 
@@ -82,6 +95,19 @@ def _record_from_dict(value: object) -> BuildRecord:
             ),
             pair_manifest_digest=value["pair_manifest_digest"],
             archive_manifest_digest=value["archive_manifest_digest"],
+            signature_evidence=tuple(
+                ManifestSignatureEvidence(
+                    manifest_id=item["manifest_id"],
+                    manifest_digest=item["manifest_digest"],
+                    signature_algorithm=item["signature_algorithm"],
+                    signature_digest=item["signature_digest"],
+                    signing_key_id=item["signing_key_id"],
+                    trust_policy_id=item["trust_policy_id"],
+                    trust_policy_version=item["trust_policy_version"],
+                    verified_at=datetime.fromisoformat(item["verified_at"]),
+                )
+                for item in value["signature_evidence"]
+            ),
         )
     except (TypeError, ValueError, KeyError) as exc:
         raise ValueError("registry contains an invalid build record") from exc
@@ -164,6 +190,11 @@ class JsonlBuildRegistry:
                             if record.archive_manifest_digest != current.archive_manifest_digest
                             else None
                         ),
+                        signature_evidence=(
+                            record.signature_evidence
+                            if record.signature_evidence != current.signature_evidence
+                            else None
+                        ),
                     )
                     if expected != record:
                         raise ValueError(f"invalid state transition at line {line_number}")
@@ -220,6 +251,7 @@ class JsonlBuildRegistry:
         artifacts: tuple[BuildArtifactRecord, ...] | None = None,
         pair_manifest_digest: str | None = None,
         archive_manifest_digest: str | None = None,
+        signature_evidence: tuple[ManifestSignatureEvidence, ...] | None = None,
     ) -> BuildRecord:
         with _REGISTRY_LOCK:
             current = self._records.get(build_id)
@@ -229,6 +261,7 @@ class JsonlBuildRegistry:
                 current, new_state, updated_at, failure_reason,
                 artifacts=artifacts, pair_manifest_digest=pair_manifest_digest,
                 archive_manifest_digest=archive_manifest_digest,
+                signature_evidence=signature_evidence,
             )
             self._append("UPDATED", updated)
             self._records[build_id] = updated
