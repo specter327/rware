@@ -16,6 +16,7 @@ from .storage import classify_volume
 
 @dataclass(frozen=True, slots=True)
 class VolumeAuthorizationDecision:
+    run_id: str
     volume_id: str
     role: VolumeRole
     authorized_for_assurance: bool
@@ -47,12 +48,12 @@ def classify_volume_for_authorization(
     base = classify_volume(volume, records)
     if base.functional_role is VolumeRole.PRIMARY:
         return VolumeAuthorizationDecision(
-            volume.volume_id, VolumeRole.PRIMARY, False,
+            volume.run_id, volume.volume_id, VolumeRole.PRIMARY, False,
             ("PRIMARY_SYSTEM_DEPENDENCY_CONFIRMED",), base.evidence_ids,
         )
     if base.functional_role is not VolumeRole.SECONDARY:
         return VolumeAuthorizationDecision(
-            volume.volume_id, VolumeRole.UNKNOWN, False,
+            volume.run_id, volume.volume_id, VolumeRole.UNKNOWN, False,
             tuple(base.classification_reasons), base.evidence_ids,
         )
 
@@ -98,6 +99,7 @@ def classify_volume_for_authorization(
         )
 
     return VolumeAuthorizationDecision(
+        volume.run_id,
         volume.volume_id,
         VolumeRole.SECONDARY,
         True,
@@ -114,6 +116,7 @@ def entry_is_authorized_for_assurance(
     return (
         isinstance(entry, EntryRecord)
         and isinstance(volume_decision, VolumeAuthorizationDecision)
+        and entry.run_id == volume_decision.run_id
         and entry.volume_id == volume_decision.volume_id
         and volume_decision.authorized_for_assurance
         and volume_decision.role is VolumeRole.SECONDARY
