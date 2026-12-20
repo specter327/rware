@@ -71,7 +71,7 @@ class JsonlBuildRegistry:
     def __init__(self, path: str | os.PathLike[str]) -> None:
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        if self.path.exists() and self.path.is_symlink():
+        if self.path.is_symlink():
             raise ValueError("registry path must not be a symbolic link")
         if os.name != "nt":
             parent_mode = stat.S_IMODE(self.path.parent.stat().st_mode)
