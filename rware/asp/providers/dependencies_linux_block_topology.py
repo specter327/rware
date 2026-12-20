@@ -287,15 +287,92 @@ class LinuxBlockTopologyDependencyProvider:
             evidence_ids.append(evidence.evidence_id)
         return True, tuple(sorted(all_backing_ids)), tuple(evidence_ids)
 
+    @staticmethod
+    def _verified_btrfs_topology(snapshot, volume, mounts, evidences, run_id, profile_id):
+        if not isinstance(evidences, tuple):
+            return False, None
+        provider_id = "asp.dependencies.linux.btrfs"
+        btrfs_mounts = [
+            item for item in snapshot.mount_observations
+            if item.filesystem_type.casefold() == "btrfs"
+        ]
+        scan_records = [
+            item for item in evidences
+            if item.subject_type == "RUN"
+            and item.subject_id == run_id
+            and item.code == "LINUX_BTRFS_TOPOLOGY_SCAN_COMPLETE"
+            and item.source.provider_id == provider_id
+            and item.run_id == run_id
+            and item.profile_id == profile_id
+            and item.outcome is EvidenceOutcome.CONFIRMED
+            and item.confidence is EvidenceConfidence.HIGH
+            and item.details.get("complete") is True
+            and item.details.get("issue_count") == 0
+            and item.details.get("btrfs_mount_count") == len(btrfs_mounts)
+            and item.details.get("resolved_btrfs_mount_count") == len(btrfs_mounts)
+        ]
+        if len(scan_records) != 1:
+            return False, None
+        if any(item.filesystem_type.casefold() != "btrfs" for item in mounts):
+            return False, None
+        mount_ids = sorted(item.mount_id for item in mounts)
+        matches = [
+            item for item in evidences
+            if item.subject_type == "VOLUME"
+            and item.subject_id == volume.volume_id
+            and item.code == "VOLUME_BTRFS_TOPOLOGY_ASSESSED"
+            and item.source.provider_id == provider_id
+            and item.run_id == run_id
+            and item.profile_id == profile_id
+            and item.outcome is EvidenceOutcome.CONFIRMED
+            and item.confidence is EvidenceConfidence.HIGH
+            and item.details.get("complete") is True
+            and item.details.get("mount_ids") == mount_ids
+        ]
+        if len(matches) != 1:
+            return False, None
+        evidence = matches[0]
+        devices = evidence.details.get("devices")
+        device_ids = evidence.details.get("device_ids")
+        if (
+            not isinstance(devices, list)
+            or not devices
+            or not isinstance(device_ids, list)
+            or len(device_ids) != len(devices)
+            or len(set(device_ids)) != len(device_ids)
+            or evidence.details.get("device_count") != len(devices)
+            or sorted(device_ids) != sorted(
+                item.get("device_id") for item in devices
+                if isinstance(item, dict)
+            )
+        ):
+            return False, None
+        for item in devices:
+            if (
+                not isinstance(item, dict)
+                or not isinstance(item.get("device_id"), str)
+                or not item["device_id"].count(":") == 1
+                or not all(part.isdigit() for part in item["device_id"].split(":"))
+            ):
+                return False, None
+        return True, {
+            "filesystem_uuid": evidence.details.get("filesystem_uuid"),
+            "device_ids": tuple(sorted(device_ids)),
+            "evidence_id": evidence.evidence_id,
+        }
+
     def assess_with_evidences(
         self, snapshot, run_id, profile_id, *, evidences, observed_at=None,
     ):
         return self.assess(
             snapshot, run_id, profile_id, observed_at,
-            overlay_evidences=evidences,
+            overlay_evidences=evidences, btrfs_evidences=evidences,
         )
 
-    def assess(self, snapshot, run_id, profile_id, observed_at=None, *, overlay_evidences=()):
+    def assess(
+        self, snapshot, run_id, profile_id, observed_at=None, *,
+        overlay_evidences=(), btrfs_evidences=(),
+    ):
         observed_at = observed_at or datetime.now(timezone.utc)
         self._validate_context(snapshot, run_id, profile_id, observed_at)
 
@@ -382,6 +459,65 @@ class LinuxBlockTopologyDependencyProvider:
                         details={"filesystem_types": sorted(fs_types)},
                         limitations=(
                             "OverlayFS block-topology delegation requires complete, matching backing-path evidence",
+                        ),
+                    ))
+                continue
+            if "btrfs" in fs_types:
+                delegated, btrfs_details = self._verified_btrfs_topology(
+                    snapshot, volume, mounts, btrfs_evidences, run_id, profile_id,
+                )
+                if delegated:
+                    try:
+                        device_graphs = [
+                            {
+                                "device_id": device_id,
+                                "nodes": self._inspect_graph(device_id),
+                            }
+                            for device_id in btrfs_details["device_ids"]
+                        ]
+                    except (OSError, ValueError) as exc:
+                        delegated = False
+                        issues.append(
+                            f"BTRFS_MEMBER_BLOCK_TOPOLOGY_UNRESOLVED:{volume.volume_id}:{type(exc).__name__}"
+                        )
+                if delegated:
+                    evidences.append(EvidenceRecord(
+                        run_id=run_id, evidence_id=uuid4().hex,
+                        subject_type="VOLUME", subject_id=volume.volume_id,
+                        code="VOLUME_BLOCK_TOPOLOGY_DELEGATED_ASSESSED",
+                        outcome=EvidenceOutcome.CONFIRMED,
+                        confidence=EvidenceConfidence.HIGH, source=source,
+                        observed_at=observed_at, profile_id=profile_id,
+                        details={
+                            "filesystem_type": "btrfs",
+                            "filesystem_uuid": btrfs_details["filesystem_uuid"],
+                            "device_ids": list(btrfs_details["device_ids"]),
+                            "device_graphs": device_graphs,
+                            "delegated_provider_id": "asp.dependencies.linux.btrfs",
+                            "btrfs_evidence_id": btrfs_details["evidence_id"],
+                        },
+                        limitations=(
+                            "Btrfs device membership and mounted-subvolume topology were resolved by the dedicated provider",
+                            "block graphs cover each member device but do not enumerate Btrfs data/metadata chunk allocation",
+                            "subvolume topology is not block-device topology and does not establish data-only status",
+                        ),
+                    ))
+                else:
+                    if not any(
+                        item.startswith(f"BTRFS_MEMBER_BLOCK_TOPOLOGY_UNRESOLVED:{volume.volume_id}:")
+                        for item in issues
+                    ):
+                        issues.append(f"BTRFS_TOPOLOGY_NOT_VERIFIED:{volume.volume_id}")
+                    evidences.append(EvidenceRecord(
+                        run_id=run_id, evidence_id=uuid4().hex,
+                        subject_type="VOLUME", subject_id=volume.volume_id,
+                        code="VOLUME_BLOCK_TOPOLOGY_ASSESSED",
+                        outcome=EvidenceOutcome.INCONCLUSIVE,
+                        confidence=EvidenceConfidence.UNASSESSED, source=source,
+                        observed_at=observed_at, profile_id=profile_id,
+                        details={"filesystem_types": sorted(fs_types)},
+                        limitations=(
+                            "Btrfs block topology requires complete device-membership and mounted-subvolume evidence plus member block graphs",
                         ),
                     ))
                 continue
