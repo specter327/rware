@@ -25,6 +25,9 @@ class LinuxBlockTopologyDependencyProvider:
         "9p", "ceph", "ceph-fuse", "glusterfs", "afs", "autofs",
         "fuse.sshfs", "virtiofs",
     })
+    FILESYSTEMS_REQUIRING_UNIMPLEMENTED_TOPOLOGY = frozenset({
+        "btrfs", "zfs", "bcachefs",
+    })
     MAX_NODES = 4096
     MAX_DEPTH = 64
 
@@ -237,6 +240,23 @@ class LinuxBlockTopologyDependencyProvider:
                     observed_at=observed_at, profile_id=profile_id,
                     details={"device_id": volume.native_identity, "mount_mapping_valid": False},
                     limitations=("mount-to-volume identity mapping is incomplete or conflicting",),
+                ))
+                continue
+            if fs_types & self.FILESYSTEMS_REQUIRING_UNIMPLEMENTED_TOPOLOGY:
+                issues.append(
+                    f"FILESYSTEM_TOPOLOGY_REQUIRES_SPECIALIZED_PROVIDER:{volume.volume_id}"
+                )
+                evidences.append(EvidenceRecord(
+                    run_id=run_id, evidence_id=uuid4().hex,
+                    subject_type="VOLUME", subject_id=volume.volume_id,
+                    code="VOLUME_BLOCK_TOPOLOGY_ASSESSED",
+                    outcome=EvidenceOutcome.INCONCLUSIVE,
+                    confidence=EvidenceConfidence.UNASSESSED, source=source,
+                    observed_at=observed_at, profile_id=profile_id,
+                    details={"filesystem_types": sorted(fs_types)},
+                    limitations=(
+                        "multi-device and filesystem-internal topology is not resolved by sysfs block links",
+                    ),
                 ))
                 continue
             if volume.is_pseudo_filesystem or (
