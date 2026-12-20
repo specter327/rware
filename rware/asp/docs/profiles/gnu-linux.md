@@ -330,3 +330,12 @@ La ejecución de pruebas en `ubuntu-latest` no demuestra compatibilidad con toda
 ## 12. Ciclo de vida del perfil y drift
 
 Este perfil debe identificarse mediante una versión inmutable y asociarse a un baseline técnico del entorno observado. Los cambios de distribución, kernel, libc, init, cargador, sistemas de archivos, montajes, namespaces o capacidades de evidencia deben evaluarse según la política de desviaciones; no se permite conservar una clasificación secundaria utilizando evidencia obsoleta. Véase [Ciclo de vida de perfiles y control de desviaciones](../profile-lifecycle-and-drift.md).
+
+
+## 14. Evidencia operacional parcial implementada
+
+El proveedor complementario `LinuxOperationalDependencyProvider` inspecciona configuraciones de unidades systemd disponibles en `/etc/systemd/system` y `/run/systemd/system`, extrae referencias absolutas declaradas por las unidades y correlaciona archivos de swap activos desde `/proc/swaps`. Las referencias resueltas pueden confirmar dependencia primaria del volumen que las contiene.
+
+La implementación es de solo lectura, acotada por cantidad y tamaño de archivos, y emite únicamente evidencia positiva. Una unidad configurada no se interpreta como prueba de que su servicio esté activo. Las referencias que no pueden resolverse se registran como incidencias.
+
+No se evalúan todavía dependencias transitivas en ejecución, inits alternativos, NSS/PAM, la cadena de arranque completa ni capas de almacenamiento. El resultado operacional permanece incompleto y ningún volumen puede clasificarse SECONDARY con esta evidencia. Véase [la especificación operacional](../dependency-evidence-linux-operational.md).
