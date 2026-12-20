@@ -297,7 +297,7 @@ Las pruebas deben ejecutarse en máquinas virtuales, imágenes loopback y árbol
 - Distribuciones y versiones exactas soportadas.
 - Política de identificación del sistema de inicialización y del cargador de arranque.
 - Estrategia para correlacionar mountinfo, psutil e identidades nativas.
-- Tratamiento de Btrfs subvolumes, LVM, RAID, dm-crypt, ZFS y otros volúmenes lógicos cuando se declaren soportados.
+- Tratamiento de Btrfs chunk allocation, LVM, RAID, dm-crypt, ZFS y otros volúmenes lógicos cuando se declaren soportados.
 - Estrategia de identificación de cuentas, homes, sesiones y proveedores NSS.
 - Sistemas de archivos y tipos de montaje admitidos.
 - Catálogo versionado de dependencias, servicios y rutas críticas por distribución.
@@ -378,3 +378,14 @@ No lee sectores ni contenido de filesystem, no activa LVM/RAID, no desbloquea di
 `LinuxOverlayStorageDependencyProvider` interpreta las opciones `lowerdir`, `upperdir`, `workdir` y `datadir` presentes en `mountinfo`. Resuelve cada ruta mediante el punto de montaje observado más específico y conserva los mount IDs y volúmenes correlacionados. La implementación respeta los escapes de delimitadores y rechaza rutas no normalizadas, asociaciones ambiguas y configuraciones upper/work incoherentes.
 
 La evidencia `VOLUME_OVERLAY_BACKING_RELATIONS_ASSESSED` describe relaciones entre el montaje visible y los volúmenes de backing; no inventa relaciones padre-hijo en `VolumeTopology`. Un resultado completo solo confirma la cobertura de las opciones de los montajes overlay observados. No demuestra que el host esté completamente inventariado, no emite `data_only` ni autoriza volúmenes SECONDARY. El proveedor de topología de bloques solo delega la evaluación OverlayFS cuando recibe evidencia confirmada de cada montaje y el recibo global completo del proveedor dedicado; de lo contrario mantiene la clasificación inconclusa. Los volúmenes de backing siguen sujetos a evaluación independiente. Véase [evidencia de backing OverlayFS](../dependency-evidence-linux-overlay-storage.md).
+
+
+## 20. Evidencia parcial de dispositivos y subvolúmenes Btrfs implementada
+
+`LinuxBtrfsDependencyProvider` consulta la información del filesystem y del subvolumen montado mediante los ioctls de solo lectura `BTRFS_IOC_FS_INFO` y `BTRFS_IOC_GET_SUBVOL_INFO`. Correlaciona el FSID con `/sys/fs/btrfs/<FSID>/devices` y `devinfo`, identifica los dispositivos miembros mediante major:minor y comprueba el estado de presencia registrado por el kernel.
+
+La evidencia conserva por separado la pertenencia de dispositivos al filesystem y la identidad de los subvolúmenes montados. Las relaciones `CONTAINED_IN_SUBVOLUME` y `SNAPSHOT_OF` solo se emiten cuando ambos extremos están observados. El inventario no enumera subvolúmenes no montados ni interpreta IDs de subvolumen como dispositivos.
+
+El proveedor revalida FSID, número y tamaño de dispositivos, estado de miembros e identidad estructural de subvolúmenes. No trata un avance normal de generación de transacciones como drift topológico. La topología de bloques delega Btrfs solo cuando existe recibo completo del proveedor y consigue resolver el grafo sysfs de cada miembro.
+
+Esta implementación no enumera la distribución de chunks DATA/METADATA/SYSTEM, perfiles RAID por clase, todos los snapshots ni qgroups. No emite `data_only`, no clasifica SECONDARY y no autoriza volúmenes. Véase [evidencia Btrfs GNU/Linux](../dependency-evidence-linux-btrfs.md).
