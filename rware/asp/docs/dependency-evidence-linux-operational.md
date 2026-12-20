@@ -336,3 +336,17 @@ Se incorpora `LinuxBootStorageDependencyProvider`, que complementa la evidencia 
 - Los errores, UUID/PARTUUID no resueltos, contradicciones y montajes no observados se registran como incidencias. No se generan evidencias negativas ni `data_only`.
 
 La evaluación permanece siempre `complete=False`. No resuelve genéricamente device mapper, LVM, RAID, capas de filesystem, contenido de initramfs, variables EFI ni la cadena efectiva de ejecución del cargador. Ningún volumen puede clasificarse SECONDARY a partir de esta fase.
+
+## 16. Evidencia parcial de identidad y autenticación
+
+Se incorpora `LinuxIdentityDependencyProvider` para inspeccionar fuentes de identidad y autenticación en modo de solo lectura:
+
+- Analiza las bases configuradas en `/etc/nsswitch.conf` y marca proveedores remotos como SSSD, LDAP, winbind y NIS para evaluación adicional.
+- Enumera cuentas mediante la interfaz NSS de Python y correlaciona sus directorios home con los montajes observados.
+- Inspecciona archivos PAM en `/etc/pam.d` y `/etc/pam.conf`, sigue inclusiones explícitas y registra módulos observados; las rutas absolutas de módulos se correlacionan con volúmenes.
+- Inspecciona configuración presente de SSSD, LDAP, nslcd, Kerberos, Samba, pam_mount y automount, además del estado persistente convencional de servicios de identidad.
+- Correlaciona directorios runtime de sesiones visibles bajo `/run/user`.
+
+La enumeración NSS puede consultar los proveedores configurados y, si existen backends remotos, puede producir consultas de identidad a esos servicios. No realiza autenticaciones, no modifica cuentas ni políticas, no cambia configuración y no lee secretos. Las consultas remotas, dependencias transitivas, módulos PAM/NSS cargados, sesiones/procesos y homes automontados o redirigidos no quedan completamente resueltos.
+
+Solo se emite evidencia positiva de dependencia primaria para rutas y recursos locales correlacionados inequívocamente con un volumen observado. La evaluación permanece siempre `complete=False`; no se emite evidencia negativa ni `data_only`, y ningún volumen puede clasificarse SECONDARY con este proveedor.

@@ -345,3 +345,11 @@ No se evalúan todavía dependencias transitivas en ejecución, inits alternativ
 `LinuxBootStorageDependencyProvider` inspecciona `/proc/cmdline`, `/etc/fstab` y `/etc/crypttab` en modo de solo lectura. Correlaciona rutas absolutas de arranque y keyfiles con montajes observados; para fstab limita la evidencia a montajes críticos y exige coincidencia entre fuente configurada y origen observado. Las referencias UUID/PARTUUID/LABEL y las capas de almacenamiento no resueltas permanecen inconclusas.
 
 No lee contenido de keyfiles, no desbloquea ni monta dispositivos y no modifica configuración. Su resultado es siempre incompleto, no emite evidencia de datos exclusivos y no permite clasificar SECONDARY. La cobertura de EFI, cargador ejecutado, initramfs, device mapper/LVM/RAID y dependencias remotas sigue pendiente.
+
+## 16. Evidencia parcial de identidad y autenticación implementada
+
+`LinuxIdentityDependencyProvider` analiza `nsswitch.conf`, la enumeración de cuentas NSS, configuraciones PAM y archivos asociados a SSSD, LDAP, nslcd, Kerberos, Samba, pam_mount y automount. Correlaciona homes, directorios runtime de sesiones, configuraciones y estado persistente local con el volumen observado que los contiene.
+
+La enumeración NSS utiliza la interfaz del sistema y puede consultar backends remotos configurados. La presencia de SSSD, LDAP, winbind o NIS se considera una dependencia no resuelta; no se interpreta la falta de respuesta como ausencia de usuarios o dependencias. El proveedor no realiza autenticaciones ni modifica cuentas o configuración.
+
+La cobertura de módulos cargados, dependencias transitivas, políticas de grupos/privilegios, servicios activos, homes remotos y automontajes sigue incompleta. No emite evidencia de datos exclusivos ni permite clasificar SECONDARY.
