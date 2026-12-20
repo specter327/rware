@@ -360,3 +360,14 @@ La cobertura de módulos cargados, dependencias transitivas, políticas de grupo
 `LinuxRemoteStorageDependencyProvider` detecta montajes NFS/CIFS/SMB y otros filesystems de red, montajes `autofs`, referencias a mapas remotos en `/etc/auto.master` y algunas señales locales de dispositivos de bloque remotos mediante sysfs.
 
 El proveedor solo inspecciona mountinfo, sysfs y configuración local. No establece conexiones, consulta DNS/LDAP/NIS, resuelve mapas remotos ni activa dispositivos. Emite evidencia global inconclusa y nunca declara volúmenes `SECONDARY` ni `data_only`. La correlación completa de dispositivos iSCSI/NBD/RBD/FC, interfaces, namespaces de red y dependencias de servicios queda fuera del MVP. Véase [evidencia de almacenamiento remoto GNU/Linux](../dependency-evidence-linux-remote-storage.md).
+
+
+## 18. Evidencia parcial de topología de bloques implementada
+
+`LinuxBlockTopologyDependencyProvider` correlaciona los identificadores major:minor observados en mountinfo con `/sys/dev/block`. Inspecciona relaciones de partición-padre, `slaves` y `holders`, además de metadatos acotados de dispositivos de bloque, incluyendo tamaño, tamaño de bloque lógico, device-mapper, MD RAID y loop cuando el kernel los expone.
+
+La inspección es de solo lectura, limita profundidad y cantidad de nodos, valida que las rutas resueltas permanezcan dentro del árbol sysfs observado y vuelve a comprobar identidad, tamaño y relaciones al terminar para detectar cambios durante el recorrido.
+
+El proveedor emite `VOLUME_BLOCK_TOPOLOGY_ASSESSED` cuando resuelve el grafo de bloque, o evidencia inconclusa ante nodos, atributos, relaciones o identidades no disponibles. Para pseudo-filesystems y tipos remotos/no-block reconocidos registra que la correlación de bloque local no aplica; esto no demuestra independencia del host ni condición exclusivamente de datos.
+
+No lee sectores ni contenido de filesystem, no activa LVM/RAID, no desbloquea dispositivos, no monta volúmenes y no emite evidencia de ausencia de dependencia primaria ni `data_only=true`. La topología sysfs no cubre estructuras internas de filesystem, subvolúmenes Btrfs, capas overlay no resueltas, controladores/firmware ni servicios remotos. Por tanto, esta evidencia no autoriza por sí sola ningún volumen como SECONDARY. Véase [evidencia de topología de bloques GNU/Linux](../dependency-evidence-linux-block-topology.md).
