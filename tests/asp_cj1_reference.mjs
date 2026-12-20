@@ -46,6 +46,22 @@ function sha256(bytes) {
   return createHash("sha256").update(bytes).digest("hex");
 }
 
+const unicodeProbe = canonicalStringify({ "\u{10000}": 2, "\uE000": 1 });
+if (unicodeProbe !== "{\"\uE000\":1,\"\u{10000}\":2}") {
+  throw new Error("ASP-CJ1 Unicode code-point ordering mismatch");
+}
+if (canonicalStringify({ z: 1, a: [true, null, "á"] }) !==
+    "{\"a\":[true,null,\"á\"],\"z\":1}") {
+  throw new Error("ASP-CJ1 UTF-8/JSON string encoding mismatch");
+}
+let rejectedUnsafeInteger = false;
+try {
+  canonicalStringify({ value: Number.MAX_SAFE_INTEGER + 1 });
+} catch {
+  rejectedUnsafeInteger = true;
+}
+if (!rejectedUnsafeInteger) throw new Error("ASP-CJ1 accepted an unsafe integer");
+
 const artifactDigestX = "a".repeat(64);
 const artifactDigestR = "b".repeat(64);
 const createdAt = "2026-12-20T12:00:00.000000Z";
