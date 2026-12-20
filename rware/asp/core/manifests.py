@@ -280,3 +280,78 @@ def validate_pair_manifests(
         if artifact.pair_id != pair.pair_id:
             raise ValueError("artifact manifest pair_id mismatch")
     return pair
+
+
+
+@dataclass(frozen=True, slots=True)
+class CompatibilityContract:
+    matrix_id: str
+    matrix_version: str
+    asp_version: int
+    target_platform: str
+    target_architecture: str
+    format_id: str
+    format_version: str
+    metadata_schema_version: int
+    provider_contract_version: str
+    profile_id: str
+    profile_version: str
+    fscryptography_version: str
+    crypto_backend: str
+
+    def __post_init__(self) -> None:
+        for name in (
+            "matrix_id", "matrix_version", "target_platform",
+            "target_architecture", "format_id", "format_version",
+            "provider_contract_version", "profile_id", "profile_version",
+            "fscryptography_version", "crypto_backend",
+        ):
+            _identifier(getattr(self, name), name)
+        _positive_integer(self.asp_version, "asp_version")
+        _positive_integer(self.metadata_schema_version, "metadata_schema_version")
+
+
+def validate_pair_compatibility(
+    pair: PairManifest,
+    artifacts: tuple[ArtifactManifest, ...],
+    contract: CompatibilityContract,
+) -> PairManifest:
+    if not isinstance(contract, CompatibilityContract):
+        raise TypeError("contract must be a CompatibilityContract")
+    validate_pair_manifests(pair, artifacts)
+    if (
+        pair.compatibility_matrix_id != contract.matrix_id
+        or pair.compatibility_matrix_version != contract.matrix_version
+        or pair.asp_version != contract.asp_version
+    ):
+        raise ValueError("pair manifest does not match the approved compatibility matrix")
+    expected = (
+        contract.target_platform,
+        contract.target_architecture,
+        contract.format_id,
+        contract.format_version,
+        contract.metadata_schema_version,
+        contract.provider_contract_version,
+        contract.profile_id,
+        contract.profile_version,
+        contract.fscryptography_version,
+        contract.crypto_backend,
+    )
+    for artifact in artifacts:
+        actual = (
+            artifact.target_platform,
+            artifact.target_architecture,
+            artifact.format_id,
+            artifact.format_version,
+            artifact.metadata_schema_version,
+            artifact.provider_contract_version,
+            artifact.profile_id,
+            artifact.profile_version,
+            artifact.fscryptography_version,
+            artifact.crypto_backend,
+        )
+        if actual != expected:
+            raise ValueError(
+                f"artifact {artifact.artifact_id} is incompatible with the approved contract"
+            )
+    return pair
