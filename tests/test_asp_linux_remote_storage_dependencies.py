@@ -11,11 +11,13 @@ NOW = datetime.now(timezone.utc)
 
 
 def snapshot(mounts=None):
-    mounts = tuple((
-        MountObservation(1, 0, 0, 42, "/", "/mnt/nfs", ("rw",), (), "nfs4", "server:/export", ("rw",)),
-        MountObservation(2, 1, 0, 43, "/", "/home/auto", ("rw",), (), "autofs", "systemd-1", ("rw",)),
-        MountObservation(3, 1, 8, 16, "/", "/", ("rw",), (), "ext4", "/dev/sdb", ("rw",)),
-    ))
+    if mounts is None:
+        mounts = (
+            MountObservation(1, 0, 0, 42, "/", "/mnt/nfs", ("rw",), (), "nfs4", "server:/export", ("rw",)),
+            MountObservation(2, 1, 0, 43, "/", "/home/auto", ("rw",), (), "autofs", "systemd-1", ("rw",)),
+            MountObservation(3, 1, 8, 16, "/", "/", ("rw",), (), "ext4", "/dev/sdb", ("rw",)),
+        )
+    mounts = tuple(mounts)
     return StorageSnapshot(
         "asp.storage.linux.mountinfo", "Linux", "x86_64",
         tuple(VolumeObservation(
@@ -25,7 +27,6 @@ def snapshot(mounts=None):
         ) for mount in mounts),
         mounts, True,
     )
-
 
 def test_remote_filesystems_and_autofs_are_inconclusive_not_secondary():
     provider = LinuxRemoteStorageDependencyProvider(
