@@ -150,7 +150,7 @@ def test_registry_rejects_duplicate_creation_during_replay(tmp_path):
     with path.open("a", encoding="utf-8") as stream:
         import json
         from rware.asp.core.build_registry import _record_to_dict
-        stream.write(json.dumps({"event": "CREATED", "record": _record_to_dict(record)}) + "\n")
+        stream.write(json.dumps({"schema_version": 1, "event": "CREATED", "record": _record_to_dict(record)}) + "\n")
     with pytest.raises(ValueError, match="invalid CREATED"):
         JsonlBuildRegistry(path)
 
@@ -165,3 +165,14 @@ def test_registry_rejects_symlink_path(tmp_path):
         pytest.skip("symbolic links are unavailable")
     with pytest.raises(ValueError, match="symbolic link"):
         JsonlBuildRegistry(link)
+
+
+
+def test_registry_rejects_unknown_schema_version(tmp_path):
+    path = tmp_path / "builds.jsonl"
+    path.write_text(
+        '{"schema_version":99,"event":"CREATED","record":{}}\\n',
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="unsupported registry schema"):
+        JsonlBuildRegistry(path)
