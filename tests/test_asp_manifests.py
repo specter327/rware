@@ -247,3 +247,18 @@ def test_pair_rejects_artifact_not_built_natively():
     pair = pair_manifest(x, r)
     with pytest.raises(ValueError, match="native build"):
         validate_pair_manifests(pair, (x, r))
+
+
+
+def test_artifact_manifest_rejects_unsupported_digest_algorithm():
+    item = artifact(ArtifactRole.ASP_X, "artifact-x", DIGEST_X)
+    with pytest.raises(ValueError, match="unsupported digest"):
+        replace(item, digest_algorithm="md5", artifact_digest="a" * 32)
+
+
+def test_build_record_rejects_sensitive_failure_details():
+    with pytest.raises(ValueError, match="safe, single-line"):
+        BuildRecord(
+            "build-1", "pair-1", "copy-1", 1, "windows", "x86_64",
+            BuildState.FAILED, NOW, NOW, "token=do-not-store",
+        )
