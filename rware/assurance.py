@@ -422,9 +422,13 @@ class AssuranceEngine:
             if "content_transformed_in_place" in partial_effects:
                 try:
                     if operation is AssuranceEngine.OPERATIONS.ENCRYPT:
-                        self._transform_with_manager(manager, source_path, encrypt=False)
+                        AssuranceEngine._transform_with_manager(
+                            manager, source_path, encrypt=False
+                        )
                     else:
-                        self._transform_with_manager(manager, source_path, encrypt=True)
+                        AssuranceEngine._transform_with_manager(
+                            manager, source_path, encrypt=True
+                        )
                     partial_effects.append("source_restored_after_publish_failure")
                 except Exception as rollback_exc:
                     rollback_error = rollback_exc
