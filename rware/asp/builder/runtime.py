@@ -145,17 +145,22 @@ def hash_build_artifact(
     *,
     staging_root: str | os.PathLike[str],
 ) -> ArtifactDigest:
-    root = Path(staging_root).resolve(strict=True)
+    supplied_root = Path(staging_root).absolute()
+    if supplied_root.is_symlink():
+        raise NativeBuildError("staging root must not be a symbolic link")
+    root = supplied_root.resolve(strict=True)
     candidate = Path(path)
     if not candidate.is_absolute():
         candidate = root / candidate
+    if candidate.is_symlink():
+        raise NativeBuildError("artifact must not be a symbolic link")
     try:
         resolved = candidate.resolve(strict=True)
         relative = resolved.relative_to(root)
     except (OSError, ValueError) as exc:
         raise NativeBuildError("artifact must resolve inside its staging directory") from exc
-    if not relative.parts or candidate.is_symlink():
-        raise NativeBuildError("artifact must not be a symbolic link")
+    if not relative.parts:
+        raise NativeBuildError("artifact must be a file inside staging")
     before = resolved.stat(follow_symlinks=False)
     if not resolved.is_file():
         raise NativeBuildError("artifact must be a regular file")
