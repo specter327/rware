@@ -361,7 +361,7 @@ class LinuxBlockTopologyDependencyProvider:
             if (
                 not isinstance(item, dict)
                 or not isinstance(item.get("device_id"), str)
-                or not item["device_id"].count(":") == 1
+                or item["device_id"].count(":") != 1
                 or not all(part.isdigit() for part in item["device_id"].split(":"))
             ):
                 return False, None
