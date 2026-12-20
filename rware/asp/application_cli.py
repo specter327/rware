@@ -69,7 +69,12 @@ def run_executor_cli(
     mode.add_argument(
         "--inventory-only",
         action="store_true",
-        help="run the read-only inventory prototype; no files are secured or recovered",
+        help="inventory an explicit directory without modifying its contents",
+    )
+    mode.add_argument(
+        "--platform-inventory",
+        action="store_true",
+        help="discover native storage and assess platform dependencies; read-only",
     )
     parser.add_argument("--root", metavar="DIRECTORY")
     parser.add_argument("--output", metavar="JSON_FILE")
@@ -89,6 +94,34 @@ def run_executor_cli(
             print(f"Clave de recuperación creada: {destination}")
             print("Conserve una copia segura; ASP-R la necesita para recuperar los archivos.")
             return 0
+
+        if args.platform_inventory:
+            if args.root:
+                parser.error("--root is only valid with --inventory-only")
+            try:
+                parameters = ExecutionParametersInterface.platform_inventory(
+                    output=args.output,
+                )
+                import uuid
+                from .providers.coordinator import native_dependency_coordinator
+
+                assessment = native_dependency_coordinator().assess(
+                    run_id=uuid.uuid4().hex,
+                    profile_id="asp.native.platform.v1",
+                )
+                payload = document_to_json(
+                    assessment.run_id,
+                    platform_assessment=assessment,
+                ) + "\n"
+                if parameters.output:
+                    with parameters.output.open("x", encoding="utf-8", newline="\n") as stream:
+                        stream.write(payload)
+                else:
+                    sys.stdout.write(payload)
+                return 0 if assessment.complete else 2
+            except (OSError, TypeError, ValueError, RuntimeError) as exc:
+                print(f"{program}: platform inventory failed: {exc}", file=sys.stderr)
+                return 2
 
         if not args.root:
             parser.error("--root is required with --inventory-only")
