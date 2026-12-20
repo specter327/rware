@@ -84,8 +84,10 @@ DEVICES = {
         },
     ),
     "device_status": (
-        {"devid": 1, "missing": False, "in_fs_metadata": True},
-        {"devid": 2, "missing": False, "in_fs_metadata": True},
+        {"devid": 1, "missing": False, "in_fs_metadata": True,
+         "replace_target": False, "fsid": FSID},
+        {"devid": 2, "missing": False, "in_fs_metadata": True,
+         "replace_target": False, "fsid": FSID},
     ),
 }
 
@@ -153,7 +155,8 @@ def test_btrfs_provider_rejects_missing_or_unregistered_member():
     snapshot = _snapshot()
     status = (
         DEVICES["device_status"][0],
-        {"devid": 2, "missing": True, "in_fs_metadata": False},
+        {"devid": 2, "missing": True, "in_fs_metadata": False,
+         "replace_target": False, "fsid": FSID},
     )
     provider = _provider(snapshot, devices={
         "devices": DEVICES["devices"], "device_status": status,
@@ -261,6 +264,7 @@ def test_btrfs_sysfs_device_inventory_resolves_member_major_minor(tmp_path):
         status.mkdir()
         (status / "missing").write_text("0", encoding="ascii")
         (status / "in_fs_metadata").write_text("1", encoding="ascii")
+        (status / "replace_target").write_text("0", encoding="ascii")
 
     provider = LinuxBtrfsDependencyProvider(
         sysfs_btrfs_root=str(tmp_path / "sys" / "fs" / "btrfs"),
