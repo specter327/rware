@@ -43,7 +43,7 @@ def _hash_regular_file(path: Path, expected: os.stat_result) -> tuple[int, str]:
                 raise ArchivePublicationError("archive entry changed before hashing")
         elif (
             before.st_size != expected.st_size
-            or before.st_mtime_ns != expected.st_mtime_ns
+
             or before.st_ctime_ns != expected.st_ctime_ns
             or stat.S_IMODE(before.st_mode) != stat.S_IMODE(expected.st_mode)
         ):

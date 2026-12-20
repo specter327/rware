@@ -8,7 +8,11 @@ a = Analysis(
     pathex=[str(project_root)],
     binaries=[],
     datas=[],
-    hiddenimports=[],
+    hiddenimports=[
+        "starlette", "uvicorn", "uvicorn.main",
+        "uvicorn.protocols.http", "uvicorn.protocols.http.h11_impl",
+        "uvicorn.lifespan.on", "anyio", "h11",
+    ],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],

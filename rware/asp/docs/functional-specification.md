@@ -220,3 +220,18 @@ Cada pareja distribuible debe compartir versión ASP y `copy_id`. ASP-X solo ope
 La implementación actual proporciona ASP-X para generación protegida de claves e inventario de solo lectura, y ASP-R para recuperación autenticada de archivos dentro de un directorio explícito. ASP-R utiliza el contrato semántico de fscryptography, verifica los streams criptográficamente y solo modifica archivos tras la opción explícita `--yes`. No sigue enlaces, no atraviesa límites de montaje y no sobrescribe destinos existentes.
 
 ASP-X todavía no cifra archivos: faltan la validación offline de licencia, la identidad de copia embebida y la evidencia operacional necesaria para clasificar con seguridad los archivos elegibles. ASP-R todavía no incluye descubrimiento de todas las unidades ni WebGUI. Estos límites son deliberados y no deben interpretarse como cumplimiento de todos los criterios de aceptación de ASP v1.
+
+
+## Estado de implementación — ASP-R WebGUI
+
+La implementación inicial de ASP-R incorpora una WebGUI de recuperación local mediante `python -m rware.asp.aspr --web` o el ejecutable ASP-R con `--web`. Requiere instalar las dependencias opcionales `rware[web]` durante el uso desde Python; el proceso de fabricación de ASP-R debe incluir Starlette y Uvicorn para empaquetar la interfaz.
+
+La interfaz:
+- Enlaza exclusivamente el servidor HTTP a `127.0.0.1`; no ofrece parámetro para escuchar en interfaces LAN.
+- Rechaza solicitudes POST que no presenten host loopback, origen same-origin y token CSRF impredecible generado al iniciar el proceso.
+- Ofrece previsualización criptográfica sin modificar archivos.
+- Exige confirmación explícita para ejecutar la recuperación.
+- Reutiliza `recover_directory()`, el mismo motor de verificación y transformación que la CLI.
+- No expone endpoints para leer archivos arbitrarios ni permite seleccionar archivos individualmente.
+
+**Límite de esta entrega:** el usuario debe indicar un directorio raíz y el archivo local de clave. El descubrimiento automático de todas las unidades físicas, el progreso en tiempo real y la recuperación multiunidad siguen pendientes. La WebGUI local no convierte todavía ASP-R en la aplicación completa definida por ASP-R-001 a ASP-R-016.
