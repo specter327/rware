@@ -179,7 +179,7 @@ def test_btrfs_provider_detects_subvolume_identity_change():
     assert any("BTRFS_TOPOLOGY_CHANGED_DURING_ASSESSMENT" in item for item in result.issues)
 
 
-def test_btrfs_provider_detects_filesystem_generation_change():
+def test_btrfs_provider_allows_normal_filesystem_transaction_advance():
     snapshot = _snapshot(two_mounts=False)
     calls = iter((_fs_info(42), _fs_info(43)))
     provider = _provider(
@@ -187,8 +187,8 @@ def test_btrfs_provider_detects_filesystem_generation_change():
     )
     result = provider.assess(snapshot, RUN, PROFILE, NOW)
 
-    assert not result.complete
-    assert any("BTRFS_TOPOLOGY_CHANGED_DURING_ASSESSMENT" in item for item in result.issues)
+    assert result.complete
+    assert not result.issues
 
 
 def test_btrfs_provider_detects_mount_namespace_change():
@@ -270,3 +270,29 @@ def test_btrfs_sysfs_device_inventory_resolves_member_major_minor(tmp_path):
 
     assert {item["device_id"] for item in inventory["devices"]} == {"8:1", "8:17"}
     assert len(inventory["device_status"]) == 2
+
+
+def test_btrfs_provider_detects_member_device_size_change():
+    snapshot = _snapshot(two_mounts=False)
+    changed_devices = {
+        "devices": (
+            {
+                "device_name": "sda1", "device_id": "8:1",
+                "size_512_sectors": 409600, "sysfs_path": "/sys/devices/block/sda/sda1",
+            },
+            {
+                "device_name": "sdb1", "device_id": "8:17",
+                "size_512_sectors": 900000, "sysfs_path": "/sys/devices/block/sdb/sdb1",
+            },
+        ),
+        "device_status": DEVICES["device_status"],
+    }
+    calls = iter((DEVICES, changed_devices))
+    provider = _provider(
+        snapshot, devices=DEVICES,
+    )
+    provider._device_inventory_reader = lambda _fsid: next(calls)
+    result = provider.assess(snapshot, RUN, PROFILE, NOW)
+
+    assert not result.complete
+    assert any("BTRFS_TOPOLOGY_REVALIDATION_FAILED" in item for item in result.issues)
