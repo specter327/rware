@@ -476,9 +476,13 @@ class LinuxBtrfsDependencyProvider:
                         for item in device_status
                     )),
                 )
-                if previous is not None and previous != inventory_fingerprint:
-                    raise ValueError("Btrfs device inventory differs between mounts of one filesystem")
-                assessments_by_fsid[fsid] = inventory_fingerprint
+                filesystem_fingerprint = (
+                    fs_info["num_devices"], fs_info["nodesize"],
+                    fs_info["sectorsize"], inventory_fingerprint,
+                )
+                if previous is not None and previous != filesystem_fingerprint:
+                    raise ValueError("Btrfs filesystem/device inventory differs between mounts of one filesystem")
+                assessments_by_fsid[fsid] = filesystem_fingerprint
                 mount_results[mount.mount_id] = {
                     "volume_id": volume_id,
                     "fsid": fsid,
