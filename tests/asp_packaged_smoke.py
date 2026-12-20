@@ -7,6 +7,8 @@ import subprocess
 import sys
 import tempfile
 import time
+
+from fscryptography import Manager
 from urllib.error import URLError
 from urllib.request import urlopen
 
@@ -56,6 +58,37 @@ def main() -> int:
             raise AssertionError("ASP-R did not complete the empty-directory recovery smoke test")
         if list(recovery_root.iterdir()):
             raise AssertionError("empty-directory recovery smoke test unexpectedly modified files")
+
+        original = recovery_root / "packaged-recovery-fixture.bin"
+        original_bytes = bytes(range(256)) * 257 + b"ASP-R packaged recovery integration"
+        original.write_bytes(original_bytes)
+        with Manager(key=key, suffix="fscrypt") as manager:
+            encrypted = Path(manager.file.encrypt.replace(original))
+        if not encrypted.is_file() or original.exists():
+            raise AssertionError("fscryptography did not produce the expected encrypted fixture")
+
+        preview = run([
+            str(aspr),
+            "--recover-root", str(recovery_root),
+            "--key-file", str(key_file),
+        ])
+        if "Candidatos autenticados: 1" not in preview.stdout:
+            raise AssertionError("packaged ASP-R did not identify the authenticated fixture")
+        if not encrypted.is_file() or original.exists():
+            raise AssertionError("ASP-R preview unexpectedly modified the encrypted fixture")
+
+        restored = run([
+            str(aspr),
+            "--recover-root", str(recovery_root),
+            "--key-file", str(key_file),
+            "--yes",
+        ])
+        if "Archivos recuperados: 1" not in restored.stdout:
+            raise AssertionError("packaged ASP-R did not recover the authenticated fixture")
+        if not original.is_file() or original.read_bytes() != original_bytes:
+            raise AssertionError("packaged ASP-R did not restore the exact original bytes")
+        if encrypted.exists():
+            raise AssertionError("packaged ASP-R left the encrypted fixture after recovery")
 
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
