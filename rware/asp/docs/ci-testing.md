@@ -188,3 +188,9 @@ La CI debe probar parejas válidas e inválidas, `copy_id` y versiones discordan
 ## 11. Manifiestos y fabricación verificable
 
 La CI debe validar canonicalización, firmas, hashes, coincidencia de identidad de pareja, metadatos autenticados, estados de fabricación, publicación atómica y recuperación independiente del registro privado. La matriz completa de pruebas se define en [Manifiestos y metadatos de fabricación](manifests-and-build-metadata.md).
+
+## Metadatos y registro de fabricación
+
+La CI incluye pruebas de rechazo por incompatibilidad exacta de metadatos, parámetros sensibles o malformados, duplicación de identificadores de fabricación, transiciones inválidas, historial truncado, persistencia/reapertura y rutas simbólicas del registro. También debe cubrirse la validación contra la matriz de compatibilidad y la exigencia de fabricación nativa.
+
+La CI estructural no reemplaza pruebas criptográficas de autenticación de metadatos, firma de manifiestos ni seguridad operacional del registro; estas se añadirán cuando se implementen esos mecanismos.
