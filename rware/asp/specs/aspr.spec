@@ -1,10 +1,11 @@
 from pathlib import Path
 
-project_root = str(Path(SPECPATH).resolve().parents[2])
+project_root = Path(SPECPATH).resolve().parents[2]
+entrypoint = project_root / "rware" / "asp" / "entrypoints" / "aspr.py"
 
 a = Analysis(
-    ["rware/asp/entrypoints/aspr.py"],
-    pathex=[project_root],
+    [str(entrypoint)],
+    pathex=[str(project_root)],
     binaries=[],
     datas=[],
     hiddenimports=[],
