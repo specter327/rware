@@ -1,28 +1,36 @@
-Proprietary Software License
+STRICTLY PROPRIETARY SOFTWARE NOTICE
 Copyright (c) 2026 Specter327. All rights reserved.
 
 1. Ownership
-The software and other materials in this repository that are owned or controlled by Specter327 (the "Software") are proprietary and protected by applicable copyright and other intellectual-property laws. This notice does not claim ownership of third-party materials; separate notices and licenses applicable to those materials remain in force.
 
-2. No general license
-Except for the limited rights expressly granted by the GitHub Terms of Service for operating the GitHub Service, no license or other permission is granted by making the Software publicly accessible. All rights not expressly granted are reserved by Specter327.
+The software, source code, documentation, designs, and other materials in this repository that are owned or controlled by Specter327 (collectively, the "Materials") are proprietary and protected by applicable copyright and intellectual-property laws. This notice does not claim ownership of third-party materials. Third-party components and materials remain subject to their own applicable licenses and notices.
 
-3. Authorization required
-Unless Specter327 has given prior, express, written authorization, you must not, outside the limited GitHub-Service rights described in Section 2:
-(a) install, execute, run, deploy, or otherwise use the Software;
-(b) reproduce, download for use, copy, or incorporate the Software into another product or service;
-(c) modify, adapt, translate, or create derivative works based on the Software;
-(d) distribute, publish, sublicense, sell, rent, lease, or make the Software available to any third party; or
-(e) use the Software for commercial, production, evaluation, or internal operational purposes.
+2. No license or permission granted
 
-4. Public GitHub repository
-The repository is public. Under the GitHub Terms of Service, GitHub users may view and fork public repositories through GitHub's functionality. This license does not purport to withdraw or override those platform rights. Viewing or forking the repository does not grant permission to install, execute, deploy, modify, integrate, redistribute, or otherwise use the Software outside the rights granted by the GitHub Terms of Service. Any additional use requires prior, express, written authorization from Specter327.
+No license, authorization, or other permission is granted to any person to use the Materials. All rights are expressly reserved by the rights holder.
 
-5. Requests for authorization
-A separate written agreement or written permission issued by Specter327 must identify the authorized person or organization, permitted activities, scope, duration, and any applicable conditions. Silence, public availability, issue discussions, pull requests, or access to a copy of the repository do not constitute authorization.
+Without limiting the foregoing, no permission is granted to install, execute, run, deploy, access for operational use, reproduce, copy, download for use, modify, adapt, translate, prepare derivative works from, publish, distribute, sublicense, sell, rent, lease, disclose, make available, commercially exploit, or otherwise use the Materials, in whole or in part.
+
+3. Express written authorization required
+
+Any activity involving the Materials beyond rights that cannot lawfully be excluded requires prior, express, written authorization issued by the rights holder. Any authorization must identify the authorized person or organization, the specific Materials, permitted acts, purpose, scope, duration, and applicable conditions.
+
+No authorization shall be implied by repository visibility, public availability, possession of a copy, access to source code, an issue, a discussion, a pull request, a contribution, silence, or failure to enforce a right. No permission is granted by estoppel, implication, exhaustion, or otherwise, except where applicable law requires it.
+
+4. GitHub platform terms and repository visibility
+
+This notice does not purport to override the GitHub Terms of Service or rights that GitHub necessarily grants to users to operate the GitHub platform. If this repository is public, GitHub's terms may permit users to view and fork it through GitHub functionality. Those platform permissions do not constitute a license from the rights holder and do not grant permission to use, execute, modify, integrate, publish, redistribute, or exploit the Materials outside the scope strictly required by those terms.
+
+If this repository is private, access is additionally subject to GitHub's access controls and the repository owner's permissions. Repository access does not itself grant any license or permission to use the Materials.
+
+5. Contributions and third-party materials
+
+Nothing in this notice grants rights in third-party materials. Contributors must not submit material unless they have the rights and authority to do so. The rights holder's acceptance of a contribution does not grant the contributor or any other person a license to the repository's proprietary Materials.
 
 6. Disclaimer
-To the maximum extent permitted by applicable law, the Software is provided "AS IS", without warranties or conditions of any kind, express or implied. Specter327 is not liable for claims or damages arising from unauthorized access to or use of the Software, except where liability cannot lawfully be excluded.
 
-7. Governing law
-This notice is subject to applicable law. Nothing in it excludes rights or remedies that cannot lawfully be excluded or restricted.
+To the maximum extent permitted by applicable law, the Materials are provided "AS IS", without warranties or conditions of any kind, express or implied, including title, non-infringement, merchantability, or fitness for a particular purpose. To the maximum extent permitted by law, the rights holder shall not be liable for damages arising from access to or use of the Materials. Nothing in this section excludes liability that cannot lawfully be excluded.
+
+7. Reservation of rights
+
+All rights not expressly granted by mandatory applicable law or by a separate written authorization from the rights holder are reserved. This notice does not waive any right or remedy.
