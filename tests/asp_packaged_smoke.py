@@ -2,9 +2,13 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+import socket
 import subprocess
 import sys
 import tempfile
+import time
+from urllib.error import URLError
+from urllib.request import urlopen
 
 
 def run(command: list[str]) -> subprocess.CompletedProcess[str]:
@@ -52,6 +56,43 @@ def main() -> int:
             raise AssertionError("ASP-R did not complete the empty-directory recovery smoke test")
         if list(recovery_root.iterdir()):
             raise AssertionError("empty-directory recovery smoke test unexpectedly modified files")
+
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        port = listener.getsockname()[1]
+
+    server = subprocess.Popen(
+        [str(aspr), "--web", "--port", str(port)],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+    )
+    try:
+        deadline = time.monotonic() + 15
+        response_body = None
+        while time.monotonic() < deadline:
+            if server.poll() is not None:
+                output = server.stdout.read() if server.stdout else ""
+                raise RuntimeError(f"packaged ASP-R WebGUI exited early:\\n{output}")
+            try:
+                with urlopen(f"http://127.0.0.1:{port}/", timeout=1) as response:
+                    if response.status != 200:
+                        raise AssertionError("packaged ASP-R WebGUI returned a non-200 status")
+                    response_body = response.read().decode("utf-8")
+                    break
+            except (OSError, URLError):
+                time.sleep(0.1)
+        if response_body is None:
+            raise RuntimeError("packaged ASP-R WebGUI did not become ready")
+        if "ASP-R" not in response_body or "127.0.0.1" not in response_body:
+            raise AssertionError("packaged ASP-R WebGUI returned an unexpected page")
+    finally:
+        server.terminate()
+        try:
+            server.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            server.kill()
+            server.wait(timeout=10)
 
     return 0
 

@@ -7,6 +7,7 @@ on:
       - "rware/__init__.py"
       - "tests/test_asp_*.py"
       - "tests/asp_cj1_reference.mjs"
+      - "tests/asp_packaged_smoke.py"
       - ".github/workflows/asp-core.yml"
       - "pyproject.toml"
   push:
