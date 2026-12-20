@@ -189,6 +189,39 @@ def recover_directory(
     )
 
 
+
+def discover_recovery_volumes(provider_factory=None) -> dict:
+    """Return read-only native volume discovery for explicit recovery selection.
+
+    Discovery never infers that a volume is safe to modify. Every volume keeps
+    its UNKNOWN role and callers must select an access point explicitly.
+    """
+    if provider_factory is None:
+        from .providers.storage import native_storage_provider
+        provider_factory = native_storage_provider
+    provider = provider_factory()
+    snapshot = provider.discover()
+    return {
+        "platform": snapshot.platform,
+        "architecture": snapshot.architecture,
+        "provider_id": snapshot.provider_id,
+        "complete": snapshot.complete,
+        "issues": list(snapshot.issues),
+        "volumes": [
+            {
+                "volume_id": volume.volume_id,
+                "access_points": list(volume.access_points),
+                "filesystem_type": volume.filesystem_type,
+                "source": volume.source,
+                "role": volume.role,
+                "inspection_status": volume.inspection_status,
+                "pseudo_filesystem": volume.is_pseudo_filesystem,
+                "limitations": list(volume.limitations),
+            }
+            for volume in snapshot.volumes
+        ],
+    }
+
 def run_recovery_cli(argv=None) -> int:
     import argparse
     import sys
@@ -204,6 +237,7 @@ def run_recovery_cli(argv=None) -> int:
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--inventory-only", action="store_true")
     mode.add_argument("--recover-root", metavar="DIRECTORY")
+    mode.add_argument("--list-volumes", action="store_true", help="list detected volumes and their mount/access points without modifying data")
     parser.add_argument("--root", metavar="DIRECTORY", help=argparse.SUPPRESS)
     parser.add_argument("--output", metavar="JSON_FILE")
     parser.add_argument("--key-file", metavar="BASE64_KEY_FILE")
@@ -217,6 +251,13 @@ def run_recovery_cli(argv=None) -> int:
     args = parser.parse_args(argv)
 
     try:
+        if args.list_volumes:
+            if args.root or args.output or args.key_file or args.yes or args.no_suffix or args.suffix != "fscrypt":
+                parser.error("inventory and recovery options cannot be combined with --list-volumes")
+            import json
+            print(json.dumps(discover_recovery_volumes(), ensure_ascii=False, indent=2))
+            return 0
+
         if args.inventory_only:
             if args.key_file or args.yes or args.no_suffix or args.suffix != "fscrypt":
                 parser.error("recovery options are only valid with --recover-root")
