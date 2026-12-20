@@ -391,7 +391,12 @@ def resolve_key(operation: str, value: str | None) -> bytes:
             raise ValueError("no key was provided") from exc
 
     if value is None:
-        return fscryptography.key.generate()
+        generated = fscryptography.key.generate()
+        return (
+            fscryptography.key.decode(generated)
+            if isinstance(generated, str)
+            else generated
+        )
 
     if not value:
         raise ValueError("key cannot be empty")
