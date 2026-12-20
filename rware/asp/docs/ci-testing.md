@@ -194,3 +194,10 @@ La CI debe validar canonicalización, firmas, hashes, coincidencia de identidad 
 La CI incluye pruebas de rechazo por incompatibilidad exacta de metadatos, parámetros sensibles o malformados, duplicación de identificadores de fabricación, transiciones inválidas, historial truncado, persistencia/reapertura y rutas simbólicas del registro. También debe cubrirse la validación contra la matriz de compatibilidad y la exigencia de fabricación nativa.
 
 La CI estructural no reemplaza pruebas criptográficas de autenticación de metadatos, firma de manifiestos ni seguridad operacional del registro; estas se añadirán cuando se implementen esos mecanismos.
+
+
+## 12. Archivo y publicación de parejas
+
+Las pruebas del ciclo de fabricación deben verificar que `BUILT` exige ambos artefactos, `VERIFIED` exige los manifiestos y digests correspondientes, y `READY` exige además el digest SHA-256 del manifiesto de archivo. Deben probarse digests ausentes o malformados, cambios de identidad tras la verificación, archivo incompleto, colisiones de destino, publicación no atómica, caída entre publicación y registro, y reconciliación posterior.
+
+La CI pública valida contratos y modelos con fixtures. Las pruebas que requieren claves privadas de firma, entornos nativos de producción o archivo maestro se ejecutan en el entorno privado del propietario y nunca exponen secretos ni artefactos de producción.
