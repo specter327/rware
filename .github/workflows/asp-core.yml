@@ -15,6 +15,7 @@ on:
       - "rware/asp/**"
       - "rware/__init__.py"
       - "tests/test_asp_*.py"
+      - "tests/asp_cj1_reference.mjs"
       - ".github/workflows/asp-core.yml"
       - "pyproject.toml"
   workflow_dispatch:
