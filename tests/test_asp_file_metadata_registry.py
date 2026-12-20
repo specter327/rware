@@ -125,9 +125,14 @@ def test_registry_persists_creation_and_transitions(tmp_path):
         pair_manifest_digest="e" * 64,
     )
     assert verified.state is BuildState.VERIFIED
+    ready = registry.transition(
+        "build-1", BuildState.READY, NOW + timedelta(seconds=4),
+        archive_manifest_digest="f" * 64,
+    )
+    assert ready.state is BuildState.READY
 
     reopened = JsonlBuildRegistry(path)
-    assert reopened.get("build-1") == verified
+    assert reopened.get("build-1") == ready
     assert len(reopened.records()) == 1
     assert preparing.state is BuildState.PREPARING
 
@@ -170,7 +175,7 @@ def test_registry_rejects_duplicate_creation_during_replay(tmp_path):
     with path.open("a", encoding="utf-8") as stream:
         import json
         from rware.asp.core.build_registry import _record_to_dict
-        stream.write(json.dumps({"schema_version": 1, "event": "CREATED", "record": _record_to_dict(record)}) + "\n")
+        stream.write(json.dumps({"schema_version": 2, "event": "CREATED", "record": _record_to_dict(record)}) + "\n")
     with pytest.raises(ValueError, match="invalid CREATED"):
         JsonlBuildRegistry(path)
 
