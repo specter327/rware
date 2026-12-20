@@ -140,4 +140,4 @@ La pareja se prepara y verifica en staging privado. ASP-B debe generar un manifi
 
 La pareja se publica como un único directorio mediante una operación atómica no-overwrite dentro del mismo volumen. Si no puede garantizarse la publicación atómica, no se declara disponible. El registro de fabricación conserva el digest del manifiesto de archivo; la transición a `READY` requiere ese digest y una verificación posterior a la publicación.
 
-El registro JSONL inicial usa esquema 2 para conservar la evidencia de archivo. La modificación de esquema no autoriza a elevar registros anteriores a `READY` ni a asumir que archivos históricos están verificados.
+El registro JSONL utiliza esquema 3 para conservar la evidencia de archivo y los recibos de verificación de firmas. La modificación de esquema no autoriza a elevar registros anteriores a `READY` ni a asumir que archivos históricos están verificados.
