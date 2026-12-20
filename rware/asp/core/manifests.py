@@ -28,7 +28,7 @@ class BuildState(ManifestValue):
 
 _IDENTIFIER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 _HEX = re.compile(r"^[0-9a-fA-F]+$")
-_SENSITIVE_FAILURE = re.compile(r"(password|passwd|secret|credential|token|private.?key)\\s*[:=]", re.IGNORECASE)
+_SENSITIVE_FAILURE = re.compile(r"(password|passwd|secret|credential|token|private.?key)\s*[:=]", re.IGNORECASE)
 
 
 def _identifier(value: str, field: str) -> None:
@@ -205,8 +205,8 @@ class BuildRecord:
             not isinstance(self.failure_reason, str)
             or not self.failure_reason.strip()
             or len(self.failure_reason) > 512
-            or "\\n" in self.failure_reason
-            or "\\r" in self.failure_reason
+            or "\n" in self.failure_reason
+            or "\r" in self.failure_reason
             or _SENSITIVE_FAILURE.search(self.failure_reason)
         ):
             raise ValueError("failure_reason must be a safe, single-line string of at most 512 characters")
