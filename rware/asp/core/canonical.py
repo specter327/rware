@@ -5,7 +5,6 @@ from datetime import datetime, timezone
 from enum import Enum
 import hashlib
 import json
-import math
 from typing import Any, Mapping
 
 
@@ -31,9 +30,7 @@ def _canonical_value(value: Any) -> Any:
     if value is None or isinstance(value, (str, bool, int)):
         return value
     if isinstance(value, float):
-        if not math.isfinite(value):
-            raise ValueError("canonical JSON does not permit non-finite numbers")
-        return value
+        raise TypeError("canonical JSON does not permit floating-point values")
     raise TypeError(f"unsupported canonical value: {type(value).__name__}")
 
 
