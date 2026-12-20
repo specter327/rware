@@ -157,11 +157,11 @@ La implementación inicial de `JsonlBuildRegistry` persiste el historial de fabr
 ASP-B debe validar los manifiestos contra `CompatibilityContract` antes de permitir el estado `VERIFIED`. La futura firma digital y verificación de hashes de los binarios finales seguirán siendo requisitos previos a `READY`; los modelos actuales no simulan esas garantías.
 
 
-## 13. Separación entre ASP-B privado y contratos públicos
+## 13. Integración en el repositorio rware
 
-ASP-B es código fuente privado y no debe implementarse ni almacenarse en el repositorio público de ASP. Este repositorio contiene únicamente contratos, modelos compartidos, documentación y pruebas no sensibles. La aplicación ASP-B, sus credenciales, configuración de fabricación, claves de firma, herramientas internas y archivo de copias deben residir en un entorno privado controlado por el propietario.
+ASP-B forma parte del código de rware bajo `rware/asp/builder/`. No se distribuye como parte de ASP-X/ASP-R, pero su código fuente sigue la visibilidad configurada para el repositorio rware. El propietario conserva el control operativo de la fabricación y de los recursos de producción.
 
-La separación no impide que ASP-B consuma los modelos públicos de manifiestos y registro. La integración debe fijar una versión exacta de esos contratos y validar su identidad antes de cada fabricación. No debe importar código fuente de una rama mutable ni ejecutar scripts de fabricación obtenidos sin verificación.
+Las claves privadas, credenciales, archivos de configuración con secretos, registros de fabricación y archivos maestros de parejas no deben incorporarse al repositorio. Las claves se cargan explícitamente desde almacenamiento controlado por el propietario; la configuración pública solo contiene identificadores de política y referencias no secretas.
 
 ## 14. Ciclo de vida persistido y subfases operativas
 
