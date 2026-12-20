@@ -5,7 +5,8 @@ import os
 from pathlib import Path
 from uuid import uuid4
 
-from .activity_linux import LinuxFileActivityProvider\n\nfrom ..core.models import (
+from .activity_linux import LinuxFileActivityProvider
+from ..core.models import (
     AccessPoint, AccessPointKind, EvidenceConfidence, EvidenceOutcome,
     EvidenceRecord, EvidenceSource, EntryRecord, EntryType, VolumeRecord,
 )
