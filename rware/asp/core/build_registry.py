@@ -8,7 +8,7 @@ from pathlib import Path
 import threading
 from typing import Iterator
 
-from .manifests import BuildRecord, BuildState, transition_build
+from .manifests import ArtifactRole, BuildArtifactRecord, BuildRecord, BuildState, transition_build
 
 
 _REGISTRY_LOCK = threading.RLock()
@@ -16,6 +16,7 @@ REGISTRY_SCHEMA_VERSION = 1
 _RECORD_FIELDS = {
     "build_id", "pair_id", "copy_id", "asp_version", "target_platform",
     "target_architecture", "state", "created_at", "updated_at", "failure_reason",
+    "artifacts", "pair_manifest_digest",
 }
 
 
@@ -37,6 +38,18 @@ def _record_to_dict(record: BuildRecord) -> dict[str, object]:
         "created_at": _timestamp(record.created_at),
         "updated_at": _timestamp(record.updated_at),
         "failure_reason": record.failure_reason,
+        "artifacts": [
+            {
+                "artifact_id": item.artifact_id,
+                "artifact_role": item.artifact_role.value,
+                "artifact_size": item.artifact_size,
+                "digest_algorithm": item.digest_algorithm,
+                "artifact_digest": item.artifact_digest,
+                "manifest_digest": item.manifest_digest,
+            }
+            for item in record.artifacts
+        ],
+        "pair_manifest_digest": record.pair_manifest_digest,
     }
 
 
@@ -55,6 +68,18 @@ def _record_from_dict(value: object) -> BuildRecord:
             created_at=datetime.fromisoformat(value["created_at"]),
             updated_at=datetime.fromisoformat(value["updated_at"]),
             failure_reason=value["failure_reason"],
+            artifacts=tuple(
+                BuildArtifactRecord(
+                    artifact_id=item["artifact_id"],
+                    artifact_role=ArtifactRole(item["artifact_role"]),
+                    artifact_size=item["artifact_size"],
+                    digest_algorithm=item["digest_algorithm"],
+                    artifact_digest=item["artifact_digest"],
+                    manifest_digest=item["manifest_digest"],
+                )
+                for item in value["artifacts"]
+            ),
+            pair_manifest_digest=value["pair_manifest_digest"],
         )
     except (TypeError, ValueError, KeyError) as exc:
         raise ValueError("registry contains an invalid build record") from exc
@@ -122,7 +147,16 @@ class JsonlBuildRegistry:
                     ):
                         raise ValueError(f"build identity changed at line {line_number}")
                     expected = transition_build(
-                        current, record.state, record.updated_at, record.failure_reason,
+                        current,
+                        record.state,
+                        record.updated_at,
+                        record.failure_reason,
+                        artifacts=(record.artifacts if record.artifacts != current.artifacts else None),
+                        pair_manifest_digest=(
+                            record.pair_manifest_digest
+                            if record.pair_manifest_digest != current.pair_manifest_digest
+                            else None
+                        ),
                     )
                     if expected != record:
                         raise ValueError(f"invalid state transition at line {line_number}")
@@ -176,12 +210,17 @@ class JsonlBuildRegistry:
         new_state: BuildState,
         updated_at: datetime,
         failure_reason: str | None = None,
+        artifacts: tuple[BuildArtifactRecord, ...] | None = None,
+        pair_manifest_digest: str | None = None,
     ) -> BuildRecord:
         with _REGISTRY_LOCK:
             current = self._records.get(build_id)
             if current is None:
                 raise KeyError(build_id)
-            updated = transition_build(current, new_state, updated_at, failure_reason)
+            updated = transition_build(
+                current, new_state, updated_at, failure_reason,
+                artifacts=artifacts, pair_manifest_digest=pair_manifest_digest,
+            )
             self._append("UPDATED", updated)
             self._records[build_id] = updated
             return updated
