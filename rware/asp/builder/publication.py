@@ -18,7 +18,7 @@ class ArchivePublicationError(RuntimeError):
     """The archive could not be safely verified or atomically published."""
 
 
-def _hash_regular_file(path: Path) -> tuple[int, str]:
+def _hash_regular_file(path: Path, expected: os.stat_result) -> tuple[int, str]:
     flags = os.O_RDONLY
     if hasattr(os, "O_BINARY"):
         flags |= os.O_BINARY
@@ -30,8 +30,11 @@ def _hash_regular_file(path: Path) -> tuple[int, str]:
         raise ArchivePublicationError("archive entry could not be opened safely") from exc
     try:
         before = os.fstat(descriptor)
-        if not stat.S_ISREG(before.st_mode):
-            raise ArchivePublicationError("archive contains a non-regular entry")
+        expected_identity = (expected.st_dev, expected.st_ino, expected.st_size)
+        if not stat.S_ISREG(before.st_mode) or (
+            before.st_dev, before.st_ino, before.st_size
+        ) != expected_identity:
+            raise ArchivePublicationError("archive entry changed before hashing")
         digest = hashlib.sha256()
         while True:
             block = os.read(descriptor, 1024 * 1024)
@@ -47,13 +50,21 @@ def _hash_regular_file(path: Path) -> tuple[int, str]:
         os.close(descriptor)
 
 
+def _is_reparse_point(metadata: os.stat_result) -> bool:
+    attributes = getattr(metadata, "st_file_attributes", 0)
+    return bool(attributes & 0x400)
+
+
 def scan_archive(
     root: str | os.PathLike[str],
     roles: Mapping[str, ArchiveEntryRole],
 ) -> tuple[ArchiveFileObservation, ...]:
-    """Enumerate every file-like entry without following links."""
-    base = Path(root).resolve(strict=True)
-    if not base.is_dir() or base.is_symlink():
+    """Enumerate every file-like entry without following links or reparse points."""
+    supplied_root = Path(root).absolute()
+    if supplied_root.is_symlink():
+        raise ArchivePublicationError("archive root must not be a symbolic link")
+    base = supplied_root.resolve(strict=True)
+    if not base.is_dir():
         raise ArchivePublicationError("archive root must be a real directory")
     if not isinstance(roles, Mapping):
         raise TypeError("roles must map relative POSIX paths to archive roles")
@@ -72,14 +83,14 @@ def scan_archive(
                 metadata = child.stat(follow_symlinks=False)
             except OSError as exc:
                 raise ArchivePublicationError("archive entry metadata unavailable") from exc
-            if stat.S_ISLNK(metadata.st_mode):
+            if stat.S_ISLNK(metadata.st_mode) or _is_reparse_point(metadata):
                 observations.append(ArchiveFileObservation(
                     relative, None, None, None, False, True,
                 ))
             elif stat.S_ISDIR(metadata.st_mode):
                 stack.append(path)
             elif stat.S_ISREG(metadata.st_mode):
-                size, digest = _hash_regular_file(path)
+                size, digest = _hash_regular_file(path, metadata)
                 observations.append(ArchiveFileObservation(
                     relative, roles.get(relative), size, digest, True, False,
                 ))
@@ -148,9 +159,13 @@ def publish_archive(
     manifest: ArchiveManifest,
     roles: Mapping[str, ArchiveEntryRole],
 ) -> ArchiveManifest:
-    source = Path(staging).resolve(strict=True)
-    target = Path(destination).absolute()
-    parent = target.parent.resolve(strict=True)
+    source_input = Path(staging).absolute()
+    if source_input.is_symlink():
+        raise ArchivePublicationError("staging root must not be a symbolic link")
+    source = source_input.resolve(strict=True)
+    destination_input = Path(destination).absolute()
+    parent = destination_input.parent.resolve(strict=True)
+    target = parent / destination_input.name
     if source == target or source.parent == target or target == source.parent:
         raise ArchivePublicationError("staging and destination paths are invalid")
     if target.exists() or target.is_symlink():
