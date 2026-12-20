@@ -114,9 +114,7 @@ def test_artifact_manifest_rejects_invalid_digest_and_naive_datetime():
         artifact(ArtifactRole.ASP_X, "artifact-x", "abc")
     item = artifact(ArtifactRole.ASP_X, "artifact-x", DIGEST_X)
     with pytest.raises(ValueError, match="timezone-aware"):
-        ArtifactManifest(
-            **{**item.__dict__, "created_at": datetime(2026, 12, 20)}
-        )
+        replace(item, created_at=datetime(2026, 12, 20))
 
 
 def test_pair_manifest_matches_individual_artifact_manifests():
@@ -138,10 +136,7 @@ def test_pair_validator_rejects_tampered_digest():
 def test_pair_validator_rejects_wrong_pair_identity():
     x = artifact(ArtifactRole.ASP_X, "artifact-x", DIGEST_X)
     r = artifact(ArtifactRole.ASP_R, "artifact-r", DIGEST_R)
-    altered = ArtifactManifest(
-        **{field: getattr(r, field) for field in r.__dataclass_fields__ if field != "pair_id"},
-        pair_id="other-pair",
-    )
+    altered = replace(r, pair_id="other-pair")
     with pytest.raises(ValueError, match="pair_id"):
         validate_pair_manifests(pair_manifest(x, r), (x, altered))
 
