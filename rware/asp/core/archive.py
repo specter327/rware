@@ -30,6 +30,11 @@ def _relative_archive_path(value: str) -> None:
         raise ValueError("archive paths cannot contain empty, dot, or parent components")
 
 
+def _archive_digest(value: str) -> None:
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{64}", value):
+        raise ValueError("archive digest must be a lowercase SHA-256 digest")
+
+
 @dataclass(frozen=True, slots=True)
 class ArchiveEntry:
     path: str
@@ -43,8 +48,38 @@ class ArchiveEntry:
             raise ValueError("role must be an ArchiveEntryRole")
         if isinstance(self.size, bool) or not isinstance(self.size, int) or self.size < 1:
             raise ValueError("archive entry size must be a positive integer")
-        if not isinstance(self.digest, str) or not re.fullmatch(r"[0-9a-f]{64}", self.digest):
-            raise ValueError("archive entry digest must be a lowercase SHA-256 digest")
+        _archive_digest(self.digest)
+
+
+@dataclass(frozen=True, slots=True)
+class ArchiveFileObservation:
+    """Filesystem observation supplied by the private archive scanner.
+
+    Every file-like entry must be represented, including unlisted files,
+    symbolic links, and special entries. Directory entries are omitted.
+    """
+
+    path: str
+    role: ArchiveEntryRole | None
+    size: int | None
+    digest: str | None
+    is_regular_file: bool
+    is_symlink: bool
+
+    def __post_init__(self) -> None:
+        _relative_archive_path(self.path)
+        if self.role is not None and not isinstance(self.role, ArchiveEntryRole):
+            raise ValueError("role must be an ArchiveEntryRole or None")
+        if not isinstance(self.is_regular_file, bool) or not isinstance(self.is_symlink, bool):
+            raise ValueError("file type observations must be bool")
+        if self.is_regular_file:
+            if self.is_symlink:
+                raise ValueError("a symbolic link cannot be a regular file observation")
+            if isinstance(self.size, bool) or not isinstance(self.size, int) or self.size < 1:
+                raise ValueError("regular file observation size must be a positive integer")
+            _archive_digest(self.digest)
+        elif self.size is not None or self.digest is not None or self.role is not None:
+            raise ValueError("non-regular entries cannot carry file metadata")
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,11 +116,49 @@ class ArchiveManifest:
                 "pair_id": self.pair_id,
                 "copy_id": self.copy_id,
                 "asp_version": self.asp_version,
-                "entries": tuple(
-                    sorted(self.entries, key=lambda entry: entry.path)
-                ),
+                "entries": tuple(sorted(self.entries, key=lambda entry: entry.path)),
             },
         )
 
     def sha256(self) -> str:
         return sha256_digest(self.canonical_bytes())
+
+
+def validate_archive_inventory(
+    manifest: ArchiveManifest,
+    observations: tuple[ArchiveFileObservation, ...],
+) -> ArchiveManifest:
+    """Validate a complete file inventory against an archive manifest.
+
+    This is a pure contract validator: it performs no filesystem access and
+    does not calculate file digests. The private scanner must supply a digest
+    of the bytes it actually read and report every file-like entry.
+    """
+    if not isinstance(manifest, ArchiveManifest):
+        raise TypeError("manifest must be an ArchiveManifest")
+    if not isinstance(observations, tuple):
+        raise TypeError("observations must be a tuple of ArchiveFileObservation values")
+    if any(not isinstance(item, ArchiveFileObservation) for item in observations):
+        raise TypeError("observations must contain ArchiveFileObservation values")
+    if len({item.path for item in observations}) != len(observations):
+        raise ValueError("archive inventory paths must be unique")
+
+    for item in observations:
+        if item.is_symlink or not item.is_regular_file:
+            raise ValueError("archive inventory contains a symbolic link or non-regular entry")
+
+    expected = {item.path: item for item in manifest.entries}
+    observed = {item.path: item for item in observations}
+    if observed.keys() != expected.keys():
+        raise ValueError("archive inventory does not exactly match the manifest paths")
+
+    for path, entry in expected.items():
+        item = observed[path]
+        if (
+            item.role is not entry.role
+            or item.size != entry.size
+            or item.digest != entry.digest
+        ):
+            raise ValueError(f"archive inventory does not match manifest entry: {path}")
+
+    return manifest
