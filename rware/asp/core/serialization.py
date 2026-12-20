@@ -43,7 +43,7 @@ def inventory_document_to_json(
     complete: bool,
     **records: Any,
 ) -> str:
-    if kind not in {"DIRECTORY", "PLATFORM"}:
+    if not isinstance(kind, str) or kind not in {"DIRECTORY", "PLATFORM"}:
         raise ValueError("inventory kind must be DIRECTORY or PLATFORM")
     if not isinstance(profile_id, str) or not profile_id.strip():
         raise ValueError("profile_id must be a non-empty string")
