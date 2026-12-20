@@ -28,6 +28,7 @@ class BuildState(ManifestValue):
 
 _IDENTIFIER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 _HEX = re.compile(r"^[0-9a-fA-F]+$")
+_SENSITIVE_FAILURE = re.compile(r"(password|passwd|secret|credential|token|private.?key)\\s*[:=]", re.IGNORECASE)
 
 
 def _identifier(value: str, field: str) -> None:
@@ -54,8 +55,12 @@ def _digest(algorithm: str, value: str) -> None:
     _identifier(algorithm, "digest_algorithm")
     if not isinstance(value, str) or not _HEX.fullmatch(value):
         raise ValueError("digest must be a hexadecimal string")
-    if algorithm.casefold() == "sha256" and len(value) != 64:
-        raise ValueError("sha256 digest must contain exactly 64 hexadecimal characters")
+    lengths = {"sha256": 64, "sha384": 96, "sha512": 128}
+    expected_length = lengths.get(algorithm.casefold())
+    if expected_length is None:
+        raise ValueError("unsupported digest algorithm")
+    if len(value) != expected_length:
+        raise ValueError(f"{algorithm} digest must contain exactly {expected_length} hexadecimal characters")
 
 
 @dataclass(frozen=True, slots=True)
@@ -197,9 +202,14 @@ class BuildRecord:
         if self.updated_at < self.created_at:
             raise ValueError("updated_at precedes created_at")
         if self.failure_reason is not None and (
-            not isinstance(self.failure_reason, str) or not self.failure_reason.strip()
+            not isinstance(self.failure_reason, str)
+            or not self.failure_reason.strip()
+            or len(self.failure_reason) > 512
+            or "\\n" in self.failure_reason
+            or "\\r" in self.failure_reason
+            or _SENSITIVE_FAILURE.search(self.failure_reason)
         ):
-            raise ValueError("failure_reason must be a non-empty string or None")
+            raise ValueError("failure_reason must be a safe, single-line string of at most 512 characters")
         if self.state is BuildState.FAILED and self.failure_reason is None:
             raise ValueError("FAILED build requires a failure_reason")
         if self.state is not BuildState.FAILED and self.failure_reason is not None:
@@ -254,6 +264,8 @@ def validate_pair_manifests(
         raise TypeError("pair must be a PairManifest")
     if not isinstance(artifacts, tuple) or len(artifacts) != 2:
         raise ValueError("exactly two artifact manifests are required")
+    if any(not isinstance(item, ArtifactManifest) for item in artifacts):
+        raise ValueError("artifacts must contain ArtifactManifest values")
     by_id = {item.artifact_id: item for item in artifacts}
     if len(by_id) != 2:
         raise ValueError("artifact manifests must have distinct artifact_id values")
