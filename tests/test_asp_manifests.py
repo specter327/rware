@@ -177,6 +177,11 @@ def test_build_state_machine_reaches_ready_only_in_order():
                 artifacts=build_artifacts(include_manifest_digests=True),
                 pair_manifest_digest="e" * 64,
             )
+        elif state is BuildState.READY:
+            record = transition_build(
+                record, state, record.updated_at + timedelta(seconds=1),
+                archive_manifest_digest="f" * 64,
+            )
         else:
             record = transition_build(record, state, record.updated_at + timedelta(seconds=1))
     assert record.state is BuildState.READY
@@ -216,6 +221,7 @@ def test_ready_build_can_only_be_revoked():
         BuildState.READY, NOW, NOW,
         artifacts=build_artifacts(include_manifest_digests=True),
         pair_manifest_digest="e" * 64,
+        archive_manifest_digest="f" * 64,
     )
     revoked = transition_build(record, BuildState.REVOKED, NOW + timedelta(seconds=1))
     assert revoked.state is BuildState.REVOKED
@@ -318,3 +324,15 @@ def test_build_state_requires_artifact_and_pair_manifest_digests():
             BuildState.READY, NOW, NOW,
             artifacts=build_artifacts(include_manifest_digests=True),
         )
+
+
+
+def test_ready_transition_requires_archive_manifest_digest():
+    record = BuildRecord(
+        "build-1", "pair-1", "copy-1", 1, "windows", "x86_64",
+        BuildState.VERIFIED, NOW, NOW,
+        artifacts=build_artifacts(include_manifest_digests=True),
+        pair_manifest_digest="e" * 64,
+    )
+    with pytest.raises(ValueError, match="archive manifest digest"):
+        transition_build(record, BuildState.READY, NOW + timedelta(seconds=1))
