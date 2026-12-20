@@ -21,5 +21,6 @@ __all__ = [
     "BuildState", "PairArtifactReference", "PairManifest", "transition_build",
     "validate_pair_manifests", "CompatibilityContract",
     "validate_pair_compatibility", "RecoveryCompatibility",
-    "SecuredFileMetadata", "validate_file_metadata", "JsonlBuildRegistry",\n    "REGISTRY_SCHEMA_VERSION",
+    "SecuredFileMetadata", "validate_file_metadata", "JsonlBuildRegistry",
+    "REGISTRY_SCHEMA_VERSION",
 ]
