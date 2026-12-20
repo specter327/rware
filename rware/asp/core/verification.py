@@ -85,6 +85,8 @@ def verify_manifest_signature(
         raise TypeError("verifier must implement ManifestSignatureVerifier")
     if not isinstance(verified_at, datetime):
         raise TypeError("verified_at must be a datetime")
+    if verified_at.tzinfo is None or verified_at.utcoffset() is None:
+        raise ValueError("verified_at must be timezone-aware")
     try:
         verified = verifier.verify(
             manifest_id=request.manifest_id,
