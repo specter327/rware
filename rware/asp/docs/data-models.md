@@ -454,3 +454,7 @@ Las observaciones preservan identidad nativa y relaciones sin convertir rutas en
 `rware/asp/core/storage.py` conecta `StorageSnapshot` con `VolumeRecord` y `EvidenceRecord`. La normalización produce evidencias de identidad nativa, puntos de acceso, filesystem, relaciones de montaje y completitud de la fuente. La evidencia de completitud no se interpreta como completitud funcional del inventario.
 
 El clasificador `classify_volume` exige evidencias de perfil explícitas, confirmadas y de confianza alta. `PRIMARY` requiere una dependencia principal confirmada. `SECONDARY` requiere tanto ausencia confirmada de dependencias principales como evidencia positiva de que el volumen contiene exclusivamente datos, además de identidad estable, inspección completa y topología completa. Cualquier carencia o contradicción conserva `UNKNOWN`.
+
+## 14. Identidad y versión de los modelos
+
+Los modelos serializados y los metadatos de archivo deben declarar identificadores y versiones de esquema. Un consumidor no debe interpretar un esquema desconocido ni inferir compatibilidad por similitud estructural. La relación entre esquema, versión ASP, formato de archivo y pareja fabricada se rige por [Contrato de compatibilidad entre versiones y componentes](version-compatibility.md).
