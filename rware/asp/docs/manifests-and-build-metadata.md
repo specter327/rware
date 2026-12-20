@@ -298,3 +298,18 @@ La primera capa de modelos y validación está implementada en `rware/asp/core/m
 La validación actual exige una pareja con exactamente un artefacto ASP-X y uno ASP-R, mismo `copy_id`, versión ASP, plataforma y arquitectura. También rechaza artefactos que no declaren fabricación nativa.
 
 Esta fase **no implementa todavía** canonicalización criptográfica, firma/verificación, almacén de claves, registro privado persistente, cálculo de hashes sobre ejecutables ni metadatos binarios autenticados de archivos. Esos elementos dependen de las decisiones técnicas pendientes de este documento y no deben simularse con validaciones estructurales.
+
+
+## 17. Primera implementación de metadatos y registro
+
+Se añadieron los modelos `SecuredFileMetadata` y `RecoveryCompatibility` en `rware/asp/core/file_metadata.py`. `validate_file_metadata()` compara exactamente versión ASP, `copy_id`, formato, versión de formato, esquema de metadatos y backend. Los parámetros de formato se limitan a pares escalares, con nombres únicos y rechazo de nombres asociados a secretos, credenciales, licencias o contenido de archivos.
+
+La validación es estructural: **no autentica metadatos ni demuestra que pertenezcan a un archivo cifrado**. Esa garantía requiere que fscryptography incorpore los metadatos como datos autenticados y que ASP-R verifique el contenido antes de confiar en ellos.
+
+Se implementó `JsonlBuildRegistry` como registro privado inicial basado en eventos JSONL append-only. Persiste snapshots de `BuildRecord`, valida el historial al abrirse, rechaza transiciones inválidas, detecta líneas incompletas y ejecuta `fsync` después de cada evento. En POSIX crea el archivo con permisos de propietario y exige un directorio sin acceso de grupo/otros.
+
+**Límites conocidos del registro inicial:** está diseñado para un único proceso escritor de ASP-B; no proporciona transacciones multi-proceso, firma, cifrado ni resistencia criptográfica frente a un atacante que pueda modificar y reescribir el archivo. Debe protegerse mediante permisos del sistema operativo, respaldos y controles administrativos. Una futura implementación puede sustituirlo por una base NoSQL sin cambiar el contrato lógico.
+
+`CompatibilityContract` y `validate_pair_compatibility()` validan que ambos artefactos coincidan exactamente con la matriz aprobada en versión ASP, plataforma, arquitectura, formato, esquema, contrato de proveedor, perfil, versión de fscryptography y backend. La validación también exige que los artefactos hayan sido fabricados nativamente.
+
+Estas implementaciones no incorporan todavía canonicalización firmable, firma digital, cálculo de digest sobre ejecutables reales, metadatos binarios integrados en fscryptography ni un proceso de fabricación ASP-B completo.
