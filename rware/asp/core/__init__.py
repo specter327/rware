@@ -1,5 +1,5 @@
-from .archive import ArchiveEntry, ArchiveEntryRole, ArchiveManifest
 """Platform-independent ASP core."""
+from .archive import ArchiveEntry, ArchiveEntryRole, ArchiveManifest
 from .classifier import classify_entry
 from .manifests import (
     ArtifactManifest, ArtifactRole, BuildArtifactRecord, BuildRecord, BuildState, CompatibilityContract, ManifestSignatureEvidence,
