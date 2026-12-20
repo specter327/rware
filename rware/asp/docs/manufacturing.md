@@ -166,3 +166,33 @@ Una clave revocada nunca valida firmas, incluso si la firma se creó antes de la
 El pin del almacén debe distribuirse/configurarse fuera del propio archivo y no puede derivarse del archivo que se está validando. El documento de confianza no se autentica a sí mismo. Su actualización exige un procedimiento controlado del propietario: generar nueva versión de política, añadir la nueva clave antes de cambiar firmantes, verificar la distribución del nuevo pin y revocar la clave anterior en una nueva versión. La clave privada nunca forma parte del almacén ni del paquete distribuido.
 
 La implementación proporciona verificación y aplicación de revocación; no implementa todavía ceremonia de generación/rotación, backup offline, HSM, doble control, distribución de pins ni una autoridad de tiempo confiable. Esos controles siguen siendo requisitos de producción.
+
+
+## 15. CLI de fabricación del propietario
+
+La primera interfaz ejecutable del fabricante es el comando `asp-build`, instalado con el extra opcional `rware[builder]`. El comando expone únicamente la operación `build` y delega el trabajo en `BuildCoordinator`; ASP-B continúa siendo una herramienta interna y no se empaqueta dentro de la pareja distribuible.
+
+El propietario debe proporcionar explícitamente:
+- Versión ASP, plataforma y arquitectura.
+- Raíz del proyecto y rutas de archivo y registro privados.
+- Contrato JSON de compatibilidad aprobado.
+- Archivo PEM de clave privada Ed25519 y su identificador.
+- Almacén de confianza y pin SHA-256 independiente.
+
+La CLI valida que la versión y el objetivo seleccionados coincidan con el contrato de compatibilidad. Utiliza las especificaciones PyInstaller del proyecto por defecto y permite indicar otras rutas que permanezcan dentro de la raíz del proyecto. La fabricación nativa sigue siendo obligatoria.
+
+Ejemplo:
+
+```text
+asp-build build --asp-version 3 --platform windows --architecture x86_64 \
+  --project-root C:\\workspace\\rware \
+  --archive-root D:\\asp-private\\archive \
+  --registry D:\\asp-private\\registry\\builds.jsonl \
+  --compatibility-file D:\\asp-private\\compatibility.json \
+  --signing-key D:\\asp-private\\manufacturer-ed25519.pem \
+  --signing-key-id manufacturer-key-1 \
+  --trust-store D:\\asp-private\\trust-store.json \
+  --trust-store-sha256 <pin-independiente>
+```
+
+La clave privada no se recibe como texto, no se registra y no se incorpora a la salida. La CLI solo comunica una copia como resultado cuando el coordinador ha persistido el estado `READY`. Un error devuelve código 2 y no debe interpretarse como una pareja disponible. No se implementa aún una interfaz para modificar contratos de compatibilidad, administrar claves o alterar registros.
