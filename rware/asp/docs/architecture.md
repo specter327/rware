@@ -115,3 +115,11 @@ La identidad, versionado inmutable, selección, baseline, detección de desviaci
 ## 10. Compatibilidad entre componentes
 
 La arquitectura debe resolver compatibilidad mediante identidades y versiones explícitas para parejas ASP-X/ASP-R, formatos, esquemas, contratos de proveedores, perfiles y dependencias criptográficas. La coincidencia de versión de aplicación no sustituye la validación de cada dependencia. Véase [Contrato de compatibilidad entre versiones y componentes](version-compatibility.md).
+
+
+
+## 11. Frontera privada de fabricación
+
+ASP-B es una aplicación interna y privada del propietario. Su código fuente, configuración, claves de firma, credenciales, herramientas auxiliares y archivo maestro de copias quedan fuera del repositorio público y de los artefactos de usuario. El proyecto público conserva únicamente los contratos, modelos compartidos y pruebas no sensibles que ASP-B consume mediante versiones exactas.
+
+ASP-B coordina la fabricación, pero la compilación de cada objetivo debe ejecutarse en el SO y hardware nativos correspondientes. El resultado se recibe en staging privado, se verifica y se publica como una pareja indivisible. El contrato operativo y la reconciliación se definen en [ASP-B](builder.md).
