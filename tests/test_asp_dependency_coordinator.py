@@ -176,3 +176,64 @@ def test_coordinator_rejects_explicit_empty_required_provider_set():
         pass
     else:
         raise AssertionError("explicitly empty required provider set must be rejected")
+
+
+def test_coordinator_never_invents_data_only_evidence_or_authorizes_volume():
+    from rware.asp.providers.storage import MountObservation, VolumeObservation
+
+    class OneDataVolumeStorage(FixtureStorage):
+        def __init__(self):
+            self.snapshot = StorageSnapshot(
+                provider_id="asp.storage.fixture",
+                platform="Linux",
+                architecture="x86_64",
+                volumes=(
+                    VolumeObservation(
+                        volume_id="volume-data",
+                        native_identity="8:1",
+                        identity_stability="STABLE",
+                        access_points=("/data",),
+                        filesystem_type="ext4",
+                        source="/dev/test",
+                        role="UNKNOWN",
+                        inspection_status="COMPLETE",
+                        mount_ids=(7,),
+                        parent_mount_ids=(1,),
+                        is_pseudo_filesystem=False,
+                    ),
+                ),
+                mount_observations=(
+                    MountObservation(
+                        mount_id=7,
+                        parent_id=1,
+                        major=8,
+                        minor=1,
+                        root="/",
+                        mount_point="/data",
+                        mount_options=("rw",),
+                        optional_fields=(),
+                        filesystem_type="ext4",
+                        source="/dev/test",
+                        super_options=("rw",),
+                    ),
+                ),
+                complete=True,
+                issues=(),
+            )
+
+    providers = (
+        FixtureDependency("provider.one"),
+        FixtureDependency("provider.two"),
+    )
+    result = PlatformDependencyCoordinator(
+        OneDataVolumeStorage(), providers,
+    ).assess(run_id=RUN, profile_id=PROFILE, observed_at=NOW)
+
+    assert len(result.authorization_decisions) == 1
+    decision = result.authorization_decisions[0]
+    assert not decision.authorized_for_assurance
+    assert decision.role.value == "UNKNOWN"
+    assert not any(
+        item.code == "VOLUME_DATA_ONLY_ASSESSED"
+        for item in result.evidences
+    )
