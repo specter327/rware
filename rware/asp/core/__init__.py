@@ -1,5 +1,6 @@
 """Platform-independent ASP core."""
 from .archive import ArchiveEntry, ArchiveEntryRole, ArchiveManifest
+from .canonical import canonical_json_bytes, canonical_manifest_bytes, manifest_sha256, sha256_digest
 from .classifier import classify_entry
 from .manifests import (
     ArtifactManifest, ArtifactRole, BuildArtifactRecord, BuildRecord, BuildState, CompatibilityContract, ManifestSignatureEvidence,
@@ -28,6 +29,7 @@ __all__ = [
     "validate_pair_compatibility", "RecoveryCompatibility",
     "SecuredFileMetadata", "validate_file_metadata", "JsonlBuildRegistry",
     "REGISTRY_SCHEMA_VERSION", "ArchiveEntry", "ArchiveEntryRole", "ArchiveManifest",
+    "canonical_json_bytes", "canonical_manifest_bytes", "manifest_sha256", "sha256_digest",
     "ManifestSignatureVerifier", "ManifestVerificationError",
     "SignatureVerificationRequest", "verify_manifest_signature",
 ]
