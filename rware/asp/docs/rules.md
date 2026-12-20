@@ -90,3 +90,7 @@ Cada copia fabricada por el propietario debe conservarse en un archivo interno o
 El archivo debe almacenar el software exacto producido y distribuido, incluyendo la pareja ASP-X/ASP-R y los metadatos necesarios para identificarla. Su finalidad es permitir al propietario volver a entregar al usuario la misma copia si este pierde sus archivos.
 
 Las copias archivadas son inmutables: no deben sustituirse por reconstrucciones posteriores ni mezclarse con artefactos de otra identificación. El archivo es privado, no se distribuye al usuario y solo puede ser utilizado por el propietario o procesos internos autorizados.
+
+## 12. Compatibilidad estricta entre versiones
+
+ASP-X y ASP-R se distribuyen como pareja de la misma versión entera exacta. No se asumen rangos, negociación ni compatibilidad automática entre versiones. Los formatos, esquemas, proveedores, perfiles y dependencias criptográficas deben estar fijados y validados por versión. ASP-R conserva la recuperación histórica mediante la pareja exacta correspondiente, sin depender de la licencia vigente de ASP-X. Véase [Contrato de compatibilidad entre versiones y componentes](version-compatibility.md).
