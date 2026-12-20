@@ -186,7 +186,7 @@ def test_aspr_cli_performs_real_fscryptography_round_trip(tmp_path, capsys):
 
     key = fscryptography.key.generate()
     key_file = tmp_path / "recovery.key"
-    key_file.write_text(key + "\\n", encoding="ascii")
+    key_file.write_text(key + "\n", encoding="ascii")
     if os.name == "posix":
         key_file.chmod(0o600)
 
