@@ -371,3 +371,10 @@ La inspección es de solo lectura, limita profundidad y cantidad de nodos, valid
 El proveedor emite `VOLUME_BLOCK_TOPOLOGY_ASSESSED` cuando resuelve el grafo de bloque, o evidencia inconclusa ante nodos, atributos, relaciones o identidades no disponibles. Para pseudo-filesystems y tipos remotos/no-block reconocidos registra que la correlación de bloque local no aplica; esto no demuestra independencia del host ni condición exclusivamente de datos.
 
 No lee sectores ni contenido de filesystem, no activa LVM/RAID, no desbloquea dispositivos, no monta volúmenes y no emite evidencia de ausencia de dependencia primaria ni `data_only=true`. La topología sysfs no cubre estructuras internas de filesystem, subvolúmenes Btrfs, capas overlay no resueltas, controladores/firmware ni servicios remotos. Por tanto, esta evidencia no autoriza por sí sola ningún volumen como SECONDARY. Véase [evidencia de topología de bloques GNU/Linux](../dependency-evidence-linux-block-topology.md).
+
+
+## 19. Evidencia parcial de relaciones de backing OverlayFS
+
+`LinuxOverlayStorageDependencyProvider` interpreta las opciones `lowerdir`, `upperdir`, `workdir` y `datadir` presentes en `mountinfo`. Resuelve cada ruta mediante el punto de montaje observado más específico y conserva los mount IDs y volúmenes correlacionados. La implementación respeta los escapes de delimitadores y rechaza rutas no normalizadas, asociaciones ambiguas y configuraciones upper/work incoherentes.
+
+La evidencia `VOLUME_OVERLAY_BACKING_RELATIONS_ASSESSED` describe relaciones entre el montaje visible y los volúmenes de backing; no inventa relaciones padre-hijo en `VolumeTopology`. Un resultado completo solo confirma la cobertura de las opciones de los montajes overlay observados. No demuestra que el host esté completamente inventariado, no emite `data_only` ni autoriza volúmenes SECONDARY. La topología de bloques mantiene inconclusa la clasificación OverlayFS hasta que exista una correlación independiente suficiente de todas sus capas. Véase [evidencia de backing OverlayFS](../dependency-evidence-linux-overlay-storage.md).
