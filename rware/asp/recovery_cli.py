@@ -442,7 +442,7 @@ def run_recovery_cli(argv=None) -> int:
                 key=key,
                 suffix=parameters.suffix,
                 apply=parameters.apply,
-                progress_callback=progress_callback,
+                **({"progress_callback": progress_callback} if progress_callback is not None else {}),
             )
             if args.report_file:
                 payload = {
@@ -500,7 +500,7 @@ def run_recovery_cli(argv=None) -> int:
                 key=key,
                 suffix=parameters.suffix,
                 apply=parameters.apply,
-                progress_callback=progress_callback,
+                **({"progress_callback": progress_callback} if progress_callback is not None else {}),
             )
             if args.report_file:
                 payload = _single_recovery_payload(report, Path(parameters.root))
