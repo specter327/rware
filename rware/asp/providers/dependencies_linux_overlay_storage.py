@@ -153,9 +153,8 @@ class LinuxOverlayStorageDependencyProvider:
         longest = max(item[0] for item in candidates)
         selected = [item for item in candidates if item[0] == longest]
         volume_ids = {item[3] for item in selected}
-        if None in volume_ids or len(volume_ids) != 1:
+        if len(selected) != 1 or None in volume_ids or len(volume_ids) != 1:
             raise ValueError("longest-prefix mount resolution is missing or ambiguous")
-        selected.sort(key=lambda item: item[1])
         return {
             "path": path,
             "volume_id": next(iter(volume_ids)),
