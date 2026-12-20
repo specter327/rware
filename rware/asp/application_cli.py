@@ -177,7 +177,7 @@ def run_executor_cli(
                 stream.write(payload)
         else:
             sys.stdout.write(payload)
-        return 0 if operation.status.value == "SUCCESS" else 2
+        return 0 if operation.status.value == "SUCCESS" and (platform_assessment is None or platform_assessment.complete) else 2
     except (OSError, ValueError, RuntimeError) as exc:
         print(f"{program}: {exc}", file=sys.stderr)
         return 2
