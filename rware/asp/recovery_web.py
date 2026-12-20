@@ -5,7 +5,7 @@ import hmac
 import secrets
 from html import escape
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs
 
 from .recovery_cli import _load_key_file, recover_directory
 
@@ -46,6 +46,19 @@ def create_recovery_app():
             return False
         return hmac.compare_digest(supplied_token, csrf_token)
 
+    async def _read_form(request: Request) -> dict[str, str]:
+        content_type = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+        if content_type != "application/x-www-form-urlencoded":
+            raise ValueError("unsupported form content type")
+        body = await request.body()
+        if len(body) > 8192:
+            raise ValueError("form body is too large")
+        try:
+            parsed = parse_qs(body.decode("utf-8"), keep_blank_values=True, max_num_fields=16)
+        except (UnicodeDecodeError, ValueError) as exc:
+            raise ValueError("invalid form body") from exc
+        return {name: values[0] for name, values in parsed.items() if values}
+
     def _page(message: str = "", *, root: str = "", key_file: str = "",
               suffix: str = "fscrypt") -> str:
         return f"""<!doctype html>
@@ -80,7 +93,7 @@ Confirmo explícitamente que deseo recuperar los archivos autenticados.</label>
         return HTMLResponse(_page())
 
     async def preview(request):
-        form = await request.form()
+        form = await _read_form(request)
         if not _authorized(request, str(form.get("csrf", ""))):
             return PlainTextResponse("Solicitud no autorizada", status_code=403)
         root = str(form.get("root", ""))

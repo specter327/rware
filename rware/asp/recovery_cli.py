@@ -100,10 +100,11 @@ def _discover_regular_files(root: Path) -> tuple[tuple[Path, ...], int]:
                 continue
             if stat.S_ISDIR(info.st_mode):
                 is_boundary = info.st_dev != root_device
-                try:
-                    is_boundary = is_boundary or path.is_mount()
-                except (OSError, NotImplementedError):
-                    pass
+                if os.name == "posix":
+                    try:
+                        is_boundary = is_boundary or path.is_mount()
+                    except (OSError, NotImplementedError):
+                        pass
                 if is_boundary:
                     boundaries += 1
                 else:

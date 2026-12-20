@@ -80,7 +80,6 @@ def test_aspx_generates_private_recovery_key_without_overwriting(tmp_path, capsy
     if os.name == "posix":
         assert stat.S_IMODE(key_file.stat().st_mode) == 0o600
 
-    with pytest.raises(SystemExit) as result:
-        aspx_main(["--generate-key-file", str(key_file)])
-    assert result.value.code == 2
+    result = aspx_main(["--generate-key-file", str(key_file)])
+    assert result == 2
     assert len(fscryptography.key.decode(key_file.read_text(encoding="ascii").strip())) == 32
