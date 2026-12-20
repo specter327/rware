@@ -52,3 +52,14 @@ def test_application_output_does_not_overwrite_existing_file(main, tmp_path, cap
     assert result == 2
     assert "File exists" in capsys.readouterr().err
     assert report.read_text(encoding="utf-8") == "preserve"
+
+def test_pyinstaller_specifications_match_the_pair_executables():
+    from pathlib import Path
+
+    root = Path(__file__).parents[1] / "rware" / "asp"
+    x_spec = (root / "specs" / "aspx.spec").read_text(encoding="utf-8")
+    r_spec = (root / "specs" / "aspr.spec").read_text(encoding="utf-8")
+    assert 'name="aspx"' in x_spec
+    assert 'name="aspr"' in r_spec
+    assert "rware/asp/entrypoints/aspx.py" in x_spec
+    assert "rware/asp/entrypoints/aspr.py" in r_spec
