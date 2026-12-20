@@ -22,7 +22,7 @@ class LinuxBlockTopologyDependencyProvider:
         "proc", "sysfs", "devtmpfs", "devpts", "tmpfs", "cgroup", "cgroup2",
         "securityfs", "debugfs", "tracefs", "pstore", "configfs", "fusectl",
         "mqueue", "hugetlbfs", "rpc_pipefs", "nfs", "nfs4", "cifs", "smb3",
-        "9p", "ceph", "ceph-fuse", "glusterfs", "afs", "autofs", "overlay",
+        "9p", "ceph", "ceph-fuse", "glusterfs", "afs", "autofs",
         "fuse.sshfs", "virtiofs",
     })
     MAX_NODES = 4096
