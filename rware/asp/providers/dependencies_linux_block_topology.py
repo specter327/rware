@@ -195,7 +195,105 @@ class LinuxBlockTopologyDependencyProvider:
                 raise OSError("block holder relations changed during inspection")
         return tuple(sorted(visited.values(), key=lambda item: item["device_id"]))
 
-    def assess(self, snapshot, run_id, profile_id, observed_at=None):
+    @staticmethod
+    def _verified_overlay_backing(snapshot, volume, mounts, evidences, run_id, profile_id):
+        if not isinstance(evidences, tuple):
+            return False, (), ()
+        provider_id = "asp.dependencies.linux.overlay-storage"
+        overlay_mounts = [
+            item for item in snapshot.mount_observations
+            if item.filesystem_type.casefold() == "overlay"
+        ]
+        scan_records = [
+            item for item in evidences
+            if item.subject_type == "RUN"
+            and item.subject_id == run_id
+            and item.code == "LINUX_OVERLAY_STORAGE_SCAN_COMPLETE"
+            and item.source.provider_id == provider_id
+            and item.run_id == run_id
+            and item.profile_id == profile_id
+            and item.outcome is EvidenceOutcome.CONFIRMED
+            and item.confidence is EvidenceConfidence.HIGH
+            and item.details.get("complete") is True
+            and item.details.get("issue_count") == 0
+            and item.details.get("overlay_mount_count") == len(overlay_mounts)
+            and item.details.get("resolved_overlay_mount_count") == len(overlay_mounts)
+        ]
+        if len(scan_records) != 1:
+            return False, (), ()
+
+        volume_ids = {item.volume_id for item in snapshot.volumes}
+        mount_to_volume = {
+            mount_id: item.volume_id
+            for item in snapshot.volumes
+            for mount_id in item.mount_ids
+        }
+        all_backing_ids = set()
+        evidence_ids = []
+        for mount in mounts:
+            matches = [
+                item for item in evidences
+                if item.subject_type == "VOLUME"
+                and item.subject_id == volume.volume_id
+                and item.code == "VOLUME_OVERLAY_BACKING_RELATIONS_ASSESSED"
+                and item.source.provider_id == provider_id
+                and item.run_id == run_id
+                and item.profile_id == profile_id
+                and item.outcome is EvidenceOutcome.CONFIRMED
+                and item.confidence is EvidenceConfidence.HIGH
+                and item.details.get("overlay_mount_id") == mount.mount_id
+            ]
+            if len(matches) != 1:
+                return False, (), ()
+            evidence = matches[0]
+            relationships = evidence.details.get("relationships")
+            if not isinstance(relationships, dict):
+                return False, (), ()
+            relation_backing_ids = set()
+            relation_count = 0
+            for relations in relationships.values():
+                if not isinstance(relations, list):
+                    return False, (), ()
+                for relation in relations:
+                    if not isinstance(relation, dict):
+                        return False, (), ()
+                    backing_id = relation.get("volume_id")
+                    path = relation.get("path")
+                    relation_mount_ids = relation.get("mount_ids")
+                    if (
+                        not isinstance(backing_id, str)
+                        or backing_id not in volume_ids
+                        or backing_id == volume.volume_id
+                        or not isinstance(path, str)
+                        or not path.startswith("/")
+                        or not isinstance(relation_mount_ids, list)
+                        or len(relation_mount_ids) != 1
+                        or mount_to_volume.get(relation_mount_ids[0]) != backing_id
+                    ):
+                        return False, (), ()
+                    relation_backing_ids.add(backing_id)
+                    relation_count += 1
+            declared = evidence.details.get("backing_volume_ids")
+            if (
+                not relation_count
+                or not isinstance(declared, list)
+                or set(declared) != relation_backing_ids
+                or evidence.details.get("relationship_count") != relation_count
+            ):
+                return False, (), ()
+            all_backing_ids.update(relation_backing_ids)
+            evidence_ids.append(evidence.evidence_id)
+        return True, tuple(sorted(all_backing_ids)), tuple(evidence_ids)
+
+    def assess_with_evidences(
+        self, snapshot, run_id, profile_id, *, evidences, observed_at=None,
+    ):
+        return self.assess(
+            snapshot, run_id, profile_id, observed_at,
+            overlay_evidences=evidences,
+        )
+
+    def assess(self, snapshot, run_id, profile_id, observed_at=None, *, overlay_evidences=()):
         observed_at = observed_at or datetime.now(timezone.utc)
         self._validate_context(snapshot, run_id, profile_id, observed_at)
 
@@ -245,6 +343,45 @@ class LinuxBlockTopologyDependencyProvider:
                     details={"device_id": volume.native_identity, "mount_mapping_valid": False},
                     limitations=("mount-to-volume identity mapping is incomplete or conflicting",),
                 ))
+                continue
+            if "overlay" in fs_types:
+                delegated, backing_ids, overlay_evidence_ids = self._verified_overlay_backing(
+                    snapshot, volume, mounts, overlay_evidences, run_id, profile_id,
+                )
+                if delegated:
+                    evidences.append(EvidenceRecord(
+                        run_id=run_id, evidence_id=uuid4().hex,
+                        subject_type="VOLUME", subject_id=volume.volume_id,
+                        code="VOLUME_BLOCK_TOPOLOGY_DELEGATED_ASSESSED",
+                        outcome=EvidenceOutcome.CONFIRMED,
+                        confidence=EvidenceConfidence.HIGH, source=source,
+                        observed_at=observed_at, profile_id=profile_id,
+                        details={
+                            "device_id": volume.native_identity,
+                            "overlay_mount_ids": [item.mount_id for item in mounts],
+                            "backing_volume_ids": backing_ids,
+                            "delegated_provider_id": "asp.dependencies.linux.overlay-storage",
+                            "overlay_evidence_ids": overlay_evidence_ids,
+                        },
+                        limitations=(
+                            "OverlayFS is not a direct block device; backing paths were resolved by the dedicated overlay provider",
+                            "backing volume block topology is assessed independently and this delegation does not establish data-only status",
+                        ),
+                    ))
+                else:
+                    issues.append(f"OVERLAY_BACKING_RELATIONS_NOT_VERIFIED:{volume.volume_id}")
+                    evidences.append(EvidenceRecord(
+                        run_id=run_id, evidence_id=uuid4().hex,
+                        subject_type="VOLUME", subject_id=volume.volume_id,
+                        code="VOLUME_BLOCK_TOPOLOGY_ASSESSED",
+                        outcome=EvidenceOutcome.INCONCLUSIVE,
+                        confidence=EvidenceConfidence.UNASSESSED, source=source,
+                        observed_at=observed_at, profile_id=profile_id,
+                        details={"filesystem_types": sorted(fs_types)},
+                        limitations=(
+                            "OverlayFS block-topology delegation requires complete, matching backing-path evidence",
+                        ),
+                    ))
                 continue
             if fs_types & self.FILESYSTEMS_REQUIRING_UNIMPLEMENTED_TOPOLOGY:
                 issues.append(
