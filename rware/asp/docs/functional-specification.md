@@ -205,3 +205,7 @@ Esta especificación fija el comportamiento esperado, pero no determina todavía
 - Comportamiento de WebGUI ante desconexión, cierre de sesión o pérdida del proceso de recuperación.
 
 Ninguna decisión técnica pendiente debe interpretarse como autorización para debilitar los requisitos de continuidad del sistema operativo, recuperación independiente de licencia o conservación de datos.
+
+## 10. Perfiles y desviaciones del entorno
+
+La selección del perfil, el baseline técnico, la detección de drift y los estados de revalidación son requisitos transversales. ASP-X debe pausar los ámbitos afectados ante evidencia obsoleta, contradicción o entorno no soportado. ASP-R no depende del perfil actual para la compatibilidad criptográfica histórica, pero mantiene los límites de recorrido y seguridad del entorno. Véase [Ciclo de vida de perfiles y control de desviaciones](profile-lifecycle-and-drift.md).
