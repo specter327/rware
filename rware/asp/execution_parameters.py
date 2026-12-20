@@ -6,7 +6,7 @@ from typing import Literal
 
 
 Application = Literal["aspx", "aspr"]
-Operation = Literal["generate-key", "inventory", "recover"]
+Operation = Literal["generate-key", "inventory", "platform-inventory", "recover"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,6 +56,15 @@ class ExecutionParametersInterface:
                 raise ValueError("inventory does not accept recovery options")
             return
 
+        if self.operation == "platform-inventory":
+            if self.application != "aspx":
+                raise ValueError("only ASP-X can run platform inventory")
+            if self.root is not None or self.key_file is not None:
+                raise ValueError("platform inventory does not accept root or key_file")
+            if self.suffix != "fscrypt" or self.apply:
+                raise ValueError("platform inventory does not accept recovery options")
+            return
+
         if self.application != "aspr":
             raise ValueError("only ASP-R can recover files")
         if self.root is None or self.key_file is None or self.output is not None:
@@ -89,6 +98,16 @@ class ExecutionParametersInterface:
             application=application,
             operation="inventory",
             root=root,
+            output=output,
+        )
+
+    @classmethod
+    def platform_inventory(
+        cls, *, output: str | Path | None = None,
+    ) -> "ExecutionParametersInterface":
+        return cls(
+            application="aspx",
+            operation="platform-inventory",
             output=output,
         )
 
