@@ -344,29 +344,64 @@ class LinuxBlockTopologyDependencyProvider:
         evidence = matches[0]
         devices = evidence.details.get("devices")
         device_ids = evidence.details.get("device_ids")
+        device_status = evidence.details.get("device_status")
+        filesystem_uuid = evidence.details.get("filesystem_uuid")
+        subvolumes = evidence.details.get("mounted_subvolumes")
         if (
-            not isinstance(devices, list)
+            not isinstance(filesystem_uuid, str)
+            or len(filesystem_uuid) != 36
+            or not isinstance(devices, list)
             or not devices
             or not isinstance(device_ids, list)
             or len(device_ids) != len(devices)
+            or any(not isinstance(item, str) for item in device_ids)
             or len(set(device_ids)) != len(device_ids)
             or evidence.details.get("device_count") != len(devices)
             or sorted(device_ids) != sorted(
                 item.get("device_id") for item in devices
                 if isinstance(item, dict)
             )
+            or not isinstance(device_status, list)
+            or len(device_status) != len(devices)
+            or not isinstance(subvolumes, list)
+            or evidence.details.get("mounted_subvolume_count") != len(subvolumes)
+            or evidence.details.get("subvolume_inventory_exhaustive") is not False
+            or evidence.details.get("block_devices_are_not_subvolumes") is not True
         ):
             return False, None
         for item in devices:
             if (
                 not isinstance(item, dict)
+                or not isinstance(item.get("device_name"), str)
+                or not item["device_name"]
+                or "/" in item["device_name"]
                 or not isinstance(item.get("device_id"), str)
                 or item["device_id"].count(":") != 1
                 or not all(part.isdigit() for part in item["device_id"].split(":"))
+                or isinstance(item.get("size_512_sectors"), bool)
+                or not isinstance(item.get("size_512_sectors"), int)
+                or item["size_512_sectors"] <= 0
+                or not isinstance(item.get("sysfs_path"), str)
+                or not item["sysfs_path"].startswith("/")
             ):
                 return False, None
+        seen_devids = set()
+        for item in device_status:
+            if (
+                not isinstance(item, dict)
+                or isinstance(item.get("devid"), bool)
+                or not isinstance(item.get("devid"), int)
+                or item["devid"] <= 0
+                or item["devid"] in seen_devids
+                or item.get("missing") is not False
+                or item.get("in_fs_metadata") is not True
+                or item.get("replace_target") is not False
+                or item.get("fsid") != filesystem_uuid
+            ):
+                return False, None
+            seen_devids.add(item["devid"])
         return True, {
-            "filesystem_uuid": evidence.details.get("filesystem_uuid"),
+            "filesystem_uuid": filesystem_uuid,
             "device_ids": tuple(sorted(device_ids)),
             "evidence_id": evidence.evidence_id,
         }
