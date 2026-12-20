@@ -7,6 +7,7 @@ from rware.asp.core.manifests import (
     ArtifactManifest,
     CompatibilityContract,
     ArtifactRole,
+    BuildArtifactRecord,
     BuildRecord,
     BuildState,
     PairArtifactReference,
@@ -143,6 +144,20 @@ def test_pair_validator_rejects_wrong_pair_identity():
         validate_pair_manifests(pair_manifest(x, r), (x, altered))
 
 
+
+def build_artifacts(include_manifest_digests=False):
+    return (
+        BuildArtifactRecord(
+            "artifact-x", ArtifactRole.ASP_X, 1024, "sha256", DIGEST_X,
+            "c" * 64 if include_manifest_digests else None,
+        ),
+        BuildArtifactRecord(
+            "artifact-r", ArtifactRole.ASP_R, 2048, "sha256", DIGEST_R,
+            "d" * 64 if include_manifest_digests else None,
+        ),
+    )
+
+
 def test_build_state_machine_reaches_ready_only_in_order():
     record = BuildRecord(
         "build-1", "pair-1", "copy-1", 1, "windows", "x86_64",
@@ -151,7 +166,19 @@ def test_build_state_machine_reaches_ready_only_in_order():
     for state in (
         BuildState.PREPARING, BuildState.BUILT, BuildState.VERIFIED, BuildState.READY,
     ):
-        record = transition_build(record, state, record.updated_at + timedelta(seconds=1))
+        if state is BuildState.BUILT:
+            record = transition_build(
+                record, state, record.updated_at + timedelta(seconds=1),
+                artifacts=build_artifacts(),
+            )
+        elif state is BuildState.VERIFIED:
+            record = transition_build(
+                record, state, record.updated_at + timedelta(seconds=1),
+                artifacts=build_artifacts(include_manifest_digests=True),
+                pair_manifest_digest="e" * 64,
+            )
+        else:
+            record = transition_build(record, state, record.updated_at + timedelta(seconds=1))
     assert record.state is BuildState.READY
 
 
@@ -187,6 +214,8 @@ def test_ready_build_can_only_be_revoked():
     record = BuildRecord(
         "build-1", "pair-1", "copy-1", 1, "windows", "x86_64",
         BuildState.READY, NOW, NOW,
+        artifacts=build_artifacts(include_manifest_digests=True),
+        pair_manifest_digest="e" * 64,
     )
     revoked = transition_build(record, BuildState.REVOKED, NOW + timedelta(seconds=1))
     assert revoked.state is BuildState.REVOKED
@@ -273,4 +302,19 @@ def test_pair_rejects_unapproved_manifest_schema():
     with pytest.raises(ValueError, match="compatibility matrix"):
         validate_pair_compatibility(
             pair, (x, r), compatibility_contract(),
+        )
+
+
+
+def test_build_state_requires_artifact_and_pair_manifest_digests():
+    with pytest.raises(ValueError, match="both artifact records"):
+        BuildRecord(
+            "build-1", "pair-1", "copy-1", 1, "windows", "x86_64",
+            BuildState.BUILT, NOW, NOW,
+        )
+    with pytest.raises(ValueError, match="pair manifest digest"):
+        BuildRecord(
+            "build-1", "pair-1", "copy-1", 1, "windows", "x86_64",
+            BuildState.READY, NOW, NOW,
+            artifacts=build_artifacts(include_manifest_digests=True),
         )
