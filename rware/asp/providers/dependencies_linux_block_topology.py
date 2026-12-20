@@ -1,0 +1,298 @@
+from __future__ import annotations
+
+from collections import deque
+from datetime import datetime, timezone
+import os
+import posixpath
+import stat
+from uuid import uuid4
+
+from ..core.models import (
+    EvidenceConfidence, EvidenceOutcome, EvidenceRecord, EvidenceSource,
+)
+from .dependencies import DependencyAssessmentResult
+
+
+class LinuxBlockTopologyDependencyProvider:
+    """Read-only correlation of mounted devices with their sysfs block graph."""
+
+    provider_id = "asp.dependencies.linux.block-topology"
+    SYS_DEV_BLOCK = "/sys/dev/block"
+    NON_BLOCK_FILESYSTEMS = frozenset({
+        "proc", "sysfs", "devtmpfs", "devpts", "tmpfs", "cgroup", "cgroup2",
+        "securityfs", "debugfs", "tracefs", "pstore", "configfs", "fusectl",
+        "mqueue", "hugetlbfs", "rpc_pipefs", "nfs", "nfs4", "cifs", "smb3",
+        "9p", "ceph", "ceph-fuse", "glusterfs", "afs", "autofs", "overlay",
+        "aufs", "fuse.sshfs", "virtiofs",
+    })
+    MAX_NODES = 4096
+    MAX_DEPTH = 64
+
+    def __init__(
+        self, *, sys_dev_block=None, path_exists=None, realpath=None,
+        listdir=None, read_text=None,
+    ):
+        self.sys_dev_block = sys_dev_block or self.SYS_DEV_BLOCK
+        self._path_exists = path_exists or os.path.exists
+        self._realpath = realpath or os.path.realpath
+        self._listdir = listdir or os.listdir
+        self._read_text = read_text or self._read_bounded_text
+
+    @staticmethod
+    def _read_bounded_text(path, limit=65536):
+        descriptor = os.open(
+            path, os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
+        )
+        try:
+            metadata = os.fstat(descriptor)
+            if not stat.S_ISREG(metadata.st_mode) or metadata.st_size > limit:
+                raise OSError("sysfs attribute is not a bounded regular file")
+            chunks = []
+            remaining = limit + 1
+            while remaining:
+                chunk = os.read(descriptor, min(4096, remaining))
+                if not chunk:
+                    break
+                chunks.append(chunk)
+                remaining -= len(chunk)
+            raw = b"".join(chunks)
+            if len(raw) > limit:
+                raise OSError("sysfs attribute exceeds size limit")
+            return raw.decode("ascii", errors="strict").strip()
+        finally:
+            os.close(descriptor)
+
+    @staticmethod
+    def _validate_context(snapshot, run_id, profile_id, observed_at):
+        if snapshot.platform.casefold() != "linux":
+            raise OSError("LinuxBlockTopologyDependencyProvider requires GNU/Linux")
+        if not isinstance(run_id, str) or not run_id.strip():
+            raise ValueError("run_id must be a non-empty string")
+        if not isinstance(profile_id, str) or not profile_id.strip():
+            raise ValueError("profile_id must be a non-empty string")
+        if observed_at.tzinfo is None or observed_at.utcoffset() is None:
+            raise ValueError("observed_at must be timezone-aware")
+
+    def _inside_sysfs(self, path):
+        root = posixpath.normpath(self._realpath(self.sys_dev_block))
+        resolved = posixpath.normpath(self._realpath(path))
+        return resolved == root or resolved.startswith(root.rstrip("/") + "/")
+
+    def _attribute(self, node, name, *, required=False):
+        path = posixpath.join(node, name)
+        if not self._path_exists(path):
+            if required:
+                raise OSError(f"required sysfs attribute unavailable: {name}")
+            return None
+        value = self._read_text(path)
+        if not isinstance(value, str):
+            raise OSError(f"invalid sysfs attribute: {name}")
+        return value.strip()
+
+    def _relation_names(self, node, relation):
+        path = posixpath.join(node, relation)
+        if not self._path_exists(path):
+            raise OSError(f"sysfs {relation} directory unavailable")
+        names = tuple(sorted(self._listdir(path)))
+        if any(not isinstance(name, str) or not name or "/" in name for name in names):
+            raise OSError(f"invalid sysfs {relation} entry")
+        return names
+
+    def _inspect_graph(self, device_id):
+        entry = posixpath.join(self.sys_dev_block, device_id)
+        if not self._path_exists(entry):
+            raise OSError("device is absent from /sys/dev/block")
+        resolved = self._realpath(entry)
+        if not self._inside_sysfs(resolved):
+            raise OSError("resolved block device escapes sysfs")
+        pending = deque(((resolved, 0),))
+        visited = {}
+        while pending:
+            node, depth = pending.popleft()
+            node = posixpath.normpath(self._realpath(node))
+            if not self._inside_sysfs(node):
+                raise OSError("block graph relation escapes sysfs")
+            if node in visited:
+                continue
+            if len(visited) >= self.MAX_NODES or depth > self.MAX_DEPTH:
+                raise OSError("block graph traversal limit exceeded")
+            dev = self._attribute(node, "dev", required=True)
+            major_text, separator, minor_text = dev.partition(":")
+            if not separator or not major_text.isdigit() or not minor_text.isdigit():
+                raise OSError("invalid sysfs device identity")
+            name = posixpath.basename(node)
+            partition = self._attribute(node, "partition")
+            size = self._attribute(node, "size", required=True)
+            if not size.isdigit():
+                raise OSError("invalid sysfs block size")
+            record = {
+                "name": name,
+                "device_id": dev,
+                "partition_number": int(partition) if partition and partition.isdigit() else None,
+                "size_512_sectors": int(size),
+                "logical_block_size": None,
+                "dm_uuid": None,
+                "dm_name": None,
+                "md_level": None,
+                "loop_backing_file": None,
+                "parent_device": None,
+                "slaves": (),
+                "holders": (),
+            }
+            logical_size = self._attribute(node, "queue/logical_block_size")
+            if logical_size is not None:
+                if not logical_size.isdigit():
+                    raise OSError("invalid logical block size")
+                record["logical_block_size"] = int(logical_size)
+            for attribute, relative in (
+                ("dm_uuid", "dm/uuid"),
+                ("dm_name", "dm/name"),
+                ("md_level", "md/level"),
+                ("loop_backing_file", "loop/backing_file"),
+            ):
+                record[attribute] = self._attribute(node, relative)
+            slaves = self._relation_names(node, "slaves")
+            holders = self._relation_names(node, "holders")
+            record["slaves"] = slaves
+            record["holders"] = holders
+            visited[node] = record
+
+            for relation in slaves:
+                target = posixpath.join(node, "slaves", relation)
+                if not self._path_exists(target):
+                    raise OSError("block slave disappeared during inspection")
+                pending.append((target, depth + 1))
+            for relation in holders:
+                target = posixpath.join(node, "holders", relation)
+                if not self._path_exists(target):
+                    raise OSError("block holder disappeared during inspection")
+                pending.append((target, depth + 1))
+
+            if record["partition_number"] is not None:
+                parent = posixpath.dirname(node)
+                parent_dev = self._attribute(parent, "dev", required=True)
+                record["parent_device"] = parent_dev
+                pending.append((parent, depth + 1))
+
+        return tuple(sorted(visited.values(), key=lambda item: item["device_id"]))
+
+    def assess(self, snapshot, run_id, profile_id, observed_at=None):
+        observed_at = observed_at or datetime.now(timezone.utc)
+        self._validate_context(snapshot, run_id, profile_id, observed_at)
+
+        issues = []
+        evidences = []
+        mount_by_device = {}
+        for mount in snapshot.mount_observations:
+            mount_by_device.setdefault(mount.device_id, []).append(mount)
+
+        for volume in snapshot.volumes:
+            mounts = [
+                mount for mount in snapshot.mount_observations
+                if mount.device_id in {
+                    item.device_id for item in snapshot.mount_observations
+                    if item.mount_id in volume.mount_ids
+                }
+            ]
+            fs_types = {item.filesystem_type.casefold() for item in mounts}
+            source = EvidenceSource(
+                provider_id=self.provider_id,
+                provider_version="1",
+                contract_version="1",
+                capability_id="storage.linux.block-topology",
+                mechanism_id="sys-dev-block-slaves-holders-and-partitions",
+            )
+            if volume.is_pseudo_filesystem or (
+                fs_types and fs_types.issubset(self.NON_BLOCK_FILESYSTEMS)
+            ):
+                evidences.append(EvidenceRecord(
+                    run_id=run_id, evidence_id=uuid4().hex,
+                    subject_type="VOLUME", subject_id=volume.volume_id,
+                    code="VOLUME_BLOCK_BACKING_NOT_APPLICABLE_ASSESSED",
+                    outcome=EvidenceOutcome.CONFIRMED,
+                    confidence=EvidenceConfidence.HIGH, source=source,
+                    observed_at=observed_at, profile_id=profile_id,
+                    details={
+                        "filesystem_types": sorted(fs_types),
+                        "pseudo_filesystem": bool(volume.is_pseudo_filesystem),
+                        "local_block_backing": False,
+                    },
+                    limitations=("non-block classification does not establish data-only status",),
+                ))
+                continue
+            try:
+                graph = self._inspect_graph(volume.native_identity)
+            except (OSError, UnicodeError, ValueError) as exc:
+                issues.append(f"BLOCK_TOPOLOGY_UNRESOLVED:{volume.volume_id}:{type(exc).__name__}")
+                evidences.append(EvidenceRecord(
+                    run_id=run_id, evidence_id=uuid4().hex,
+                    subject_type="VOLUME", subject_id=volume.volume_id,
+                    code="VOLUME_BLOCK_TOPOLOGY_ASSESSED",
+                    outcome=EvidenceOutcome.INCONCLUSIVE,
+                    confidence=EvidenceConfidence.UNASSESSED, source=source,
+                    observed_at=observed_at, profile_id=profile_id,
+                    details={"device_id": volume.native_identity, "error": type(exc).__name__},
+                    limitations=("block-device graph could not be fully resolved",),
+                ))
+                continue
+            evidences.append(EvidenceRecord(
+                run_id=run_id, evidence_id=uuid4().hex,
+                subject_type="VOLUME", subject_id=volume.volume_id,
+                code="VOLUME_BLOCK_TOPOLOGY_ASSESSED",
+                outcome=EvidenceOutcome.CONFIRMED,
+                confidence=EvidenceConfidence.HIGH, source=source,
+                observed_at=observed_at, profile_id=profile_id,
+                details={
+                    "device_id": volume.native_identity,
+                    "nodes": list(graph),
+                    "node_count": len(graph),
+                    "relations": {
+                        "slaves": sum(len(item["slaves"]) for item in graph),
+                        "holders": sum(len(item["holders"]) for item in graph),
+                        "partitions": sum(item["partition_number"] is not None for item in graph),
+                    },
+                },
+                limitations=(
+                    "sysfs block topology does not identify every firmware, controller, remote or userspace dependency",
+                    "device topology does not establish primary-dependency absence or data-only status",
+                ),
+            ))
+
+        complete = not issues and all(
+            item.outcome is EvidenceOutcome.CONFIRMED
+            for item in evidences
+        ) and len(evidences) == len(snapshot.volumes)
+        evidences.append(EvidenceRecord(
+            run_id=run_id, evidence_id=uuid4().hex,
+            subject_type="RUN", subject_id=run_id,
+            code="LINUX_BLOCK_TOPOLOGY_SCAN_COMPLETE" if complete else "LINUX_BLOCK_TOPOLOGY_SCAN_INCOMPLETE",
+            outcome=EvidenceOutcome.CONFIRMED if complete else EvidenceOutcome.INCONCLUSIVE,
+            confidence=EvidenceConfidence.HIGH if complete else EvidenceConfidence.UNASSESSED,
+            source=EvidenceSource(
+                provider_id=self.provider_id, provider_version="1",
+                contract_version="1", capability_id="storage.linux.block-topology",
+                mechanism_id="sys-dev-block-snapshot",
+            ),
+            observed_at=observed_at, profile_id=profile_id,
+            details={
+                "volume_count": len(snapshot.volumes),
+                "issue_count": len(issues),
+                "complete": complete,
+                "unassessed_categories": [
+                    "FILESYSTEM_INTERNAL_AND_SUBVOLUME_TOPOLOGY",
+                    "FIRMWARE_AND_CONTROLLER_DEPENDENCIES",
+                    "REMOTE_BACKING_AND_USERSpace_STORAGE_DEPENDENCIES",
+                    "DATA_ONLY_VOLUME_VALIDATION",
+                ] if not complete else [],
+            },
+            limitations=tuple(issues) + (
+                "read-only sysfs inspection; no block devices or filesystem sectors are opened",
+                "topology completeness is limited to the observed Linux block graph",
+            ),
+        ))
+        return DependencyAssessmentResult(
+            evidences=tuple(evidences),
+            primary_volume_ids=(),
+            issues=tuple(issues),
+            complete=complete,
+        )
