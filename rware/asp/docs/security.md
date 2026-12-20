@@ -75,3 +75,9 @@ Los detalles de formato de metadatos, licencia, custodia de claves, política de
 ## 9. Integridad de manifiestos y separación de confianza
 
 La firma del fabricante autentica manifiestos y hashes de artefactos, pero no sustituye la autenticación AEAD de los archivos asegurados. Los metadatos de archivo solo son confiables después de verificarse criptográficamente. El registro privado de fabricación no debe contener claves ni convertirse en dependencia de recuperación. Los requisitos se detallan en [Manifiestos y metadatos de fabricación](manifests-and-build-metadata.md).
+
+## Registro privado y metadatos de recuperación
+
+El registro JSONL inicial aplica permisos restrictivos en POSIX y evita rutas de archivo que sean enlaces simbólicos. Su alcance es de un único proceso escritor y no ofrece protección criptográfica contra manipulación deliberada. Debe almacenarse en un directorio privado, respaldarse y no exponerse al usuario.
+
+Los metadatos tipados no son confiables hasta que el formato de fscryptography los autentique junto con el contenido. La coincidencia estructural de `copy_id`, versión, formato y backend es necesaria, pero no suficiente para autorizar recuperación. La firma de manifiestos, la autenticación AEAD y la protección del registro son controles independientes.
