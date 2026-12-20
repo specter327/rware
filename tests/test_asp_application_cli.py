@@ -4,6 +4,7 @@ import pytest
 
 from rware.asp.aspx import main as aspx_main
 from rware.asp.aspr import main as aspr_main
+from rware.asp.cli import main as inventory_main
 
 
 @pytest.mark.parametrize("main", [aspx_main, aspr_main])
@@ -87,3 +88,28 @@ def test_aspx_generates_private_recovery_key_without_overwriting(tmp_path, capsy
     result = aspx_main(["--generate-key-file", str(key_file)])
     assert result == 2
     assert len(fscryptography.key.decode(key_file.read_text(encoding="ascii").strip())) == 32
+
+
+
+def test_standalone_inventory_cli_uses_shared_report_and_never_overwrites(tmp_path, capsys):
+    sample = tmp_path / "sample.txt"
+    sample.write_text("fixture", encoding="utf-8")
+    report = tmp_path / "inventory.json"
+
+    result = inventory_main([
+        "--root", str(tmp_path),
+        "--output", str(report),
+    ])
+
+    assert result in {0, 2}
+    document = json.loads(report.read_text(encoding="utf-8"))
+    assert document["inventory"]["kind"] == "DIRECTORY"
+    assert document["inventory"]["scope"]["root"] == str(tmp_path.resolve())
+    assert document["inventory"]["profile_id"] == "asp.readonly.local.v1"
+    assert sample.read_text(encoding="utf-8") == "fixture"
+
+    assert inventory_main([
+        "--root", str(tmp_path),
+        "--output", str(report),
+    ]) == 2
+    assert json.loads(report.read_text(encoding="utf-8")) == document
