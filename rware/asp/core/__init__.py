@@ -9,7 +9,7 @@ from .serialization import SCHEMA_VERSION, document_to_json, parse_document
 from .file_metadata import (
     RecoveryCompatibility, SecuredFileMetadata, validate_file_metadata,
 )
-from .build_registry import JsonlBuildRegistry
+from .build_registry import JsonlBuildRegistry, REGISTRY_SCHEMA_VERSION
 from .storage import (
     StorageNormalizationResult, classify_volume, normalize_storage_snapshot,
 )
@@ -21,5 +21,5 @@ __all__ = [
     "BuildState", "PairArtifactReference", "PairManifest", "transition_build",
     "validate_pair_manifests", "CompatibilityContract",
     "validate_pair_compatibility", "RecoveryCompatibility",
-    "SecuredFileMetadata", "validate_file_metadata", "JsonlBuildRegistry",
+    "SecuredFileMetadata", "validate_file_metadata", "JsonlBuildRegistry",\n    "REGISTRY_SCHEMA_VERSION",
 ]
