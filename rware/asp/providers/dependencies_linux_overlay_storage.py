@@ -54,8 +54,12 @@ class LinuxOverlayStorageDependencyProvider:
         result = []
         index = 0
         while index < len(value):
-            if value[index] == "\\" and index + 1 < len(value) and value[index + 1] == "\\":
-                result.append("\\")
+            if (
+                value[index] == "\\"
+                and index + 1 < len(value)
+                and value[index + 1] in ("\\", ":", ",")
+            ):
+                result.append(value[index + 1])
                 index += 2
             else:
                 result.append(value[index])
