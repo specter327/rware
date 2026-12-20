@@ -201,3 +201,11 @@ La CI estructural no reemplaza pruebas criptográficas de autenticación de meta
 Las pruebas del ciclo de fabricación deben verificar que `BUILT` exige ambos artefactos, `VERIFIED` exige los manifiestos y digests correspondientes, y `READY` exige además el digest SHA-256 del manifiesto de archivo. Deben probarse digests ausentes o malformados, cambios de identidad tras la verificación, archivo incompleto, colisiones de destino, publicación no atómica, caída entre publicación y registro, y reconciliación posterior.
 
 La CI pública valida contratos y modelos con fixtures. Las pruebas que requieren claves privadas de firma, entornos nativos de producción o archivo maestro se ejecutan en el entorno privado del propietario y nunca exponen secretos ni artefactos de producción.
+
+
+
+## 13. Verificación criptográfica de manifiestos
+
+La implementación debe probar firmas válidas e inválidas, alteración de manifiestos, claves desconocidas, claves revocadas, política de confianza incorrecta, versiones de política no aprobadas, algoritmos no permitidos, canonicalización ambigua, firma de otro artefacto y replay de recibos. También debe comprobar que los tres recibos se corresponden exactamente con ASP-X, ASP-R y pareja, y que no pueden cambiar después de `VERIFIED`.
+
+Las pruebas de modelos solo demuestran consistencia estructural de los recibos. La aceptación requiere pruebas del verificador criptográfico real y de la gestión de claves en el entorno privado.
