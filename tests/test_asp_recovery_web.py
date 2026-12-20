@@ -34,13 +34,6 @@ def test_webgui_rejects_post_without_origin_or_csrf():
 def test_webgui_rejects_non_loopback_host():
     client = TestClient(create_recovery_app(), base_url="http://example.test")
     response = client.get("/")
-    assert response.status_code == 200
-    token = _csrf(response.text)
-    response = client.post(
-        "/recover",
-        headers={"origin": "http://example.test"},
-        data={"csrf": token, "confirm": "RECOVER"},
-    )
     assert response.status_code == 403
 
 

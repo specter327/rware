@@ -1,4 +1,5 @@
 from pathlib import Path
+from PyInstaller.utils.hooks import collect_submodules
 
 project_root = Path(SPECPATH).resolve().parents[2]
 entrypoint = project_root / "rware" / "asp" / "entrypoints" / "aspr.py"
@@ -8,11 +9,12 @@ a = Analysis(
     pathex=[str(project_root)],
     binaries=[],
     datas=[],
-    hiddenimports=[
-        "starlette", "uvicorn", "uvicorn.main",
-        "uvicorn.protocols.http", "uvicorn.protocols.http.h11_impl",
-        "uvicorn.lifespan.on", "anyio", "h11",
-    ],
+    hiddenimports=(
+        collect_submodules("starlette")
+        + collect_submodules("uvicorn")
+        + collect_submodules("anyio")
+        + ["h11"]
+    ),
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],

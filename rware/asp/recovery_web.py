@@ -29,9 +29,14 @@ def create_recovery_app():
 
     csrf_token = secrets.token_urlsafe(32)
 
-    def _authorized(request: Request, supplied_token: str) -> bool:
+    def _loopback_host(request: Request) -> bool:
+        port = request.url.port or 80
         host = request.headers.get("host", "").lower()
-        if not host.startswith("127.0.0.1:") and host != "127.0.0.1":
+        expected = "127.0.0.1" if port == 80 else f"127.0.0.1:{port}"
+        return host == expected
+
+    def _authorized(request: Request, supplied_token: str) -> bool:
+        if not _loopback_host(request):
             return False
         origin = request.headers.get("origin")
         if not origin:
@@ -70,6 +75,8 @@ Confirmo explícitamente que deseo recuperar los archivos autenticados.</label>
 <button type="submit">Ejecutar recuperación</button></form></body></html>"""
 
     async def index(request):
+        if not _loopback_host(request):
+            return PlainTextResponse("Host no autorizado", status_code=403)
         return HTMLResponse(_page())
 
     async def preview(request):
@@ -79,6 +86,8 @@ Confirmo explícitamente que deseo recuperar los archivos autenticados.</label>
         root = str(form.get("root", ""))
         key_file = str(form.get("key_file", ""))
         suffix = str(form.get("suffix", "fscrypt")) or None
+        if not root.strip() or not key_file.strip():
+            return PlainTextResponse("El directorio y el archivo de clave son obligatorios", status_code=400)
         try:
             key = _load_key_file(key_file)
             report = recover_directory(root, key=key, suffix=suffix)
@@ -107,6 +116,8 @@ Confirmo explícitamente que deseo recuperar los archivos autenticados.</label>
         root = str(form.get("root", ""))
         key_file = str(form.get("key_file", ""))
         suffix = str(form.get("suffix", "fscrypt")) or None
+        if not root.strip() or not key_file.strip():
+            return PlainTextResponse("El directorio y el archivo de clave son obligatorios", status_code=400)
         try:
             key = _load_key_file(key_file)
             report = recover_directory(
