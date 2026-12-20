@@ -463,3 +463,11 @@ Los modelos serializados y los metadatos de archivo deben declarar identificador
 ## 15. Metadatos y manifiestos
 
 Los modelos de datos de fabricación deben representar identificadores de artefacto, pareja, copia y ejecución, así como versiones de esquema, hashes, firmas y estados de fabricación. Los metadatos de archivos asegurados deben estar autenticados por el formato criptográfico; no deben tratarse como evidencia confiable por sí solos. Véase [Manifiestos y metadatos de fabricación](manifests-and-build-metadata.md).
+
+## 16. Metadatos de archivos y fabricación
+
+Los metadatos de un archivo asegurado se representan mediante `SecuredFileMetadata`, que contiene versión ASP, `copy_id`, identificador/versión de formato, versión del esquema, backend y parámetros no secretos. `RecoveryCompatibility` define el contrato exacto que una pareja ASP-R acepta; `validate_file_metadata()` rechaza cualquier discrepancia.
+
+Los parámetros se limitan a valores escalares y nombres no sensibles. El modelo no es un contenedor criptográfico ni acredita autenticidad: la implementación del formato debe autenticar estos campos junto con el contenido.
+
+`ArtifactManifest`, `PairManifest` y `CompatibilityContract` representan la identidad de los artefactos y su matriz de compatibilidad. `BuildRecord` representa el estado de fabricación. `JsonlBuildRegistry` conserva el historial privado de estos registros en almacenamiento local. Véase [Manifiestos y metadatos de fabricación](manifests-and-build-metadata.md).
