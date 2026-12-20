@@ -318,3 +318,13 @@ El registro utiliza eventos con `schema_version` explícito y rechaza la reutili
 
 
 Los registros de fabricación también conservan los dos `artifact_id`, sus tamaños y digests, los digests de los manifiestos individuales y el digest del manifiesto de pareja. La transición a `BUILT` exige ambos artefactos; la transición a `VERIFIED` exige además los manifiestos y el digest de pareja. Por ello, el estado `READY` no puede construirse a partir de un registro que carezca de identidad e integridad declarada para ambos binarios.
+
+
+
+## 18. Evidencia del archivo antes de READY
+
+El ciclo persistido de fabricación conserva ahora `archive_manifest_digest`. La transición `VERIFIED → READY` exige un digest SHA-256 del manifiesto de archivo, y los estados `READY` y `REVOKED` no pueden existir sin esa evidencia. El digest identifica el inventario determinista del archivo publicado, que debe enumerar rutas relativas, roles, tamaños y digests de cada artefacto y manifiesto.
+
+El registro JSONL evoluciona a esquema de eventos 2 para incluir esta evidencia. El cambio de esquema es deliberado: un registro anterior no se interpreta como si contuviera verificación de archivo. No hay migración automática que eleve registros históricos a `READY`.
+
+Esta validación de modelo no calcula ni verifica por sí misma el contenido del archivo. ASP-B debe generar el inventario, calcular el digest sobre su representación canónica, publicar el directorio de pareja de forma atómica y volver a verificar el archivo final antes de solicitar la transición a `READY`.
