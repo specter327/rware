@@ -310,6 +310,14 @@ class LinuxIdentityDependencyProvider:
                 if len(fields) < 3 or service_type not in {"auth", "account", "password", "session"}:
                     continue
                 control = fields[1]
+                if control in self.PAM_INCLUDE_CONTROLS:
+                    include = fields[2]
+                    include_path = include if include.startswith("/") else os.path.join(self.PAM_ROOT, include)
+                    if self._path_exists(include_path):
+                        pending.append(include_path)
+                    else:
+                        issues.append(f"PAM_INCLUDE_UNAVAILABLE:{path}:{line_number}:{include}")
+                    continue
                 module_index = 2
                 if control.startswith("["):
                     closing = next((index for index, field in enumerate(fields[1:], 1) if field.endswith("]")), None)
