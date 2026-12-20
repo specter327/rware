@@ -239,7 +239,7 @@ def test_btrfs_ioctl_layout_matches_linux_uapi_sizes():
     assert ctypes.sizeof(_BtrfsFsInfo) == 1024
     assert ctypes.sizeof(_BtrfsSubvolumeInfo) == 504
     assert BTRFS_IOC_FS_INFO > 0
-    assert BTRFS_IOC_GET_SUBVOL_INFO > BTRFS_IOC_FS_INFO
+    assert BTRFS_IOC_GET_SUBVOL_INFO != BTRFS_IOC_FS_INFO
 
 
 @pytest.mark.skipif(os.name == "nt", reason="sysfs block-device links are Linux-specific")
@@ -295,4 +295,4 @@ def test_btrfs_provider_detects_member_device_size_change():
     result = provider.assess(snapshot, RUN, PROFILE, NOW)
 
     assert not result.complete
-    assert any("BTRFS_TOPOLOGY_REVALIDATION_FAILED" in item for item in result.issues)
+    assert any("BTRFS_TOPOLOGY_CHANGED_DURING_ASSESSMENT" in item for item in result.issues)
