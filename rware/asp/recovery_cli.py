@@ -258,6 +258,55 @@ def select_recovery_volume(volume_id: str, access_point: str, provider_factory=N
         )
     return root
 
+
+def _write_recovery_report(path: str | os.PathLike[str], payload: dict) -> Path:
+    """Create a private JSON report without overwriting an existing file."""
+    import json
+
+    target = Path(path).expanduser()
+    descriptor = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as stream:
+            json.dump(payload, stream, ensure_ascii=False, indent=2)
+            stream.write("\n")
+    except Exception:
+        try:
+            target.unlink()
+        except OSError:
+            pass
+        raise
+    return target
+
+
+def _single_recovery_payload(report: RecoveryReport, root: Path) -> dict:
+    return {
+        "schema_version": 1,
+        "application": "aspr",
+        "mode": "recovery",
+        "complete": report.complete,
+        "totals": {
+            "scanned": report.scanned,
+            "candidates": len(report.candidates),
+            "recovered": len(report.recovered),
+            "skipped": report.skipped,
+            "mount_boundaries": report.mount_boundaries,
+            "errors": len(report.errors),
+        },
+        "volumes": [{
+            "volume_id": None,
+            "access_point": str(root),
+            "scanned": report.scanned,
+            "candidates": len(report.candidates),
+            "recovered": len(report.recovered),
+            "skipped": report.skipped,
+            "duplicate_files": 0,
+            "mount_boundaries": report.mount_boundaries,
+            "errors": [{"path": str(path), "reason": reason} for path, reason in report.errors],
+        }],
+        "candidates": [str(path) for path in report.candidates],
+        "recovered_files": [str(path) for path in report.recovered],
+    }
+
 def run_recovery_cli(argv=None) -> int:
     import argparse
     import sys
@@ -278,6 +327,7 @@ def run_recovery_cli(argv=None) -> int:
     mode.add_argument("--list-volumes", action="store_true", help="list detected volumes and their mount/access points without modifying data")
     parser.add_argument("--root", metavar="DIRECTORY", help=argparse.SUPPRESS)
     parser.add_argument("--output", metavar="JSON_FILE")
+    parser.add_argument("--report-file", metavar="JSON_FILE", help="create a persistent JSON recovery report; existing files are never overwritten")
     parser.add_argument("--key-file", metavar="BASE64_KEY_FILE")
     suffix = parser.add_mutually_exclusive_group()
     suffix.add_argument("--suffix", default="fscrypt")
@@ -290,14 +340,14 @@ def run_recovery_cli(argv=None) -> int:
 
     try:
         if args.list_volumes:
-            if args.root or args.output or args.key_file or args.yes or args.no_suffix or args.suffix != "fscrypt" or args.access_point:
+            if args.root or args.output or args.report_file or args.key_file or args.yes or args.no_suffix or args.suffix != "fscrypt" or args.access_point:
                 parser.error("inventory and recovery options cannot be combined with --list-volumes")
             import json
             print(json.dumps(discover_recovery_volumes(), ensure_ascii=False, indent=2))
             return 0
 
         if args.inventory_only:
-            if args.key_file or args.yes or args.no_suffix or args.suffix != "fscrypt" or args.access_point:
+            if args.key_file or args.report_file or args.yes or args.no_suffix or args.suffix != "fscrypt" or args.access_point:
                 parser.error("recovery options are only valid with --recover-root or --recover-volume")
             if not args.root:
                 parser.error("--root is required with --inventory-only")
@@ -367,6 +417,36 @@ def run_recovery_cli(argv=None) -> int:
                 suffix=parameters.suffix,
                 apply=parameters.apply,
             )
+            if args.report_file:
+                payload = {
+                    "schema_version": 1,
+                    "application": "aspr",
+                    "mode": "recovery",
+                    "complete": report.complete,
+                    "totals": {
+                        "scanned": report.scanned,
+                        "candidates": len(report.candidates),
+                        "recovered": len(report.recovered),
+                        "skipped": report.skipped,
+                        "mount_boundaries": report.mount_boundaries,
+                        "errors": len(report.errors),
+                        "duplicate_files": sum(item.duplicate_files for item in report.volumes),
+                    },
+                    "volumes": [{
+                        "volume_id": item.volume_id,
+                        "access_point": str(item.access_point),
+                        "scanned": item.scanned,
+                        "candidates": item.candidates,
+                        "recovered": item.recovered,
+                        "skipped": item.skipped,
+                        "duplicate_files": item.duplicate_files,
+                        "mount_boundaries": item.mount_boundaries,
+                        "errors": [{"path": str(path), "reason": reason} for path, reason in item.errors],
+                    } for item in report.volumes],
+                    "candidates": [str(path) for path in report.candidates],
+                    "recovered_files": [str(path) for path in report.recovered],
+                }
+                print(f"Informe JSON: {_write_recovery_report(args.report_file, payload)}")
             for volume in report.volumes:
                 print(f"Volumen {volume.volume_id} ({volume.access_point}):")
                 print(f"  Archivos inspeccionados: {volume.scanned}")
@@ -394,6 +474,9 @@ def run_recovery_cli(argv=None) -> int:
                 suffix=parameters.suffix,
                 apply=parameters.apply,
             )
+            if args.report_file:
+                payload = _single_recovery_payload(report, Path(parameters.root))
+                print(f"Informe JSON: {_write_recovery_report(args.report_file, payload)}")
             print(f"Archivos inspeccionados: {report.scanned}")
             print(f"Candidatos autenticados: {len(report.candidates)}")
             if args.yes:
