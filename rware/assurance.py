@@ -357,7 +357,7 @@ class AssuranceEngine:
             return Path(replace_operation(path, replace_suffix=False))
         # Compatibility for injected test doubles implementing the former
         # callable file.encrypt(path)/file.decrypt(path) protocol.
-        return Path(context(path))
+        result = context(path)\n        return Path(result) if result is not None else path
 
     @staticmethod
     def _process_one(
