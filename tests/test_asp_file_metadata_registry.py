@@ -8,7 +8,7 @@ from rware.asp.core.file_metadata import (
     SecuredFileMetadata,
     validate_file_metadata,
 )
-from rware.asp.core.manifests import ArtifactRole, BuildArtifactRecord, BuildRecord, BuildState
+from rware.asp.core.manifests import (\n    ArtifactRole, BuildArtifactRecord, BuildRecord, BuildState,\n    ManifestSignatureEvidence,\n)
 from rware.asp.core.build_registry import JsonlBuildRegistry
 
 NOW = datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc)
@@ -93,6 +93,23 @@ def test_recovery_contract_rejects_invalid_version():
 
 
 
+def signature_evidence():
+    return (
+        ManifestSignatureEvidence(
+            "artifact-x", "c" * 64, "ed25519", "1" * 64,
+            "signing-key-1", "asp-trust", "1", NOW,
+        ),
+        ManifestSignatureEvidence(
+            "artifact-r", "d" * 64, "ed25519", "2" * 64,
+            "signing-key-1", "asp-trust", "1", NOW,
+        ),
+        ManifestSignatureEvidence(
+            "pair-1", "e" * 64, "ed25519", "3" * 64,
+            "signing-key-1", "asp-trust", "1", NOW,
+        ),
+    )
+
+
 def build_artifacts(include_manifest_digests=False):
     return (
         BuildArtifactRecord(
@@ -123,6 +140,7 @@ def test_registry_persists_creation_and_transitions(tmp_path):
         "build-1", BuildState.VERIFIED, NOW + timedelta(seconds=3),
         artifacts=build_artifacts(include_manifest_digests=True),
         pair_manifest_digest="e" * 64,
+        signature_evidence=signature_evidence(),
     )
     assert verified.state is BuildState.VERIFIED
     ready = registry.transition(
@@ -175,7 +193,7 @@ def test_registry_rejects_duplicate_creation_during_replay(tmp_path):
     with path.open("a", encoding="utf-8") as stream:
         import json
         from rware.asp.core.build_registry import _record_to_dict
-        stream.write(json.dumps({"schema_version": 2, "event": "CREATED", "record": _record_to_dict(record)}) + "\n")
+        stream.write(json.dumps({"schema_version": 3, "event": "CREATED", "record": _record_to_dict(record)}) + "\n")
     with pytest.raises(ValueError, match="invalid CREATED"):
         JsonlBuildRegistry(path)
 
