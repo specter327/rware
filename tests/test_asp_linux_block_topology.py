@@ -292,7 +292,7 @@ def test_linux_block_topology_delegates_overlay_only_after_complete_backing_asse
         if item.code == "VOLUME_BLOCK_TOPOLOGY_DELEGATED_ASSESSED"
     )
     assert delegated.subject_id == "linux:0:52"
-    assert delegated.details["backing_volume_ids"] == ["linux:8:1"]
+    assert delegated.details["backing_volume_ids"] == ("linux:8:1",)
     assert not any(
         item.code == "VOLUME_DATA_ONLY_ASSESSED"
         for item in result.evidences
