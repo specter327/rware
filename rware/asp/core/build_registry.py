@@ -105,6 +105,11 @@ class JsonlBuildRegistry:
                 if event_type == "CREATED":
                     if current is not None or record.state is not BuildState.CREATED:
                         raise ValueError(f"invalid CREATED event at line {line_number}")
+                    if any(
+                        item.copy_id == record.copy_id or item.pair_id == record.pair_id
+                        for item in self._records.values()
+                    ):
+                        raise ValueError(f"reused pair or copy identity at line {line_number}")
                 elif event_type == "UPDATED":
                     if current is None:
                         raise ValueError(f"update precedes creation at line {line_number}")
@@ -156,6 +161,11 @@ class JsonlBuildRegistry:
         with _REGISTRY_LOCK:
             if record.build_id in self._records:
                 raise ValueError("build_id already exists in registry")
+            if any(
+                item.copy_id == record.copy_id or item.pair_id == record.pair_id
+                for item in self._records.values()
+            ):
+                raise ValueError("pair_id and copy_id must never be reused")
             self._append("CREATED", record)
             self._records[record.build_id] = record
         return record
