@@ -325,7 +325,7 @@ Los registros de fabricación también conservan los dos `artifact_id`, sus tama
 
 El ciclo persistido de fabricación conserva ahora `archive_manifest_digest`. La transición `VERIFIED → READY` exige un digest SHA-256 del manifiesto de archivo, y los estados `READY` y `REVOKED` no pueden existir sin esa evidencia. El digest identifica el inventario determinista del archivo publicado, que debe enumerar rutas relativas, roles, tamaños y digests de cada artefacto y manifiesto.
 
-El registro JSONL evoluciona a esquema de eventos 2 para incluir esta evidencia. El cambio de esquema es deliberado: un registro anterior no se interpreta como si contuviera verificación de archivo. No hay migración automática que eleve registros históricos a `READY`.
+El registro JSONL evoluciona a esquema de eventos 3 para conservar el digest del manifiesto de archivo y los tres recibos de verificación de firmas. Los esquemas anteriores no se interpretan como si contuvieran estas evidencias y no existe elevación automática a `READY`.
 
 Esta validación de modelo no calcula ni verifica por sí misma el contenido del archivo. ASP-B debe generar el inventario, calcular el digest sobre su representación canónica, publicar el directorio de pareja de forma atómica y volver a verificar el archivo final antes de solicitar la transición a `READY`.
 
