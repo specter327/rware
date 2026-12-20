@@ -195,6 +195,28 @@ class BuildArtifactRecord:
 
 
 @dataclass(frozen=True, slots=True)
+class ManifestSignatureEvidence:
+    manifest_id: str
+    manifest_digest: str
+    signature_algorithm: str
+    signature_digest: str
+    signing_key_id: str
+    trust_policy_id: str
+    trust_policy_version: str
+    verified_at: datetime
+
+    def __post_init__(self) -> None:
+        for name in (
+            "manifest_id", "signature_algorithm", "signing_key_id",
+            "trust_policy_id", "trust_policy_version",
+        ):
+            _identifier(getattr(self, name), name)
+        _digest("sha256", self.manifest_digest)
+        _digest("sha256", self.signature_digest)
+        _aware_datetime(self.verified_at, "verified_at")
+
+
+@dataclass(frozen=True, slots=True)
 class BuildRecord:
     build_id: str
     pair_id: str
@@ -209,6 +231,7 @@ class BuildRecord:
     artifacts: tuple[BuildArtifactRecord, ...] = ()
     pair_manifest_digest: str | None = None
     archive_manifest_digest: str | None = None
+    signature_evidence: tuple[ManifestSignatureEvidence, ...] = ()
 
     def __post_init__(self) -> None:
         for name in (
@@ -260,6 +283,28 @@ class BuildRecord:
         if self.state in {BuildState.VERIFIED, BuildState.READY, BuildState.REVOKED}:
             if self.pair_manifest_digest is None:
                 raise ValueError("verified and later states require a pair manifest digest")
+        if not isinstance(self.signature_evidence, tuple) or len(self.signature_evidence) > 3:
+            raise ValueError("signature_evidence must be a tuple with at most three entries")
+        if any(not isinstance(item, ManifestSignatureEvidence) for item in self.signature_evidence):
+            raise ValueError("signature_evidence must contain ManifestSignatureEvidence values")
+        if len({item.manifest_id for item in self.signature_evidence}) != len(self.signature_evidence):
+            raise ValueError("signature evidence manifest identifiers must be unique")
+        if self.state in {BuildState.CREATED, BuildState.PREPARING, BuildState.BUILT} and self.signature_evidence:
+            raise ValueError("signature evidence is only valid after manifest verification")
+        if self.state in {BuildState.VERIFIED, BuildState.READY, BuildState.REVOKED}:
+            expected_digests = {
+                item.artifact_id: item.manifest_digest for item in self.artifacts
+            }
+            expected_digests[self.pair_id] = self.pair_manifest_digest
+            if len(self.signature_evidence) != 3:
+                raise ValueError("verified and later states require three signature verification records")
+            actual_digests = {
+                item.manifest_id: item.manifest_digest for item in self.signature_evidence
+            }
+            if actual_digests != expected_digests:
+                raise ValueError("signature evidence does not match the artifact and pair manifests")
+            if any(item.verified_at > self.updated_at for item in self.signature_evidence):
+                raise ValueError("signature evidence cannot postdate the build update")
         if self.archive_manifest_digest is not None:
             _digest("sha256", self.archive_manifest_digest)
         if self.state in {BuildState.CREATED, BuildState.PREPARING, BuildState.BUILT, BuildState.VERIFIED} and self.archive_manifest_digest is not None:
@@ -295,6 +340,7 @@ def transition_build(
     artifacts: tuple[BuildArtifactRecord, ...] | None = None,
     pair_manifest_digest: str | None = None,
     archive_manifest_digest: str | None = None,
+    signature_evidence: tuple[ManifestSignatureEvidence, ...] | None = None,
 ) -> BuildRecord:
     if not isinstance(record, BuildRecord):
         raise TypeError("record must be a BuildRecord")
@@ -314,15 +360,20 @@ def transition_build(
     if new_state is BuildState.BUILT and artifacts is None:
         raise ValueError("BUILT transition requires both artifact records")
     if new_state is BuildState.VERIFIED and (
-        artifacts is None or pair_manifest_digest is None
+        artifacts is None or pair_manifest_digest is None or signature_evidence is None
     ):
-        raise ValueError("VERIFIED transition requires signed manifest digests")
+        raise ValueError("VERIFIED transition requires manifest signature verification evidence")
     if new_state is BuildState.READY and archive_manifest_digest is None:
         raise ValueError("READY transition requires a verified archive manifest digest")
     if new_state in {BuildState.READY, BuildState.REVOKED} and (
-        artifacts is not None or pair_manifest_digest is not None
+        artifacts is not None or pair_manifest_digest is not None or signature_evidence is not None
     ):
         raise ValueError("verified artifact identities cannot be changed after verification")
+    next_signature_evidence = (
+        record.signature_evidence
+        if signature_evidence is None
+        else signature_evidence
+    )
     next_archive_digest = (
         record.archive_manifest_digest
         if archive_manifest_digest is None
@@ -344,6 +395,7 @@ def transition_build(
         artifacts=next_artifacts,
         pair_manifest_digest=next_pair_digest,
         archive_manifest_digest=next_archive_digest,
+        signature_evidence=next_signature_evidence,
     )
 
 
