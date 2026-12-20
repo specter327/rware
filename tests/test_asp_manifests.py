@@ -336,3 +336,30 @@ def test_ready_transition_requires_archive_manifest_digest():
     )
     with pytest.raises(ValueError, match="archive manifest digest"):
         transition_build(record, BuildState.READY, NOW + timedelta(seconds=1))
+
+
+
+def test_archive_manifest_digest_must_be_sha256():
+    with pytest.raises(ValueError, match="sha256 digest"):
+        BuildRecord(
+            "build-1", "pair-1", "copy-1", 1, "windows", "x86_64",
+            BuildState.READY, NOW, NOW,
+            artifacts=build_artifacts(include_manifest_digests=True),
+            pair_manifest_digest="e" * 64,
+            archive_manifest_digest="not-a-digest",
+        )
+
+
+def test_archive_manifest_digest_cannot_change_after_ready():
+    record = BuildRecord(
+        "build-1", "pair-1", "copy-1", 1, "windows", "x86_64",
+        BuildState.READY, NOW, NOW,
+        artifacts=build_artifacts(include_manifest_digests=True),
+        pair_manifest_digest="e" * 64,
+        archive_manifest_digest="f" * 64,
+    )
+    with pytest.raises(ValueError, match="archive identity cannot change"):
+        transition_build(
+            record, BuildState.REVOKED, NOW + timedelta(seconds=1),
+            archive_manifest_digest="a" * 64,
+        )
