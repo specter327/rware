@@ -16,6 +16,7 @@ class _Decision:
 @dataclass(frozen=True)
 class _Assessment:
     run_id: str
+    profile_id: str
     complete: bool
     authorization_decisions: tuple[_Decision, ...]
 
@@ -34,6 +35,7 @@ def test_platform_inventory_cli_serializes_read_only_assessment(monkeypatch, tmp
 
     assessment = _Assessment(
         run_id="platform-run-1",
+        profile_id="asp.native.platform.v1",
         complete=False,
         authorization_decisions=(
             _Decision(
@@ -73,7 +75,7 @@ def test_platform_inventory_cli_serializes_read_only_assessment(monkeypatch, tmp
 def test_platform_inventory_cli_writes_exclusive_report(monkeypatch, tmp_path):
     from rware.asp.providers import coordinator
 
-    assessment = _Assessment(run_id="platform-run-2", complete=False, authorization_decisions=())
+    assessment = _Assessment(run_id="platform-run-2", profile_id="asp.native.platform.v1", complete=False, authorization_decisions=())
     monkeypatch.setattr(
         coordinator,
         "native_dependency_coordinator",
