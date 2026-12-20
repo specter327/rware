@@ -164,3 +164,15 @@ def test_coordinator_rejects_duplicate_and_missing_provider_contracts():
         pass
     else:
         raise AssertionError("unknown required provider must be rejected")
+
+
+def test_coordinator_rejects_explicit_empty_required_provider_set():
+    provider = FixtureDependency("provider.one")
+    try:
+        PlatformDependencyCoordinator(
+            FixtureStorage(), (provider,), required_provider_ids=(),
+        )
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("explicitly empty required provider set must be rejected")
