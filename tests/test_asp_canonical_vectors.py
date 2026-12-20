@@ -112,11 +112,21 @@ def test_pair_manifest_matches_frozen_asp_cj1_reference_vector():
     assert manifest.manifest_sha256() == (
         "9501676ce50f297147fe44330981864f40221758f8fd6c705fd64f30dc9c6449"
     )
-    assert manifest.canonical_bytes().startswith(
+    assert manifest.canonical_bytes() == (
         b'{"artifacts":[{"artifact_digest":"' + b"b" * 64
-        + b'","artifact_id":"artifact-r","artifact_role":"ASP_R"'
+        + b'","artifact_id":"artifact-r","artifact_role":"ASP_R","artifact_size":1024,'
+        b'"asp_version":1,"copy_id":"copy-1","digest_algorithm":"sha256",'
+        b'"target_architecture":"x86_64","target_platform":"windows"},'
+        b'{"artifact_digest":"' + b"a" * 64
+        + b'","artifact_id":"artifact-x","artifact_role":"ASP_X","artifact_size":1024,'
+        b'"asp_version":1,"copy_id":"copy-1","digest_algorithm":"sha256",'
+        b'"target_architecture":"x86_64","target_platform":"windows"}],'
+        b'"asp_version":1,"canonicalization_profile":"ASP-CJ1",'
+        b'"compatibility_matrix_id":"asp-compatibility",'
+        b'"compatibility_matrix_version":"1","copy_id":"copy-1",'
+        b'"created_at":"2026-12-20T12:00:00.000000Z","manifest_schema_version":1,'
+        b'"manifest_type":"ASP_PAIR_MANIFEST","pair_id":"pair-1"}'
     )
-    assert b'"canonicalization_profile":"ASP-CJ1"' in manifest.canonical_bytes()
 
 
 def test_archive_manifest_matches_frozen_asp_cj1_reference_vector():
@@ -124,9 +134,17 @@ def test_archive_manifest_matches_frozen_asp_cj1_reference_vector():
     assert manifest.sha256() == (
         "5caea071d07e93eb8b0ac154cbc888a881c8c5a75848f9ffbbbfc5d122be0a2f"
     )
-    assert manifest.canonical_bytes().startswith(
-        b'{"asp_version":1,"canonicalization_profile":"ASP-CJ1","copy_id":"copy-1"'
+    assert manifest.canonical_bytes() == (
+        b'{"asp_version":1,"canonicalization_profile":"ASP-CJ1","copy_id":"copy-1",'
+        b'"entries":[{"digest":"' + b"b" * 64
+        + b'","path":"aspr.exe","role":"ASP_R","size":2048},'
+        b'{"digest":"' + b"a" * 64
+        + b'","path":"aspx.exe","role":"ASP_X","size":1024},'
+        b'{"digest":"' + b"d" * 64
+        + b'","path":"manifests/aspr.json","role":"ASP_R_MANIFEST","size":512},'
+        b'{"digest":"' + b"c" * 64
+        + b'","path":"manifests/aspx.json","role":"ASP_X_MANIFEST","size":512},'
+        b'{"digest":"' + b"e" * 64
+        + b'","path":"manifests/pair.json","role":"PAIR_MANIFEST","size":768}],'
+        b'"manifest_type":"ASP_ARCHIVE_MANIFEST","pair_id":"pair-1","schema_version":1}'
     )
-    assert manifest.sha256() == __import__("hashlib").sha256(
-        manifest.canonical_bytes()
-    ).hexdigest()
