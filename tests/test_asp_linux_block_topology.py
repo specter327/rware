@@ -201,3 +201,38 @@ def test_linux_block_topology_keeps_loop_backing_file_unresolved(tmp_path):
 
     assert not result.complete
     assert any("BLOCK_TOPOLOGY_UNRESOLVED" in item for item in result.issues)
+
+
+def test_linux_block_topology_does_not_claim_btrfs_multi_device_completeness(tmp_path):
+    sysfs_root = _sysfs_tree(tmp_path)
+    base = _snapshot()
+    volume = base.volumes[0]
+    mount = base.mount_observations[0]
+    btrfs_volume = VolumeObservation(
+        volume_id=volume.volume_id, native_identity=volume.native_identity,
+        identity_stability=volume.identity_stability,
+        access_points=volume.access_points, filesystem_type="btrfs",
+        source=volume.source, role=volume.role,
+        inspection_status=volume.inspection_status, mount_ids=volume.mount_ids,
+        parent_mount_ids=volume.parent_mount_ids,
+        is_pseudo_filesystem=False,
+    )
+    btrfs_mount = MountObservation(
+        mount_id=mount.mount_id, parent_id=mount.parent_id,
+        major=mount.major, minor=mount.minor, root=mount.root,
+        mount_point=mount.mount_point, mount_options=mount.mount_options,
+        optional_fields=(), filesystem_type="btrfs", source=mount.source,
+        super_options=mount.super_options,
+    )
+    snapshot = StorageSnapshot(
+        provider_id=base.provider_id, platform=base.platform,
+        architecture=base.architecture, volumes=(btrfs_volume,),
+        mount_observations=(btrfs_mount,), complete=True,
+    )
+
+    result = LinuxBlockTopologyDependencyProvider(
+        sys_dev_block=str(sysfs_root),
+    ).assess(snapshot, RUN, PROFILE)
+
+    assert not result.complete
+    assert any("FILESYSTEM_TOPOLOGY_REQUIRES_SPECIALIZED_PROVIDER" in item for item in result.issues)
