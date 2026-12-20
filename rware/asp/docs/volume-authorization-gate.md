@@ -64,3 +64,39 @@ operations. ASP continues to operate at file level through fscryptography.
 The gate does not replace per-entry classification, runtime stability checks,
 licence validation, or explicit execution confirmation. It is one necessary
 authorization condition, not a complete assurance workflow.
+
+
+## Provider completion receipt contract
+
+Provider implementations must use
+`rware.asp.providers.create_provider_completion_receipt` to construct a
+`VOLUME_AUTHORIZATION_ASSESSMENT_COMPLETE` receipt. The factory rejects a
+result unless all of the following hold:
+
+- `DependencyAssessmentResult.complete` is exactly true;
+- the result has no issues and contains supporting evidence;
+- every evidence record belongs to the requested run and profile;
+- all evidence is `CONFIRMED` or `REFUTED` with `HIGH` confidence;
+- all evidence originates from exactly one provider; and
+- evidence identifiers are unique.
+
+The receipt is run-scoped and records the provider identity, evidence count,
+supporting evidence identifiers, primary-volume count, and zero issue count.
+It does not itself establish that a volume is secondary. The separate core
+classifier still requires explicit negative primary-dependency evidence,
+positive data-only evidence, complete volume inspection, stable native
+identity, and complete topology.
+
+A provider must not set `complete=True` merely because its own limited scan
+finished. It may do so only when every mandatory capability in the selected
+platform profile was successfully assessed. Unsupported, unavailable,
+ambiguous, or uncorrelated mandatory sources must remain issues or inconclusive
+evidence and prevent receipt creation.
+
+## Current implementation boundary
+
+The receipt factory and its rejection tests are implemented. Existing native
+Windows and GNU/Linux providers still report incomplete assessments and do not
+call the factory. Consequently, this contract does not change current volume
+authorization: native volumes remain unauthorized until platform coverage is
+actually complete and validated.
