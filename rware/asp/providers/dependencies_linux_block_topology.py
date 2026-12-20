@@ -3,7 +3,6 @@ from __future__ import annotations
 from collections import deque
 from datetime import datetime, timezone
 import os
-import posixpath
 import stat
 from uuid import uuid4
 
@@ -77,12 +76,15 @@ class LinuxBlockTopologyDependencyProvider:
             raise ValueError("observed_at must be timezone-aware")
 
     def _inside_sysfs(self, path):
-        root = posixpath.normpath(self._realpath(self.sys_dev_block))
-        resolved = posixpath.normpath(self._realpath(path))
-        return resolved == root or resolved.startswith(root.rstrip("/") + "/")
+        root = os.path.normpath(self._realpath(self.sys_dev_block))
+        resolved = os.path.normpath(self._realpath(path))
+        try:
+            return os.path.commonpath((root, resolved)) == root
+        except ValueError:
+            return False
 
     def _attribute(self, node, name, *, required=False):
-        path = posixpath.join(node, name)
+        path = os.path.join(node, name)
         if not self._path_exists(path):
             if required:
                 raise OSError(f"required sysfs attribute unavailable: {name}")
@@ -93,7 +95,7 @@ class LinuxBlockTopologyDependencyProvider:
         return value.strip()
 
     def _relation_names(self, node, relation):
-        path = posixpath.join(node, relation)
+        path = os.path.join(node, relation)
         if not self._path_exists(path):
             raise OSError(f"sysfs {relation} directory unavailable")
         names = tuple(sorted(self._listdir(path)))
@@ -102,7 +104,7 @@ class LinuxBlockTopologyDependencyProvider:
         return names
 
     def _inspect_graph(self, device_id):
-        entry = posixpath.join(self.sys_dev_block, device_id)
+        entry = os.path.join(self.sys_dev_block, device_id)
         if not self._path_exists(entry):
             raise OSError("device is absent from /sys/dev/block")
         resolved = self._realpath(entry)
@@ -112,7 +114,7 @@ class LinuxBlockTopologyDependencyProvider:
         visited = {}
         while pending:
             node, depth = pending.popleft()
-            node = posixpath.normpath(self._realpath(node))
+            node = os.path.normpath(self._realpath(node))
             if not self._inside_sysfs(node):
                 raise OSError("block graph relation escapes sysfs")
             if node in visited:
@@ -123,7 +125,7 @@ class LinuxBlockTopologyDependencyProvider:
             major_text, separator, minor_text = dev.partition(":")
             if not separator or not major_text.isdigit() or not minor_text.isdigit():
                 raise OSError("invalid sysfs device identity")
-            name = posixpath.basename(node)
+            name = os.path.basename(node)
             partition = self._attribute(node, "partition")
             size = self._attribute(node, "size", required=True)
             if not size.isdigit():
@@ -163,18 +165,18 @@ class LinuxBlockTopologyDependencyProvider:
             visited[node] = record
 
             for relation in slaves:
-                target = posixpath.join(node, "slaves", relation)
+                target = os.path.join(node, "slaves", relation)
                 if not self._path_exists(target):
                     raise OSError("block slave disappeared during inspection")
                 pending.append((target, depth + 1))
             for relation in holders:
-                target = posixpath.join(node, "holders", relation)
+                target = os.path.join(node, "holders", relation)
                 if not self._path_exists(target):
                     raise OSError("block holder disappeared during inspection")
                 pending.append((target, depth + 1))
 
             if record["partition_number"] is not None:
-                parent = posixpath.dirname(node)
+                parent = os.path.dirname(node)
                 parent_dev = self._attribute(parent, "dev", required=True)
                 record["parent_device"] = parent_dev
                 pending.append((parent, depth + 1))
