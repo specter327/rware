@@ -208,3 +208,42 @@ def test_aspr_cli_performs_real_fscryptography_round_trip(tmp_path, capsys):
     assert original.read_bytes() == expected
     assert not encrypted.exists()
 
+
+def test_aspx_generated_key_recovers_file_through_aspr_cli(tmp_path, capsys):
+    import fscryptography
+
+    from rware.asp.aspx import main as aspx_main
+    from rware.asp.aspr import main as aspr_main
+
+    root = tmp_path / "recovery"
+    root.mkdir()
+    original = root / "document.bin"
+    expected = bytes(range(256)) * 32 + b"ASP-X to ASP-R MVP integration"
+    original.write_bytes(expected)
+
+    key_file = tmp_path / "recovery.key"
+    assert aspx_main(["--generate-key-file", str(key_file)]) == 0
+    capsys.readouterr()
+
+    key = key_file.read_text(encoding="ascii").strip()
+    assert len(fscryptography.key.decode(key)) == 32
+
+    with fscryptography.Manager(key=key, suffix="fscrypt") as manager:
+        encrypted = manager.file.encrypt.replace(original)
+
+    assert encrypted.is_file()
+    assert not original.exists()
+
+    result = aspr_main([
+        "--recover-root", str(root),
+        "--key-file", str(key_file),
+        "--yes",
+    ])
+
+    output = capsys.readouterr()
+    assert result == 0
+    assert "Candidatos autenticados: 1" in output.out
+    assert "Archivos recuperados: 1" in output.out
+    assert original.read_bytes() == expected
+    assert not encrypted.exists()
+
