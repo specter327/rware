@@ -1,4 +1,5 @@
 from pathlib import Path
+from PyInstaller.utils.hooks import collect_submodules
 
 project_root = Path(SPECPATH).resolve().parents[2]
 entrypoint = project_root / "rware" / "asp" / "entrypoints" / "aspx.py"
@@ -8,7 +9,7 @@ a = Analysis(
     pathex=[str(project_root)],
     binaries=[],
     datas=[],
-    hiddenimports=[],
+    hiddenimports=collect_submodules("fscryptography") + collect_submodules("nacl"),
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],

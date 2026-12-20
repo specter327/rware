@@ -13,7 +13,7 @@ a = Analysis(
         collect_submodules("starlette")
         + collect_submodules("uvicorn")
         + collect_submodules("anyio")
-        + ["h11"]
+        + ["h11"]\n        + collect_submodules("fscryptography")\n        + collect_submodules("nacl")
     ),
     hookspath=[],
     hooksconfig={},

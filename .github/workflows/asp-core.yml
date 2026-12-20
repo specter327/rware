@@ -54,7 +54,7 @@ jobs:
         run: |
           python -m PyInstaller --clean --noconfirm --distpath asp-smoke/dist/aspx --workpath asp-smoke/work/aspx rware/asp/specs/aspx.spec
           python -m PyInstaller --clean --noconfirm --distpath asp-smoke/dist/aspr --workpath asp-smoke/work/aspr rware/asp/specs/aspr.spec
-          python -c "import os,pathlib,subprocess; ext='.exe' if os.name=='nt' else ''; root=pathlib.Path('asp-smoke/dist'); x=root/'aspx'/('aspx'+ext); r=root/'aspr'/('aspr'+ext); assert x.is_file() and r.is_file(); assert subprocess.run([str(x.resolve()),'--help'],capture_output=True).returncode==0; assert subprocess.run([str(r.resolve()),'--help'],capture_output=True).returncode==0"
+          python tests/asp_packaged_smoke.py asp-smoke/dist/aspx/aspx asp-smoke/dist/aspr/aspr
       - name: Collect CI environment diagnostics
         if: always()
         run: |
