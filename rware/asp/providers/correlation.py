@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 from uuid import uuid4
 
-from ..core.models import (
+from .activity_linux import LinuxFileActivityProvider\n\nfrom ..core.models import (
     AccessPoint, AccessPointKind, EvidenceConfidence, EvidenceOutcome,
     EvidenceRecord, EvidenceSource, EntryRecord, EntryType, VolumeRecord,
 )
@@ -120,46 +120,30 @@ def correlate_local_inventory(volume, entries, evidences, operation, assessment)
             volume_id=platform_volume.volume_id,
         )
         if entry.entry_type is EntryType.REGULAR_FILE:
-            activity_id = uuid4().hex
             dependency_id = uuid4().hex
             entry = replace(
                 entry,
-                evidence_ids=tuple(dict.fromkeys(
-                    entry.evidence_ids + (activity_id, dependency_id)
-                )),
+                evidence_ids=tuple(dict.fromkeys(entry.evidence_ids + (dependency_id,))),
             )
-            correlated_evidences.extend((
-                EvidenceRecord(
-                    run_id=assessment.run_id,
-                    evidence_id=activity_id,
-                    subject_type="ENTRY",
-                    subject_id=entry.entry_id,
-                    code="ENTRY_ACTIVITY_ASSESSED",
-                    outcome=EvidenceOutcome.INCONCLUSIVE,
-                    confidence=EvidenceConfidence.UNASSESSED,
-                    source=platform_entry_source,
-                    observed_at=entry.observed_at,
-                    profile_id=assessment.profile_id,
-                    details={"active": None},
-                    limitations=("local inventory does not inspect process activity",),
-                ),
-                EvidenceRecord(
-                    run_id=assessment.run_id,
-                    evidence_id=dependency_id,
-                    subject_type="ENTRY",
-                    subject_id=entry.entry_id,
-                    code="ENTRY_SYSTEM_DEPENDENCY_ASSESSED",
-                    outcome=EvidenceOutcome.INCONCLUSIVE,
-                    confidence=EvidenceConfidence.UNASSESSED,
-                    source=platform_entry_source,
-                    observed_at=entry.observed_at,
-                    profile_id=assessment.profile_id,
-                    details={"system_dependency": None},
-                    limitations=("no entry-level operating-system dependency probe is configured",),
-                ),
+            correlated_evidences.append(EvidenceRecord(
+                run_id=assessment.run_id,
+                evidence_id=dependency_id,
+                subject_type="ENTRY",
+                subject_id=entry.entry_id,
+                code="ENTRY_SYSTEM_DEPENDENCY_ASSESSED",
+                outcome=EvidenceOutcome.INCONCLUSIVE,
+                confidence=EvidenceConfidence.UNASSESSED,
+                source=platform_entry_source,
+                observed_at=entry.observed_at,
+                profile_id=assessment.profile_id,
+                details={"system_dependency": None},
+                limitations=("no entry-level operating-system dependency probe is configured",),
             ))
         correlated_entries.append(entry)
-    correlated_entries = tuple(correlated_entries)
+    correlated_entries, activity_evidences = LinuxFileActivityProvider().assess(
+        correlated_entries, assessment.run_id, assessment.profile_id,
+    )
+    correlated_evidences.extend(activity_evidences)
     correlated_evidences.extend(
         item for item in assessment.evidences
         if item.subject_type == "VOLUME" and item.subject_id == platform_volume.volume_id
