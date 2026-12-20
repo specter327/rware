@@ -309,3 +309,88 @@ def test_aspr_list_volumes_rejects_recovery_options(capsys):
     with pytest.raises(SystemExit) as exc:
         run_recovery_cli(["--list-volumes", "--yes"])
     assert exc.value.code == 2
+
+
+def _volume_provider(volume):
+    from types import SimpleNamespace
+    snapshot = SimpleNamespace(
+        platform="Linux",
+        architecture="x86_64",
+        provider_id="test.storage",
+        complete=True,
+        issues=(),
+        volumes=(volume,),
+    )
+    return lambda: SimpleNamespace(discover=lambda: snapshot)
+
+
+def test_select_recovery_volume_requires_matching_explicit_access_point(tmp_path):
+    from types import SimpleNamespace
+    from rware.asp.recovery_cli import select_recovery_volume
+
+    volume = SimpleNamespace(
+        volume_id="linux:8:2",
+        access_points=(str(tmp_path),),
+        filesystem_type="ext4",
+        source="/dev/sdb1",
+        role="UNKNOWN",
+        inspection_status="PARTIAL",
+        is_pseudo_filesystem=False,
+        limitations=(),
+    )
+    selected = select_recovery_volume(
+        "linux:8:2", str(tmp_path), _volume_provider(volume),
+    )
+    assert selected == tmp_path
+
+    with pytest.raises(RecoveryConfigurationError, match="does not belong"):
+        select_recovery_volume(
+            "linux:8:2", str(tmp_path.parent), _volume_provider(volume),
+        )
+
+
+def test_select_recovery_volume_rejects_pseudo_filesystems(tmp_path):
+    from types import SimpleNamespace
+    from rware.asp.recovery_cli import select_recovery_volume
+
+    volume = SimpleNamespace(
+        volume_id="linux:0:5",
+        access_points=(str(tmp_path),),
+        filesystem_type="proc",
+        source="proc",
+        role="UNKNOWN",
+        inspection_status="PARTIAL",
+        is_pseudo_filesystem=True,
+        limitations=(),
+    )
+    with pytest.raises(RecoveryConfigurationError, match="pseudo-filesystems"):
+        select_recovery_volume(
+            "linux:0:5", str(tmp_path), _volume_provider(volume),
+        )
+
+
+def test_select_recovery_volume_rejects_symbolic_link_access_point(tmp_path):
+    from types import SimpleNamespace
+    from rware.asp.recovery_cli import select_recovery_volume
+
+    target = tmp_path / "target"
+    target.mkdir()
+    link = tmp_path / "link"
+    try:
+        link.symlink_to(target, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip("symbolic links unavailable")
+    volume = SimpleNamespace(
+        volume_id="linux:8:2",
+        access_points=(str(link),),
+        filesystem_type="ext4",
+        source="/dev/sdb1",
+        role="UNKNOWN",
+        inspection_status="PARTIAL",
+        is_pseudo_filesystem=False,
+        limitations=(),
+    )
+    with pytest.raises(RecoveryConfigurationError, match="not a link"):
+        select_recovery_volume(
+            "linux:8:2", str(link), _volume_provider(volume),
+        )
