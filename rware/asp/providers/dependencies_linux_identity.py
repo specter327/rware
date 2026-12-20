@@ -313,7 +313,7 @@ class LinuxIdentityDependencyProvider:
                 control = fields[1]
                 if control in self.PAM_INCLUDE_CONTROLS:
                     include = fields[2]
-                    include_path = include if include.startswith("/") else os.path.join(self.PAM_ROOT, include)
+                    include_path = include if include.startswith("/") else posixpath.join(self.PAM_ROOT, include)
                     if self._path_exists(include_path):
                         pending.append(include_path)
                     else:
@@ -329,7 +329,7 @@ class LinuxIdentityDependencyProvider:
                 module = fields[module_index]
                 if control in self.PAM_INCLUDE_CONTROLS:
                     include = module
-                    include_path = include if include.startswith("/") else os.path.join(self.PAM_ROOT, include)
+                    include_path = include if include.startswith("/") else posixpath.join(self.PAM_ROOT, include)
                     if self._path_exists(include_path):
                         pending.append(include_path)
                     else:
