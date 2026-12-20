@@ -172,6 +172,7 @@ def test_recovery_discovers_nested_directories_on_filesystems_without_inode_ids(
     )
     assert report.candidates == (encrypted,)
 
+
 def test_aspr_cli_performs_real_fscryptography_round_trip(tmp_path, capsys):
     import fscryptography
 
