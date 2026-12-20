@@ -313,3 +313,5 @@ Se implementó `JsonlBuildRegistry` como registro privado inicial basado en even
 `CompatibilityContract` y `validate_pair_compatibility()` validan que ambos artefactos coincidan exactamente con la matriz aprobada en versión ASP, plataforma, arquitectura, formato, esquema, contrato de proveedor, perfil, versión de fscryptography y backend. La validación también exige que los artefactos hayan sido fabricados nativamente.
 
 Estas implementaciones no incorporan todavía canonicalización firmable, firma digital, cálculo de digest sobre ejecutables reales, metadatos binarios integrados en fscryptography ni un proceso de fabricación ASP-B completo.
+
+El registro utiliza eventos con `schema_version` explícito y rechaza la reutilización de `pair_id` o `copy_id`, incluso después de reabrir el historial. La versión del esquema del manifiesto individual y de pareja también se valida contra `CompatibilityContract`.
