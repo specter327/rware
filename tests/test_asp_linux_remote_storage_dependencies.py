@@ -11,7 +11,7 @@ NOW = datetime.now(timezone.utc)
 
 
 def snapshot(mounts=None):
-    mounts = tuple(mounts or (
+    mounts = tuple((
         MountObservation(1, 0, 0, 42, "/", "/mnt/nfs", ("rw",), (), "nfs4", "server:/export", ("rw",)),
         MountObservation(2, 1, 0, 43, "/", "/home/auto", ("rw",), (), "autofs", "systemd-1", ("rw",)),
         MountObservation(3, 1, 8, 16, "/", "/", ("rw",), (), "ext4", "/dev/sdb", ("rw",)),
