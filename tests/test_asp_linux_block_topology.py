@@ -374,8 +374,10 @@ def test_linux_block_topology_delegates_btrfs_only_after_complete_member_assessm
              "size_512_sectors": 409600, "sysfs_path": "/sys/devices/block/sdb/sdb1"},
         ),
         "device_status": (
-            {"devid": 1, "missing": False, "in_fs_metadata": True},
-            {"devid": 2, "missing": False, "in_fs_metadata": True},
+            {"devid": 1, "missing": False, "in_fs_metadata": True,
+             "replace_target": False, "fsid": fs_info["fsid"]},
+            {"devid": 2, "missing": False, "in_fs_metadata": True,
+             "replace_target": False, "fsid": fs_info["fsid"]},
         ),
     }
     btrfs_result = LinuxBtrfsDependencyProvider(
