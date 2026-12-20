@@ -56,10 +56,6 @@ def test_ed25519_verifier_rejects_unknown_key_and_wrong_policy():
     )
     envelope = signer.sign(manifest_id="manifest-1", manifest_bytes=b"manifest")
     verifier = Ed25519ManifestVerifier(
-        trusted_keys={},
-        trust_policy_id="asp-production",
-        trust_policy_version="1",
-    ) if False else Ed25519ManifestVerifier(
         trusted_keys={"other-key": private.public_key()},
         trust_policy_id="asp-production",
         trust_policy_version="1",
