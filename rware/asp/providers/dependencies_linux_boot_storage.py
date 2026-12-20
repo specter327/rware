@@ -1,0 +1,278 @@
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from uuid import uuid4
+import os
+import re
+import shlex
+
+from ..core.models import EvidenceConfidence, EvidenceOutcome, EvidenceRecord, EvidenceSource
+from .dependencies import DependencyAssessmentResult
+
+
+class LinuxBootStorageDependencyProvider:
+    """Read-only boot and storage dependency evidence from Linux configuration."""
+
+    provider_id = "asp.dependencies.linux.boot-storage"
+    CMDLINE_PATH = "/proc/cmdline"
+    FSTAB_PATH = "/etc/fstab"
+    CRYPTTAB_PATH = "/etc/crypttab"
+    CRITICAL_MOUNTPOINTS = frozenset({
+        "/", "/usr", "/var", "/etc", "/boot", "/boot/efi",
+        "/home", "/root", "/opt", "/srv",
+    })
+    OCTAL_ESCAPE = re.compile(r"\\([0-7]{3})")
+    DEVICE_IDENTIFIERS = ("UUID=", "PARTUUID=", "LABEL=", "PARTLABEL=")
+
+    def __init__(
+        self, *, read_text=None, realpath=None, path_exists=None,
+        cmdline_path=None, fstab_path=None, crypttab_path=None,
+    ):
+        self._read_text = read_text or self._read_bounded_text
+        self._realpath = realpath or os.path.realpath
+        self._path_exists = path_exists or os.path.exists
+        self._cmdline_path = cmdline_path or self.CMDLINE_PATH
+        self._fstab_path = fstab_path or self.FSTAB_PATH
+        self._crypttab_path = crypttab_path or self.CRYPTTAB_PATH
+
+    @staticmethod
+    def _read_bounded_text(path, limit=1024 * 1024):
+        flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
+        descriptor = os.open(path, flags)
+        try:
+            import stat
+            metadata = os.fstat(descriptor)
+            if not stat.S_ISREG(metadata.st_mode) or metadata.st_size > limit:
+                raise OSError("source is not a bounded regular file")
+            chunks = []
+            remaining = limit + 1
+            while remaining:
+                chunk = os.read(descriptor, min(65536, remaining))
+                if not chunk:
+                    break
+                chunks.append(chunk)
+                remaining -= len(chunk)
+            raw = b"".join(chunks)
+            if len(raw) > limit:
+                raise OSError("source exceeds size limit")
+            return raw.decode("utf-8", errors="strict")
+        finally:
+            os.close(descriptor)
+
+    @classmethod
+    def _unescape_fstab(cls, value):
+        return cls.OCTAL_ESCAPE.sub(lambda match: chr(int(match.group(1), 8)), value)
+
+    @staticmethod
+    def _path_matches(path, mount_point):
+        mount_point = mount_point.rstrip("/") or "/"
+        return path.startswith("/") if mount_point == "/" else (
+            path == mount_point or path.startswith(mount_point + "/")
+        )
+
+    @staticmethod
+    def _validate_context(snapshot, run_id, profile_id, observed_at):
+        if snapshot.platform.casefold() != "linux":
+            raise OSError("LinuxBootStorageDependencyProvider requires a GNU/Linux snapshot")
+        if not isinstance(run_id, str) or not run_id.strip():
+            raise ValueError("run_id must be a non-empty string")
+        if not isinstance(profile_id, str) or not profile_id.strip():
+            raise ValueError("profile_id must be a non-empty string")
+        if observed_at.tzinfo is None or observed_at.utcoffset() is None:
+            raise ValueError("observed_at must be timezone-aware")
+
+    def assess(self, snapshot, run_id, profile_id, observed_at=None):
+        observed_at = observed_at or datetime.now(timezone.utc)
+        self._validate_context(snapshot, run_id, profile_id, observed_at)
+
+        mount_to_volume = {
+            mount_id: volume.volume_id
+            for volume in snapshot.volumes for mount_id in volume.mount_ids
+        }
+        mounts = []
+        source_to_volumes = {}
+        for mount in snapshot.mount_observations:
+            volume_id = mount_to_volume.get(mount.mount_id)
+            if volume_id is None:
+                continue
+            mounts.append((mount.mount_point, volume_id, mount.source))
+            source_to_volumes.setdefault(mount.source, set()).add(volume_id)
+        mounts.sort(key=lambda item: len(item[0]), reverse=True)
+
+        issues = []
+        dependencies = {}
+
+        def record_volume(volume_id, kind):
+            dependencies.setdefault(volume_id, set()).add(kind)
+
+        def record_path(path, kind, *, require_exists=True):
+            if not isinstance(path, str) or not path.startswith("/"):
+                return False
+            if require_exists and not self._path_exists(path):
+                issues.append(f"DEPENDENCY_PATH_UNAVAILABLE:{kind}:{path}")
+                return False
+            try:
+                resolved = self._realpath(path)
+            except OSError as exc:
+                issues.append(f"DEPENDENCY_PATH_RESOLUTION_FAILED:{kind}:{type(exc).__name__}")
+                return False
+            for mount_point, volume_id, _source in mounts:
+                if self._path_matches(resolved, mount_point):
+                    record_volume(volume_id, kind)
+                    return True
+            issues.append(f"DEPENDENCY_PATH_VOLUME_UNRESOLVED:{kind}:{path}")
+            return False
+
+        def read_config(path, label):
+            if not self._path_exists(path):
+                return None
+            try:
+                return self._read_text(path)
+            except (OSError, UnicodeError) as exc:
+                issues.append(f"{label}_READ_FAILED:{type(exc).__name__}")
+                return None
+
+        # The effective kernel command line is evidence for path-based boot resources.
+        cmdline = read_config(self._cmdline_path, "KERNEL_CMDLINE")
+        cmdline_parameters = {}
+        if cmdline is not None:
+            try:
+                tokens = shlex.split(cmdline, posix=True)
+            except ValueError:
+                tokens = []
+                issues.append("KERNEL_CMDLINE_PARSE_FAILED")
+            for token in tokens:
+                if "=" not in token:
+                    continue
+                key, value = token.split("=", 1)
+                cmdline_parameters.setdefault(key, []).append(value)
+            for key in ("root", "resume"):
+                for value in cmdline_parameters.get(key, ()):
+                    if value.startswith("/"):
+                        if value.startswith("/dev/"):
+                            issues.append(f"KERNEL_CMDLINE_DEVICE_UNRESOLVED:{key}:{value}")
+                        else:
+                            record_path(value, f"KERNEL_CMDLINE_{key.upper()}")
+                    elif value and value != "none":
+                        issues.append(f"KERNEL_CMDLINE_IDENTIFIER_UNRESOLVED:{key}:{value}")
+            for key in ("init", "initrd", "BOOT_IMAGE"):
+                for value in cmdline_parameters.get(key, ()):
+                    if value.startswith("/"):
+                        record_path(value, f"KERNEL_CMDLINE_{key.upper()}")
+                    elif value:
+                        issues.append(f"KERNEL_CMDLINE_PATH_UNRESOLVED:{key}:{value}")
+
+        # fstab entries only protect critical mountpoints that are also observed.
+        fstab = read_config(self._fstab_path, "FSTAB")
+        fstab_entries = 0
+        if fstab is not None:
+            for line_number, raw_line in enumerate(fstab.splitlines(), 1):
+                line = raw_line.split("#", 1)[0].strip()
+                if not line:
+                    continue
+                fields = line.split()
+                if len(fields) < 4:
+                    issues.append(f"FSTAB_MALFORMED_LINE:{line_number}")
+                    continue
+                source, mountpoint = (self._unescape_fstab(fields[0]), self._unescape_fstab(fields[1]))
+                if mountpoint not in self.CRITICAL_MOUNTPOINTS:
+                    continue
+                fstab_entries += 1
+                observed = [item for item in mounts if item[0] == mountpoint]
+                matching_sources = source_to_volumes.get(source, set())
+                if matching_sources:
+                    if observed and any(item[1] in matching_sources for item in observed):
+                        for volume_id in matching_sources:
+                            record_volume(volume_id, "FSTAB_CRITICAL_MOUNT_CONFIRMED")
+                    else:
+                        issues.append(f"FSTAB_MOUNT_SOURCE_CONTRADICTION:{line_number}:{mountpoint}")
+                elif observed:
+                    issues.append(f"FSTAB_DEVICE_IDENTITY_UNRESOLVED:{line_number}:{source}:{mountpoint}")
+                else:
+                    issues.append(f"FSTAB_CRITICAL_MOUNT_NOT_OBSERVED:{line_number}:{mountpoint}")
+
+        # crypttab: inspect identifiers and key-file paths, never key-file contents.
+        crypttab = read_config(self._crypttab_path, "CRYPTTAB")
+        crypttab_entries = 0
+        if crypttab is not None:
+            for line_number, raw_line in enumerate(crypttab.splitlines(), 1):
+                line = raw_line.split("#", 1)[0].strip()
+                if not line:
+                    continue
+                try:
+                    fields = shlex.split(line, comments=False, posix=True)
+                except ValueError:
+                    issues.append(f"CRYPTTAB_MALFORMED_LINE:{line_number}")
+                    continue
+                if len(fields) < 3:
+                    issues.append(f"CRYPTTAB_MALFORMED_LINE:{line_number}")
+                    continue
+                crypttab_entries += 1
+                _name, device, keyfile = fields[:3]
+                matched = source_to_volumes.get(device, set())
+                if matched:
+                    for volume_id in matched:
+                        record_volume(volume_id, "CRYPTTAB_BACKING_DEVICE")
+                else:
+                    issues.append(f"CRYPTTAB_DEVICE_IDENTITY_UNRESOLVED:{line_number}:{device}")
+                if keyfile not in {"none", "-", "/dev/random", "/dev/urandom"}:
+                    if keyfile.startswith("/"):
+                        record_path(keyfile, "CRYPTTAB_KEY_FILE")
+                    else:
+                        issues.append(f"CRYPTTAB_KEY_FILE_UNRESOLVED:{line_number}:{keyfile}")
+                if len(fields) >= 4:
+                    for option in fields[3].split(","):
+                        if option.startswith("keyfile="):
+                            option_path = option.partition("=")[2]
+                            if option_path.startswith("/"):
+                                record_path(option_path, "CRYPTTAB_OPTION_KEY_FILE")
+                            elif option_path not in {"", "none"}:
+                                issues.append(f"CRYPTTAB_KEY_FILE_UNRESOLVED:{line_number}:{option_path}")
+
+        source = EvidenceSource(
+            provider_id=self.provider_id, provider_version="1", contract_version="1",
+            capability_id="system.boot.storage.dependencies",
+            mechanism_id="proc-cmdline-fstab-crypttab-correlation",
+        )
+        evidences = []
+        for volume_id, kinds in sorted(dependencies.items()):
+            evidences.append(EvidenceRecord(
+                run_id=run_id, evidence_id=uuid4().hex, subject_type="VOLUME",
+                subject_id=volume_id, code="VOLUME_PRIMARY_DEPENDENCY_ASSESSED",
+                outcome=EvidenceOutcome.CONFIRMED, confidence=EvidenceConfidence.HIGH,
+                source=source, observed_at=observed_at, profile_id=profile_id,
+                details={"primary_dependency": True, "dependency_kinds": sorted(kinds)},
+                limitations=(
+                    "device mapper, UUID/PARTUUID, LVM, RAID and filesystem-layer identities are not resolved generically",
+                    "configuration references do not prove every configured resource is active",
+                    "this provider does not establish data-only volumes",
+                ),
+            ))
+        evidences.append(EvidenceRecord(
+            run_id=run_id, evidence_id=uuid4().hex, subject_type="RUN",
+            subject_id=run_id, code="LINUX_BOOT_STORAGE_SCAN_INCOMPLETE",
+            outcome=EvidenceOutcome.INCONCLUSIVE, confidence=EvidenceConfidence.UNASSESSED,
+            source=source, observed_at=observed_at, profile_id=profile_id,
+            details={
+                "cmdline_parameter_count": len(cmdline_parameters),
+                "fstab_critical_entry_count": fstab_entries,
+                "crypttab_entry_count": crypttab_entries,
+                "primary_volume_count": len(dependencies),
+                "unassessed_categories": [
+                    "EFI_VARIABLES_AND_BOOTLOADER_EXECUTION",
+                    "UUID_PARTUUID_DEVICE_MAPPER_LVM_AND_RAID_RESOLUTION",
+                    "INITRAMFS_CONTENT_AND_EARLY_USERSpace_DEPENDENCIES",
+                    "ALTERNATIVE_INIT_SYSTEMS_AND_TRANSITIVE_RUNTIME_DEPENDENCIES",
+                    "REMOTE_STORAGE_AND_IDENTITY_DEPENDENCIES",
+                    "DATA_ONLY_VOLUME_VALIDATION",
+                ],
+            },
+            limitations=tuple(issues) + (
+                "boot and storage dependency coverage remains incomplete",
+                "configuration files are read only; no mount, unlock or device operation is performed",
+            ),
+        ))
+        return DependencyAssessmentResult(
+            evidences=tuple(evidences), primary_volume_ids=tuple(sorted(dependencies)),
+            issues=tuple(issues), complete=False,
+        )

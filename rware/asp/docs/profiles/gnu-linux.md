@@ -339,3 +339,9 @@ El proveedor complementario `LinuxOperationalDependencyProvider` inspecciona con
 La implementación es de solo lectura, acotada por cantidad y tamaño de archivos, y emite únicamente evidencia positiva. Una unidad configurada no se interpreta como prueba de que su servicio esté activo. Las referencias que no pueden resolverse se registran como incidencias.
 
 No se evalúan todavía dependencias transitivas en ejecución, inits alternativos, NSS/PAM, la cadena de arranque completa ni capas de almacenamiento. El resultado operacional permanece incompleto y ningún volumen puede clasificarse SECONDARY con esta evidencia. Véase [la especificación operacional](../dependency-evidence-linux-operational.md).
+
+## 15. Evidencia parcial de arranque y almacenamiento implementada
+
+`LinuxBootStorageDependencyProvider` inspecciona `/proc/cmdline`, `/etc/fstab` y `/etc/crypttab` en modo de solo lectura. Correlaciona rutas absolutas de arranque y keyfiles con montajes observados; para fstab limita la evidencia a montajes críticos y exige coincidencia entre fuente configurada y origen observado. Las referencias UUID/PARTUUID/LABEL y las capas de almacenamiento no resueltas permanecen inconclusas.
+
+No lee contenido de keyfiles, no desbloquea ni monta dispositivos y no modifica configuración. Su resultado es siempre incompleto, no emite evidencia de datos exclusivos y no permite clasificar SECONDARY. La cobertura de EFI, cargador ejecutado, initramfs, device mapper/LVM/RAID y dependencias remotas sigue pendiente.

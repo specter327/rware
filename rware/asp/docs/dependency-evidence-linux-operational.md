@@ -324,3 +324,15 @@ Se añade `LinuxOperationalDependencyProvider` como fuente complementaria de evi
 - Registra errores, rutas no resueltas y cobertura incompleta. No genera evidencia `data_only`, no confirma SECONDARY y nunca interpreta una consulta fallida como ausencia de dependencia.
 
 Limitaciones deliberadas: la configuración de una unidad no demuestra que el servicio esté activo; no se reconstruye el grafo transitivo de runtime, no se cubren OpenRC/SysV/runit, NSS/PAM, firmware/EFI, ni capas LUKS/LVM/RAID. El resultado permanece siempre `complete=False`. Esta implementación es una fase de evidencia positiva, no un perfil GNU/Linux completo ni una autorización de aseguramiento.
+
+## 15. Evidencia parcial de arranque y almacenamiento
+
+Se incorpora `LinuxBootStorageDependencyProvider`, que complementa la evidencia operacional mediante lectura de solo lectura de `/proc/cmdline`, `/etc/fstab` y `/etc/crypttab`.
+
+- Analiza `root=`, `resume=`, `init=`, `initrd=` y `BOOT_IMAGE=`. Las rutas absolutas se correlacionan con montajes observados; identificadores UUID/PARTUUID/LABEL y dispositivos bajo `/dev` que no puedan resolverse se registran como inconclusos.
+- Interpreta entradas fstab con escapes octales y considera únicamente puntos de montaje críticos. Una entrada solo aporta evidencia positiva cuando la fuente coincide con la identidad de origen de un volumen y el punto de montaje correspondiente aparece en el snapshot. Montajes de datos no críticos no se promueven por aparecer en fstab.
+- Analiza crypttab sin leer contenido de keyfiles. Correlaciona dispositivos solo cuando coinciden con el origen observado de un volumen y correlaciona rutas absolutas de keyfiles mediante metadatos/rutas.
+- No ejecuta comandos, no monta ni desmonta sistemas de archivos, no desbloquea dispositivos, no consulta sectores ni modifica configuración.
+- Los errores, UUID/PARTUUID no resueltos, contradicciones y montajes no observados se registran como incidencias. No se generan evidencias negativas ni `data_only`.
+
+La evaluación permanece siempre `complete=False`. No resuelve genéricamente device mapper, LVM, RAID, capas de filesystem, contenido de initramfs, variables EFI ni la cadena efectiva de ejecución del cargador. Ningún volumen puede clasificarse SECONDARY a partir de esta fase.
