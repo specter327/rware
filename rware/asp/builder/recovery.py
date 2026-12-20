@@ -170,6 +170,7 @@ def verify_archived_copy(
             or document.get("artifact_size") != artifact_record.artifact_size
             or document.get("digest_algorithm") != artifact_record.digest_algorithm
             or document.get("artifact_digest") != artifact_record.artifact_digest
+            or document.get("native_build") is not True
         ):
             raise ArchiveVerificationError("artifact manifest does not match the registered build")
         if hashlib.sha256(base64.b64decode(
@@ -200,19 +201,26 @@ def verify_archived_copy(
     expected_references = {
         item.artifact_id: item for item in record.artifacts
     }
+    seen_references = set()
     for reference in references:
         if not isinstance(reference, dict):
             raise ArchiveVerificationError("pair manifest contains an invalid artifact reference")
-        artifact_record = expected_references.get(reference.get("artifact_id"))
-        if artifact_record is None or (
+        artifact_id = reference.get("artifact_id")
+        artifact_record = expected_references.get(artifact_id)
+        if artifact_record is None or artifact_id in seen_references or (
             reference.get("artifact_role") != artifact_record.artifact_role.value
             or reference.get("copy_id") != record.copy_id
             or reference.get("asp_version") != record.asp_version
+            or reference.get("target_platform") != record.target_platform
+            or reference.get("target_architecture") != record.target_architecture
             or reference.get("artifact_size") != artifact_record.artifact_size
             or reference.get("digest_algorithm") != artifact_record.digest_algorithm
             or reference.get("artifact_digest") != artifact_record.artifact_digest
         ):
             raise ArchiveVerificationError("pair manifest artifact reference mismatch")
+        seen_references.add(artifact_id)
+    if seen_references != set(expected_references):
+        raise ArchiveVerificationError("pair manifest does not reference both registered artifacts")
 
     expected_binary_paths = {
         "aspx.exe" if record.target_platform == "windows" else "aspx": artifacts_by_role[ArtifactRole.ASP_X],
