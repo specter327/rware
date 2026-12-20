@@ -20,6 +20,8 @@ def test_archive_manifest_is_canonical_and_order_independent():
     second = ArchiveManifest(1, "pair-1", "copy-1", 1, tuple(reversed(archive_entries())))
     assert first.canonical_bytes() == second.canonical_bytes()
     assert first.sha256() == second.sha256()
+    from hashlib import sha256
+    assert first.sha256() == sha256(first.canonical_bytes()).hexdigest()
 
 
 @pytest.mark.parametrize("path", [
