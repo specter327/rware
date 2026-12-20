@@ -118,10 +118,7 @@ class ArtifactManifest:
     def canonical_bytes(self) -> bytes:
         return canonical_manifest_bytes(
             "ASP_ARTIFACT_MANIFEST",
-            {
-                **{name: getattr(self, name) for name in self.__dataclass_fields__ if name != "artifacts"},
-                "artifacts": tuple(sorted(self.artifacts, key=lambda item: item.artifact_role.value)),
-            },
+            {name: getattr(self, name) for name in self.__dataclass_fields__},
         )
 
     def manifest_sha256(self) -> str:
@@ -192,19 +189,26 @@ class PairManifest:
             raise ValueError("pair artifacts must target the same platform and architecture")
 
     def canonical_bytes(self) -> bytes:
-        return canonical_manifest_bytes(
-            "ASP_PAIR_MANIFEST",
-            {name: getattr(self, name) for name in self.__dataclass_fields__},
+        payload = {
+            name: getattr(self, name)
+            for name in self.__dataclass_fields__
+            if name != "artifacts"
+        }
+        payload["artifacts"] = tuple(
+            sorted(self.artifacts, key=lambda item: item.artifact_role.value)
         )
+        return canonical_manifest_bytes("ASP_PAIR_MANIFEST", payload)
 
     def manifest_sha256(self) -> str:
-        return manifest_sha256(
-            "ASP_PAIR_MANIFEST",
-            {
-                **{name: getattr(self, name) for name in self.__dataclass_fields__ if name != "artifacts"},
-                "artifacts": tuple(sorted(self.artifacts, key=lambda item: item.artifact_role.value)),
-            },
+        payload = {
+            name: getattr(self, name)
+            for name in self.__dataclass_fields__
+            if name != "artifacts"
+        }
+        payload["artifacts"] = tuple(
+            sorted(self.artifacts, key=lambda item: item.artifact_role.value)
         )
+        return manifest_sha256("ASP_PAIR_MANIFEST", payload)
 
 
 @dataclass(frozen=True, slots=True)
