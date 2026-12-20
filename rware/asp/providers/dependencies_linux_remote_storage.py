@@ -19,7 +19,7 @@ class LinuxRemoteStorageDependencyProvider:
         "glusterfs", "afs", "fuse.sshfs", "virtiofs",
     })
     REMOTE_DEVICE_MARKERS = (
-        "iscsi", "session", "iscsi_connection", "nbd", "rbd",
+        "iscsi", "iscsi_session", "iscsi_connection", "nbd", "rbd",
         "nvme-subsystem", "fibre_channel", "fc_remote_ports",
     )
 
