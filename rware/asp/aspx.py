@@ -2,11 +2,11 @@ from __future__ import annotations
 
 from typing import Sequence
 
-from .application_cli import run_inventory_cli
+from .application_cli import run_executor_cli
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    return run_inventory_cli(
+    return run_executor_cli(
         program="aspx",
         description=(
             "ASP-X assurance executor. This build exposes only the read-only "
