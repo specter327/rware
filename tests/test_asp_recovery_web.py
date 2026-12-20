@@ -1,3 +1,4 @@
+import os
 import re
 
 import pytest
@@ -48,3 +49,54 @@ def test_webgui_requires_explicit_recovery_confirmation():
     )
     assert response.status_code == 400
     assert "confirmación explícita" in response.text
+
+
+def test_webgui_previews_then_recovers_real_authenticated_file(tmp_path):
+    import fscryptography
+
+    root = tmp_path / "recovery"
+    root.mkdir()
+    original = root / "document.bin"
+    expected = bytes(range(256)) * 32 + b"ASP-R WebGUI end-to-end integration"
+    original.write_bytes(expected)
+
+    key = fscryptography.key.generate()
+    key_file = tmp_path / "recovery.key"
+    key_file.write_text(key + "\\n", encoding="ascii")
+    if os.name == "posix":
+        key_file.chmod(0o600)
+
+    with fscryptography.Manager(key=key, suffix="fscrypt") as manager:
+        encrypted = manager.file.encrypt.replace(original)
+
+    assert encrypted.is_file()
+    assert not original.exists()
+
+    client = TestClient(create_recovery_app(), base_url="http://127.0.0.1:8765")
+    page = client.get("/")
+    token = _csrf(page.text)
+    headers = {"origin": "http://127.0.0.1:8765"}
+    fields = {
+        "csrf": token,
+        "root": str(root),
+        "key_file": str(key_file),
+        "suffix": "fscrypt",
+    }
+
+    preview = client.post("/preview", headers=headers, data=fields)
+    assert preview.status_code == 200
+    assert "Candidatos autenticados: 1" in preview.text
+    assert "No se modificó ningún archivo." in preview.text
+    assert encrypted.is_file()
+    assert not original.exists()
+
+    recovery = client.post(
+        "/recover",
+        headers=headers,
+        data={**fields, "confirm": "RECOVER"},
+    )
+    assert recovery.status_code == 200
+    assert "Recuperados: 1" in recovery.text
+    assert original.is_file()
+    assert original.read_bytes() == expected
+    assert not encrypted.exists()
