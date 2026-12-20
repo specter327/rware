@@ -255,6 +255,13 @@ class LinuxBtrfsDependencyProvider:
             or generation < 0
         ):
             raise ValueError("Btrfs filesystem counters are invalid")
+        nodesize = info.get("nodesize")
+        sectorsize = info.get("sectorsize")
+        if (
+            isinstance(nodesize, bool) or not isinstance(nodesize, int) or nodesize <= 0
+            or isinstance(sectorsize, bool) or not isinstance(sectorsize, int) or sectorsize <= 0
+        ):
+            raise ValueError("Btrfs node or sector size is invalid")
         return {
             **info, "fsid": fsid, "num_devices": count,
             "generation": generation,
@@ -378,7 +385,13 @@ class LinuxBtrfsDependencyProvider:
                 fsid = fs_info["fsid"]
                 previous = assessments_by_fsid.get(fsid)
                 inventory_fingerprint = (
-                    tuple(sorted(device_ids)),
+                    tuple(sorted(
+                        (
+                            item["device_id"], item["device_name"],
+                            item["size_512_sectors"], item["sysfs_path"],
+                        )
+                        for item in device_records
+                    )),
                     tuple(sorted(
                         (item["devid"], item["missing"], item["in_fs_metadata"])
                         for item in device_status
@@ -392,6 +405,7 @@ class LinuxBtrfsDependencyProvider:
                     "fsid": fsid,
                     "filesystem_generation": fs_info["generation"],
                     "num_devices": fs_info["num_devices"],
+                    "device_inventory_fingerprint": inventory_fingerprint,
                     "nodesize": fs_info.get("nodesize"),
                     "sectorsize": fs_info.get("sectorsize"),
                     "devices": [dict(item) for item in device_records],
@@ -437,9 +451,24 @@ class LinuxBtrfsDependencyProvider:
                     or current_fs["num_devices"] != result["num_devices"]
                     or current_subvolume["treeid"] != original["treeid"]
                     or current_subvolume["uuid"] != original["uuid"]
-                    or current_subvolume["parent_id"] != original["parent_id"]
-                    or tuple(sorted(item["device_id"] for item in current_devices["devices"]))
-                    != tuple(sorted(item["device_id"] for item in result["devices"]))
+                    or current_subvolume != {
+                        key: original[key] for key in current_subvolume
+                    }
+                    or (
+                        tuple(sorted(
+                            (
+                                item["device_id"], item["device_name"],
+                                item["size_512_sectors"], item["sysfs_path"],
+                            )
+                            for item in current_devices["devices"]
+                        )),
+                        tuple(sorted(
+                            (
+                                item["devid"], item["missing"], item["in_fs_metadata"]
+                            )
+                            for item in current_devices["device_status"]
+                        )),
+                    ) != result["device_inventory_fingerprint"]
                 ):
                     issues.append(f"BTRFS_TOPOLOGY_CHANGED_DURING_ASSESSMENT:{mount.mount_id}")
             except Exception as exc:
@@ -451,12 +480,20 @@ class LinuxBtrfsDependencyProvider:
                 by_volume.setdefault(item["volume_id"], []).append(item)
 
         # Relations are emitted only when the referenced subvolume is itself observed.
+        records_by_fsid = {}
+        for record in mount_results.values():
+            if "error" not in record:
+                records_by_fsid.setdefault(record["fsid"], []).append(record)
+
         for volume_id, records in sorted(by_volume.items()):
             fsids = {item["fsid"] for item in records}
             if len(fsids) != 1:
                 issues.append(f"BTRFS_VOLUME_SPANS_MULTIPLE_FILESYSTEMS:{volume_id}")
                 continue
-            subvolumes = [item["subvolume"] for item in records]
+            subvolumes = [
+                item["subvolume"]
+                for item in records_by_fsid.get(next(iter(fsids)), ())
+            ]
             by_treeid = {item["treeid"]: item for item in subvolumes}
             by_uuid = {item["uuid"]: item for item in subvolumes}
             relationships = []
@@ -486,6 +523,7 @@ class LinuxBtrfsDependencyProvider:
                 source=source, observed_at=observed_at, profile_id=profile_id,
                 details={
                     "complete": complete,
+                    "mount_ids": sorted(item["subvolume"]["mount_id"] for item in records),
                     "filesystem_uuid": next(iter(fsids)),
                     "device_count": len(devices),
                     "devices": devices,
@@ -525,9 +563,7 @@ class LinuxBtrfsDependencyProvider:
                     "error" not in item for item in mount_results.values()
                 ),
                 "filesystem_count": len(assessments_by_fsid),
-                "mounted_subvolume_count": sum(
-                    len(item) for item in by_volume.values()
-                ),
+                "mounted_subvolume_count": len(mount_results),
                 "subvolume_inventory_exhaustive": False,
             },
             limitations=(
