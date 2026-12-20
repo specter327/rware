@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 from .activity_linux import LinuxFileActivityProvider
 from .dependencies_linux_entry import LinuxFileDependencyProvider
+from ..core.classifier import classify_entry
 from ..core.models import (
     AccessPoint, AccessPointKind, EntryRecord, VolumeRecord,
 )
@@ -120,6 +121,15 @@ def correlate_local_inventory(volume, entries, evidences, operation, assessment)
     )
     correlated_evidences.extend(activity_evidences)
     correlated_evidences.extend(dependency_evidences)
+    classification_evidences = tuple(correlated_evidences)
+    correlated_entries = [
+        replace(
+            entry,
+            classification=classify_entry(entry, classification_evidences)[0],
+            classification_reasons=classify_entry(entry, classification_evidences)[1],
+        )
+        for entry in correlated_entries
+    ]
     correlated_evidences.extend(
         item for item in assessment.evidences
         if item.subject_type == "VOLUME" and item.subject_id == platform_volume.volume_id
