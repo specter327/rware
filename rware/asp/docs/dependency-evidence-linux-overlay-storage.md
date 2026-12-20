@@ -31,7 +31,7 @@ El proveedor registra incidencias y no genera recibo de finalización si:
 - `upperdir` y `workdir` se resuelven a volúmenes diferentes.
 - El snapshot cambia durante la revalidación opcional configurada.
 
-El proveedor no declara que la topología de montaje sea globalmente exhaustiva si el snapshot de entrada no es completo.
+El coordinador nativo vuelve a leer `/proc/self/mountinfo` al terminar la evaluación y compara las identidades, opciones y relaciones del snapshot. Si cambia la topología, el resultado queda inconcluso. El proveedor no declara que la topología de montaje sea globalmente exhaustiva si el snapshot de entrada no es completo.
 
 ## Límites de seguridad y clasificación
 
