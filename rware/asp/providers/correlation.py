@@ -3,9 +3,11 @@ from __future__ import annotations
 from dataclasses import replace
 import os
 from pathlib import Path
+from uuid import uuid4
 
 from ..core.models import (
-    AccessPoint, AccessPointKind, EvidenceRecord, EntryRecord, VolumeRecord,
+    AccessPoint, AccessPointKind, EvidenceConfidence, EvidenceOutcome,
+    EvidenceRecord, EvidenceSource, EntryRecord, EntryType, VolumeRecord,
 )
 
 
@@ -98,18 +100,71 @@ def correlate_local_inventory(volume, entries, evidences, operation, assessment)
             )
         )),
     )
-    correlated_entries = tuple(
-        replace(item, run_id=assessment.run_id, volume_id=platform_volume.volume_id)
-        for item in entries
-    )
-    correlated_evidences = tuple(
+    correlated_entries = []
+    correlated_evidences = [
         replace(item, run_id=assessment.run_id)
         for item in evidences
         if item.subject_type == "ENTRY"
-    ) + tuple(
+    ]
+    platform_entry_source = EvidenceSource(
+        provider_id="asp.local.readonly",
+        provider_version="0.1.0",
+        contract_version="1",
+        capability_id="filesystem.inventory",
+        mechanism_id="entry-level-assessment-unavailable",
+    )
+    for item in entries:
+        entry = replace(
+            item,
+            run_id=assessment.run_id,
+            volume_id=platform_volume.volume_id,
+        )
+        if entry.entry_type is EntryType.REGULAR_FILE:
+            activity_id = uuid4().hex
+            dependency_id = uuid4().hex
+            entry = replace(
+                entry,
+                evidence_ids=tuple(dict.fromkeys(
+                    entry.evidence_ids + (activity_id, dependency_id)
+                )),
+            )
+            correlated_evidences.extend((
+                EvidenceRecord(
+                    run_id=assessment.run_id,
+                    evidence_id=activity_id,
+                    subject_type="ENTRY",
+                    subject_id=entry.entry_id,
+                    code="ENTRY_ACTIVITY_ASSESSED",
+                    outcome=EvidenceOutcome.INCONCLUSIVE,
+                    confidence=EvidenceConfidence.UNASSESSED,
+                    source=platform_entry_source,
+                    observed_at=entry.observed_at,
+                    profile_id=assessment.profile_id,
+                    details={"active": None},
+                    limitations=("local inventory does not inspect process activity",),
+                ),
+                EvidenceRecord(
+                    run_id=assessment.run_id,
+                    evidence_id=dependency_id,
+                    subject_type="ENTRY",
+                    subject_id=entry.entry_id,
+                    code="ENTRY_SYSTEM_DEPENDENCY_ASSESSED",
+                    outcome=EvidenceOutcome.INCONCLUSIVE,
+                    confidence=EvidenceConfidence.UNASSESSED,
+                    source=platform_entry_source,
+                    observed_at=entry.observed_at,
+                    profile_id=assessment.profile_id,
+                    details={"system_dependency": None},
+                    limitations=("no entry-level operating-system dependency probe is configured",),
+                ),
+            ))
+        correlated_entries.append(entry)
+    correlated_entries = tuple(correlated_entries)
+    correlated_evidences.extend(
         item for item in assessment.evidences
         if item.subject_type == "VOLUME" and item.subject_id == platform_volume.volume_id
     )
+    correlated_evidences = tuple(correlated_evidences)
     correlated_operation = replace(
         operation,
         run_id=assessment.run_id,
