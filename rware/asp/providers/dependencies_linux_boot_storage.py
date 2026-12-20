@@ -150,7 +150,12 @@ class LinuxBootStorageDependencyProvider:
                 for value in cmdline_parameters.get(key, ()):
                     if value.startswith("/"):
                         if value.startswith("/dev/"):
-                            issues.append(f"KERNEL_CMDLINE_DEVICE_UNRESOLVED:{key}:{value}")
+                            matched = source_to_volumes.get(value, set())
+                            if matched:
+                                for volume_id in matched:
+                                    record_volume(volume_id, f"KERNEL_CMDLINE_{key.upper()}_DEVICE")
+                            else:
+                                issues.append(f"KERNEL_CMDLINE_DEVICE_UNRESOLVED:{key}:{value}")
                         else:
                             record_path(value, f"KERNEL_CMDLINE_{key.upper()}")
                     elif value and value != "none":

@@ -41,9 +41,9 @@ def test_kernel_cmdline_correlates_absolute_init_and_boot_image_paths():
     result = run_provider(contents).assess(snapshot(), "run", "gnu-linux.test.v1", NOW)
     assert result.primary_volume_ids == ("linux:8:1",)
     evidence = next(item for item in result.evidences if item.subject_type == "VOLUME")
+    assert "KERNEL_CMDLINE_ROOT_DEVICE" in evidence.details["dependency_kinds"]
     assert "KERNEL_CMDLINE_INIT" in evidence.details["dependency_kinds"]
     assert "KERNEL_CMDLINE_BOOT_IMAGE" in evidence.details["dependency_kinds"]
-    assert any("KERNEL_CMDLINE_DEVICE_UNRESOLVED:root" in issue for issue in result.issues)
     assert any("KERNEL_CMDLINE_IDENTIFIER_UNRESOLVED:resume" in issue for issue in result.issues)
 
 
