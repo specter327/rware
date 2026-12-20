@@ -44,10 +44,6 @@ class LinuxOverlayStorageDependencyProvider:
                 current = []
             else:
                 current.append(char)
-        parts.append("".join(current))
-                current = []
-            else:
-                current.append(char)
         if escaped:
             current.append("\\")
         parts.append("".join(current))
