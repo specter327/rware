@@ -2,7 +2,7 @@ import argparse
 from pathlib import Path
 import sys
 
-from .core.serialization import document_to_json
+from .core.serialization import inventory_document_to_json
 from .providers.local import LocalReadOnlyProvider
 
 
@@ -21,14 +21,24 @@ def main(argv=None):
     try:
         provider = LocalReadOnlyProvider(args.root)
         volume, entries, evidence, operation = provider.scan()
-        payload = document_to_json(
-            operation.run_id, provider=provider.descriptor, volumes=(volume,),
-            entries=entries, evidences=evidence, operations=(operation,),
+        payload = inventory_document_to_json(
+            operation.run_id,
+            kind="DIRECTORY",
+            profile_id=provider.descriptor.profile_id,
+            scope={"root": str(provider.root)},
+            complete=operation.summary.complete,
+            provider=provider.descriptor,
+            volumes=(volume,),
+            entries=entries,
+            evidences=evidence,
+            operations=(operation,),
         )
         if args.output:
-            Path(args.output).expanduser().write_text(payload + "\n", encoding="utf-8")
+            destination = Path(args.output).expanduser()
+            with destination.open("x", encoding="utf-8", newline="\\n") as stream:
+                stream.write(payload + "\\n")
         else:
-            sys.stdout.write(payload + "\n")
+            sys.stdout.write(payload + "\\n")
         return 0 if operation.status.value == "SUCCESS" else 2
     except (OSError, ValueError) as exc:
         print(f"asp-inventory: {exc}", file=sys.stderr)
