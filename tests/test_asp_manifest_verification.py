@@ -92,7 +92,9 @@ def test_verification_request_rejects_invalid_fields(field, value):
 def test_verification_requires_protocol_implementation_and_aware_timestamp():
     with pytest.raises(TypeError, match="implement ManifestSignatureVerifier"):
         verify_manifest_signature(request(), object(), NOW)
+    verifier = AcceptingVerifier()
     with pytest.raises(ValueError, match="timezone-aware"):
         verify_manifest_signature(
-            request(), AcceptingVerifier(), datetime(2026, 12, 20, 12, 0),
+            request(), verifier, datetime(2026, 12, 20, 12, 0),
         )
+    assert verifier.request is None
