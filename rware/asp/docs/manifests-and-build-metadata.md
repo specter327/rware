@@ -350,3 +350,13 @@ El registro de fabricación conserva tres recibos estructurales de verificación
 Los recibos deben corresponder exactamente a los digests de manifiesto conservados en los artefactos y en la pareja. No pueden agregarse antes de `VERIFIED`, cambiarse después ni tener una fecha posterior a la actualización del registro.
 
 El modelo de datos solo valida la estructura y coherencia de esos recibos; no implementa criptografía de firma ni convierte un recibo aportado por un llamador en prueba criptográfica autónoma. ASP-B debe realizar la verificación real con una clave pública confiable y una política aprobada antes de registrar los recibos. La elección definitiva de algoritmo, formato de firma, almacenamiento y rotación de claves sigue pendiente. El esquema del registro JSONL pasa a versión 3 para conservar estos recibos; no se reinterpretan registros anteriores como verificados.
+
+
+
+## 20. Modelo canónico del manifiesto de archivo
+
+El núcleo compartido incorpora `ArchiveManifest` y `ArchiveEntry`. El manifiesto identifica `pair_id`, `copy_id`, `asp_version` y exactamente cinco entradas: binario ASP-X, binario ASP-R, manifiesto individual de ASP-X, manifiesto individual de ASP-R y manifiesto de pareja.
+
+Cada entrada registra ruta relativa POSIX, rol, tamaño y digest SHA-256. Se rechazan rutas absolutas, prefijos de unidad, separadores inversos, componentes vacíos, `.` y `..`, rutas duplicadas, tamaños no positivos, digests no canónicos y roles ausentes o repetidos. Los enlaces simbólicos y archivos no regulares deben rechazarse durante el inventario físico antes de construir el modelo.
+
+`canonical_bytes()` serializa el manifiesto con claves ordenadas, separadores compactos y entradas ordenadas por ruta. `sha256()` calcula el digest de esa representación canónica. La implementación no abre archivos ni verifica que los tamaños y digests declarados correspondan a los bytes físicos: esa comprobación pertenece al ejecutor privado ASP-B, que debe calcularlos desde los archivos reales y volver a verificar el archivo publicado.
