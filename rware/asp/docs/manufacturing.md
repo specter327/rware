@@ -148,3 +148,21 @@ El registro JSONL utiliza esquema 3 para conservar la evidencia de archivo y los
 La decisión vigente integra ASP-B dentro del repositorio `rware`, bajo `rware/asp/builder/`. Esta decisión reemplaza las frases anteriores que describían ASP-B como código que necesariamente reside en un repositorio privado separado. ASP-B sigue siendo una herramienta de fabricación del propietario y no forma parte de la pareja distribuible ASP-X/ASP-R, pero su ubicación de código fuente es el proyecto rware. La visibilidad efectiva del código depende de la visibilidad del repositorio; no debe suponerse confidencialidad si el repositorio es público.
 
 La primera implementación aporta primitivas de ejecución nativa, validación de objetivo, hash estable de artefactos, inventario físico del archivo y publicación atómica no-overwrite en Linux y Windows. El coordinador, el adaptador PyInstaller, la firma/verificación Ed25519, el registro de estados, la validación del archivo, la reconciliación y la reentrega ya tienen una implementación inicial integrada. Aún faltan las aplicaciones ejecutables ASP-X/ASP-R y sus especificaciones `.spec`, la configuración real de la matriz aprobada y la validación integral en entornos nativos desechables de Windows y GNU/Linux. Hasta completar esas condiciones, no debe habilitarse la distribución de producción.
+
+
+## 14. Política de confianza Ed25519
+
+La verificación de manifiestos debe utilizar un almacén explícito de claves públicas del fabricante. La implementación `Ed25519TrustStoreVerifier` carga un documento JSON de esquema 1 que declara una identidad y versión de política, y registros de claves con identificador, clave pública Ed25519 en Base64, estado, ventana de validez y fecha de revocación.
+
+El archivo solo se acepta si:
+- Es un archivo regular y no un enlace simbólico.
+- En POSIX no permite escritura a grupo ni a otros usuarios.
+- Su SHA-256 coincide con un pin de 64 caracteres hexadecimales proporcionado por un canal independiente y controlado por el propietario.
+- El JSON, esquema, política, identificadores, claves y timestamps superan validación estricta.
+- La clave está activa, dentro de su ventana de validez y corresponde a la política y versión exactas del manifiesto.
+
+Una clave revocada nunca valida firmas, incluso si la firma se creó antes de la revocación. Las claves desconocidas, expiradas, aún no válidas, las políticas distintas y los algoritmos distintos de Ed25519 se rechazan. La evaluación de validez temporal depende del reloj del host; el entorno de verificación debe disponer de una hora confiable.
+
+El pin del almacén debe distribuirse/configurarse fuera del propio archivo y no puede derivarse del archivo que se está validando. El documento de confianza no se autentica a sí mismo. Su actualización exige un procedimiento controlado del propietario: generar nueva versión de política, añadir la nueva clave antes de cambiar firmantes, verificar la distribución del nuevo pin y revocar la clave anterior en una nueva versión. La clave privada nunca forma parte del almacén ni del paquete distribuido.
+
+La implementación proporciona verificación y aplicación de revocación; no implementa todavía ceremonia de generación/rotación, backup offline, HSM, doble control, distribución de pins ni una autoridad de tiempo confiable. Esos controles siguen siendo requisitos de producción.
