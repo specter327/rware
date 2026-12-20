@@ -71,6 +71,8 @@ class Ed25519TrustStoreVerifier:
         supplied = Path(path).expanduser().absolute()
         if not isinstance(expected_sha256, str) or not re.fullmatch(r"[0-9a-f]{64}", expected_sha256):
             raise TrustStoreError("expected_sha256 must be a lowercase SHA-256 digest")
+        if supplied.is_symlink():
+            raise TrustStoreError("trust store must not be a symbolic link")
         flags = os.O_RDONLY
         if hasattr(os, "O_NOFOLLOW"):
             flags |= os.O_NOFOLLOW
@@ -82,14 +84,28 @@ class Ed25519TrustStoreVerifier:
             metadata = os.fstat(descriptor)
             if not stat.S_ISREG(metadata.st_mode):
                 raise TrustStoreError("trust store must be a regular file")
+            reparse_flag = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+            if getattr(metadata, "st_file_attributes", 0) & reparse_flag:
+                raise TrustStoreError("trust store must not be a reparse point")
+            if metadata.st_size > 1024 * 1024:
+                raise TrustStoreError("trust store exceeds the 1 MiB size limit")
             if os.name != "nt" and stat.S_IMODE(metadata.st_mode) & 0o022:
                 raise TrustStoreError("trust store must not be writable by group or other users")
+            before = (metadata.st_size, metadata.st_mtime_ns, metadata.st_ctime_ns)
             chunks = []
             while True:
                 chunk = os.read(descriptor, 1024 * 1024)
                 if not chunk:
                     break
                 chunks.append(chunk)
+            after_metadata = os.fstat(descriptor)
+            after = (
+                after_metadata.st_size,
+                after_metadata.st_mtime_ns,
+                after_metadata.st_ctime_ns,
+            )
+            if before != after:
+                raise TrustStoreError("trust store changed while being read")
             raw = b"".join(chunks)
         finally:
             os.close(descriptor)
