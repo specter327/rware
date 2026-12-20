@@ -26,6 +26,16 @@ Recognized pseudo-filesystems and remote/non-block filesystems receive
 observed filesystem class and does not imply that its underlying storage is
 independent of the host.
 
+For Btrfs, direct filesystem-device mapping is delegated only when
+the coordinator supplies matching, confirmed high-confidence evidence from
+`LinuxBtrfsDependencyProvider` for every Btrfs mount. The block provider then
+resolves the sysfs graph for every reported member device and emits
+`VOLUME_BLOCK_TOPOLOGY_DELEGATED_ASSESSED` only if all member graphs are
+complete. The Btrfs provider separately reports mounted-subvolume identity and
+observed containment/snapshot relationships; those are filesystem-internal
+relationships, not block-device parent relationships. Btrfs chunk allocation
+profiles remain outside this assessment.
+
 For OverlayFS, direct sysfs traversal is delegated only when the
 coordinator supplies matching, confirmed high-confidence evidence from
 `LinuxOverlayStorageDependencyProvider` for every overlay mount and a complete
@@ -52,7 +62,7 @@ keys, or remote services. It does not mount, unlock, activate, deactivate, or
 modify devices. Sysfs topology alone does not establish:
 
 - filesystem-internal structures, Btrfs/ZFS/bcachefs multi-device layouts,
-  Btrfs subvolume relationships or OverlayFS relationships that have not been resolved by the dedicated provider;
+  Btrfs device membership and mounted-subvolume relationships that have not been resolved by the dedicated provider;
 - complete firmware, controller, bus, hypervisor or remote-service dependencies;
 - whether a volume contains only user data;
 - absence of operating-system, boot, authentication, service or user-profile
