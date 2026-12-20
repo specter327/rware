@@ -297,3 +297,7 @@ El descriptor `EFI_LOAD_OPTION` se analiza con límites estrictos y el device pa
 Esta evidencia acredita la opción reportada por el firmware y la partición identificada por el device path; no acredita por sí sola que el ejecutable EFI terminara de ejecutarse ni que Windows completara su carga. La descripción textual de la opción, `BootOrder`, el objeto BCD predeterminado y `BootNext` nunca sustituyen esa evidencia. Los datos ausentes, permisos insuficientes, formatos no soportados, GUID ambiguos o contradicciones conservan el estado UNKNOWN.
 
 En BIOS/MBR, BootCurrent no existe como contrato UEFI y no se consulta ni extrapola. La identificación de la partición activa MBR sigue siendo evidencia separada y no confirma por sí sola la cadena heredada completa.
+
+## 12. Ciclo de vida del perfil y drift
+
+Este perfil debe identificarse mediante una versión inmutable y asociarse a un baseline técnico de la instalación observada. Los cambios de versión de Windows, arquitectura, firmware/arranque, topología, perfiles, servicios o capacidades de evidencia deben evaluarse según la política de desviaciones; no se permite conservar una clasificación secundaria utilizando evidencia obsoleta. Véase [Ciclo de vida de perfiles y control de desviaciones](../profile-lifecycle-and-drift.md).
