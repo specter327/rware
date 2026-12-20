@@ -335,6 +335,9 @@ class LinuxBtrfsDependencyProvider:
                 item.super_options,
             )
             for item in snapshot.mount_observations
+        ), tuple(
+            (item.volume_id, item.native_identity, item.mount_ids)
+            for item in snapshot.volumes
         )
 
     def assess(self, snapshot, run_id, profile_id, observed_at=None):
