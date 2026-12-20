@@ -8,7 +8,10 @@ from rware.asp.core.file_metadata import (
     SecuredFileMetadata,
     validate_file_metadata,
 )
-from rware.asp.core.manifests import (\n    ArtifactRole, BuildArtifactRecord, BuildRecord, BuildState,\n    ManifestSignatureEvidence,\n)
+from rware.asp.core.manifests import (
+    ArtifactRole, BuildArtifactRecord, BuildRecord, BuildState,
+    ManifestSignatureEvidence,
+)
 from rware.asp.core.build_registry import JsonlBuildRegistry
 
 NOW = datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc)
