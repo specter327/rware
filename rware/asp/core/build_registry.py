@@ -1,0 +1,179 @@
+from __future__ import annotations
+
+from dataclasses import asdict
+from datetime import datetime
+import json
+import os
+from pathlib import Path
+import threading
+from typing import Iterator
+
+from .manifests import BuildRecord, BuildState, transition_build
+
+
+_REGISTRY_LOCK = threading.RLock()
+_RECORD_FIELDS = {
+    "build_id", "pair_id", "copy_id", "asp_version", "target_platform",
+    "target_architecture", "state", "created_at", "updated_at", "failure_reason",
+}
+
+
+def _timestamp(value: datetime) -> str:
+    if value.tzinfo is None or value.utcoffset() is None:
+        raise ValueError("registry timestamps must be timezone-aware")
+    return value.isoformat()
+
+
+def _record_to_dict(record: BuildRecord) -> dict[str, object]:
+    return {
+        "build_id": record.build_id,
+        "pair_id": record.pair_id,
+        "copy_id": record.copy_id,
+        "asp_version": record.asp_version,
+        "target_platform": record.target_platform,
+        "target_architecture": record.target_architecture,
+        "state": record.state.value,
+        "created_at": _timestamp(record.created_at),
+        "updated_at": _timestamp(record.updated_at),
+        "failure_reason": record.failure_reason,
+    }
+
+
+def _record_from_dict(value: object) -> BuildRecord:
+    if not isinstance(value, dict) or set(value) != _RECORD_FIELDS:
+        raise ValueError("registry record has missing or unknown fields")
+    try:
+        return BuildRecord(
+            build_id=value["build_id"],
+            pair_id=value["pair_id"],
+            copy_id=value["copy_id"],
+            asp_version=value["asp_version"],
+            target_platform=value["target_platform"],
+            target_architecture=value["target_architecture"],
+            state=BuildState(value["state"]),
+            created_at=datetime.fromisoformat(value["created_at"]),
+            updated_at=datetime.fromisoformat(value["updated_at"]),
+            failure_reason=value["failure_reason"],
+        )
+    except (TypeError, ValueError, KeyError) as exc:
+        raise ValueError("registry contains an invalid build record") from exc
+
+
+class JsonlBuildRegistry:
+    """Append-only JSONL build history for a single ASP-B writer process.
+
+    This implementation provides process-local serialization and fsync after
+    each event. It is not a multi-process transaction manager and does not
+    provide cryptographic tamper resistance.
+    """
+
+    def __init__(self, path: str | os.PathLike[str]) -> None:
+        self.path = Path(path)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        if self.path.exists() and self.path.is_symlink():
+            raise ValueError("registry path must not be a symbolic link")
+        self._records: dict[str, BuildRecord] = {}
+        self._load()
+
+    def _load(self) -> None:
+        if not self.path.exists():
+            return
+        if not self.path.is_file():
+            raise ValueError("registry path must be a regular file")
+        with self.path.open("r", encoding="utf-8") as stream:
+            for line_number, line in enumerate(stream, 1):
+                if not line.endswith("\n"):
+                    raise ValueError(f"registry has an incomplete event at line {line_number}")
+                try:
+                    event = json.loads(line)
+                except json.JSONDecodeError as exc:
+                    raise ValueError(f"registry has invalid JSON at line {line_number}") from exc
+                if not isinstance(event, dict) or set(event) != {"event", "record"}:
+                    raise ValueError(f"registry event at line {line_number} has invalid fields")
+                record = _record_from_dict(event["record"])
+                event_type = event["event"]
+                current = self._records.get(record.build_id)
+                if event_type == "CREATED":
+                    if current is not None or record.state is not BuildState.CREATED:
+                        raise ValueError(f"invalid CREATED event at line {line_number}")
+                elif event_type == "UPDATED":
+                    if current is None:
+                        raise ValueError(f"update precedes creation at line {line_number}")
+                    if record.created_at != current.created_at or (
+                        record.pair_id, record.copy_id, record.asp_version,
+                        record.target_platform, record.target_architecture,
+                    ) != (
+                        current.pair_id, current.copy_id, current.asp_version,
+                        current.target_platform, current.target_architecture,
+                    ):
+                        raise ValueError(f"build identity changed at line {line_number}")
+                    expected = transition_build(
+                        current, record.state, record.updated_at, record.failure_reason,
+                    )
+                    if expected != record:
+                        raise ValueError(f"invalid state transition at line {line_number}")
+                else:
+                    raise ValueError(f"unknown registry event at line {line_number}")
+                self._records[record.build_id] = record
+
+    def _append(self, event_type: str, record: BuildRecord) -> None:
+        payload = json.dumps(
+            {"event": event_type, "record": _record_to_dict(record)},
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+            allow_nan=False,
+        ).encode("utf-8") + b"\n"
+        flags = os.O_APPEND | os.O_CREAT | os.O_WRONLY
+        if hasattr(os, "O_NOFOLLOW"):
+            flags |= os.O_NOFOLLOW
+        descriptor = os.open(self.path, flags, 0o600)
+        try:
+            view = memoryview(payload)
+            while view:
+                written = os.write(descriptor, view)
+                if written <= 0:
+                    raise OSError("registry append made no progress")
+                view = view[written:]
+            os.fsync(descriptor)
+        finally:
+            os.close(descriptor)
+
+    def create(self, record: BuildRecord) -> BuildRecord:
+        if not isinstance(record, BuildRecord):
+            raise TypeError("record must be a BuildRecord")
+        if record.state is not BuildState.CREATED:
+            raise ValueError("new registry records must start in CREATED")
+        with _REGISTRY_LOCK:
+            if record.build_id in self._records:
+                raise ValueError("build_id already exists in registry")
+            self._append("CREATED", record)
+            self._records[record.build_id] = record
+        return record
+
+    def transition(
+        self,
+        build_id: str,
+        new_state: BuildState,
+        updated_at: datetime,
+        failure_reason: str | None = None,
+    ) -> BuildRecord:
+        with _REGISTRY_LOCK:
+            current = self._records.get(build_id)
+            if current is None:
+                raise KeyError(build_id)
+            updated = transition_build(current, new_state, updated_at, failure_reason)
+            self._append("UPDATED", updated)
+            self._records[build_id] = updated
+            return updated
+
+    def get(self, build_id: str) -> BuildRecord | None:
+        with _REGISTRY_LOCK:
+            return self._records.get(build_id)
+
+    def records(self) -> tuple[BuildRecord, ...]:
+        with _REGISTRY_LOCK:
+            return tuple(self._records.values())
+
+    def __iter__(self) -> Iterator[BuildRecord]:
+        return iter(self.records())
