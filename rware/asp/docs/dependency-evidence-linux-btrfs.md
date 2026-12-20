@@ -15,7 +15,7 @@ Los ioctls consultados son operaciones de información. El proveedor no ejecuta 
 
 Cada dispositivo miembro se registra por su nombre de dispositivo, major:minor, tamaño en sectores de 512 bytes y ruta sysfs resuelta. Se comprueba que la cantidad de dispositivos observados coincida con \`num_devices\` informado por Btrfs y con los registros de \`devinfo\`.
 
-Las rutas de los enlaces de \`devices\` deben resolver dentro de \`/sys/devices\`. Las identidades deben ser únicas y válidas. Dispositivos ausentes, inventarios parciales, discrepancias de cantidad, atributos no disponibles o cambios durante la evaluación producen incidencias y resultado inconcluso.
+Las rutas de los enlaces de \`devices\` deben resolver dentro de \`/sys/devices\`. Las identidades deben ser únicas y válidas. Dispositivos ausentes, seed devices, reemplazos en curso, inventarios parciales, discrepancias de cantidad, atributos no disponibles o cambios durante la evaluación producen incidencias y resultado inconcluso. La confirmación por FSID requiere el atributo sysfs introducido en Linux 5.17; en kernels anteriores, la capacidad permanece inconclusa en lugar de asumir que no existen dispositivos seed.
 
 La pertenencia al mismo FSID significa que los dispositivos forman parte del mismo filesystem Btrfs. No describe la distribución exacta de chunks DATA, METADATA o SYSTEM, ni los perfiles RAID utilizados por cada clase de chunks.
 
