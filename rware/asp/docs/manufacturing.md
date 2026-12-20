@@ -53,7 +53,7 @@ El formato, ubicación y mecanismo de protección de los metadatos y manifiestos
 
 La creación de cada pareja debe registrarse en un registro interno de fabricación. El registro es para control del propietario y no forma parte de los artefactos que se entregan al usuario.
 
-El registro podrá implementarse como archivo o como base de datos NoSQL. La tecnología y el formato concretos quedan pendientes de decisión.
+La implementación vigente utiliza un diario JSON Lines (JSONL), esquema 3, con eventos append-only y validación de transiciones al reconstruir el historial. ASP-B debe utilizar `ProcessSafeJsonlBuildRegistry`, que combina exclusión mutua del sistema operativo con recarga del diario bajo bloqueo antes de cada lectura o escritura. La implementación no es una base de datos distribuida ni proporciona resistencia criptográfica contra manipulación del almacenamiento.
 
 El registro deberá permitir consultar, como mínimo:
 
@@ -115,7 +115,7 @@ ASP-B es responsable de coordinar el archivo y verificar la integridad antes de 
 
 Quedan por especificar:
 
-- Tecnología y esquema del registro: archivo o base de datos NoSQL.
+- Evolución futura del registro si el volumen de fabricación exige una base de datos transaccional; JSONL esquema 3 es la implementación vigente.
 - Generación y formato de la identificación única de copia.
 - Formato, ubicación y validación de metadatos.
 - Algoritmo de hash y protección del manifiesto.
@@ -140,7 +140,7 @@ La pareja se prepara y verifica en staging privado. ASP-B debe generar un manifi
 
 La pareja se publica como un único directorio mediante una operación atómica no-overwrite dentro del mismo volumen. Si no puede garantizarse la publicación atómica, no se declara disponible. El registro de fabricación conserva el digest del manifiesto de archivo; la transición a `READY` requiere ese digest y una verificación posterior a la publicación.
 
-El registro JSONL utiliza esquema 3 para conservar la evidencia de archivo y los recibos de verificación de firmas. La modificación de esquema no autoriza a elevar registros anteriores a `READY` ni a asumir que archivos históricos están verificados.
+El registro JSONL utiliza esquema 3 para conservar la evidencia de archivo y los recibos de verificación de firmas. `ProcessSafeJsonlBuildRegistry` coordina escritores concurrentes mediante un archivo de bloqueo adyacente y recarga el diario dentro de la sección crítica, evitando que instancias con cachés obsoletas pierdan eventos o reutilicen identidades. El bloqueo se limita a procesos que comparten un sistema de archivos local con semántica de bloqueo compatible; no es un lock distribuido. La modificación de esquema no autoriza a elevar registros anteriores a `READY` ni a asumir que archivos históricos están verificados.
 
 
 ## Integración de ASP-B en rware
