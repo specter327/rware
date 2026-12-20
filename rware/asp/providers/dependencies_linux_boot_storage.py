@@ -151,9 +151,8 @@ class LinuxBootStorageDependencyProvider:
                     if value.startswith("/"):
                         if value.startswith("/dev/"):
                             matched = source_to_volumes.get(value, set())
-                            if matched:
-                                for volume_id in matched:
-                                    record_volume(volume_id, f"KERNEL_CMDLINE_{key.upper()}_DEVICE")
+                            if len(matched) == 1:
+                                record_volume(next(iter(matched)), f"KERNEL_CMDLINE_{key.upper()}_DEVICE")
                             else:
                                 issues.append(f"KERNEL_CMDLINE_DEVICE_UNRESOLVED:{key}:{value}")
                         else:
@@ -185,12 +184,14 @@ class LinuxBootStorageDependencyProvider:
                 fstab_entries += 1
                 observed = [item for item in mounts if item[0] == mountpoint]
                 matching_sources = source_to_volumes.get(source, set())
-                if matching_sources:
-                    if observed and any(item[1] in matching_sources for item in observed):
-                        for volume_id in matching_sources:
-                            record_volume(volume_id, "FSTAB_CRITICAL_MOUNT_CONFIRMED")
-                    else:
-                        issues.append(f"FSTAB_MOUNT_SOURCE_CONTRADICTION:{line_number}:{mountpoint}")
+                observed_volume_ids = {item[1] for item in observed}
+                matched_volumes = matching_sources.intersection(observed_volume_ids)
+                if len(matched_volumes) == 1:
+                    record_volume(next(iter(matched_volumes)), "FSTAB_CRITICAL_MOUNT_CONFIRMED")
+                elif len(matched_volumes) > 1:
+                    issues.append(f"FSTAB_MOUNT_IDENTITY_AMBIGUOUS:{line_number}:{mountpoint}")
+                elif matching_sources:
+                    issues.append(f"FSTAB_MOUNT_SOURCE_CONTRADICTION:{line_number}:{mountpoint}")
                 elif observed:
                     issues.append(f"FSTAB_DEVICE_IDENTITY_UNRESOLVED:{line_number}:{source}:{mountpoint}")
                 else:
@@ -215,9 +216,8 @@ class LinuxBootStorageDependencyProvider:
                 crypttab_entries += 1
                 _name, device, keyfile = fields[:3]
                 matched = source_to_volumes.get(device, set())
-                if matched:
-                    for volume_id in matched:
-                        record_volume(volume_id, "CRYPTTAB_BACKING_DEVICE")
+                if len(matched) == 1:
+                    record_volume(next(iter(matched)), "CRYPTTAB_BACKING_DEVICE")
                 else:
                     issues.append(f"CRYPTTAB_DEVICE_IDENTITY_UNRESOLVED:{line_number}:{device}")
                 if keyfile not in {"none", "-", "/dev/random", "/dev/urandom"}:

@@ -1,4 +1,4 @@
-"ASP provider implementations."
+"""ASP provider implementations."""
 from .base import InventoryProvider
 from .dependencies import DependencyAssessmentResult, LinuxSystemDependencyProvider
 from .dependencies_linux_operational import LinuxOperationalDependencyProvider
