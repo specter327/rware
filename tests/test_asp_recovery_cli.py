@@ -160,3 +160,14 @@ def test_recovery_integrates_with_pinned_fscryptography_semantic_api(tmp_path):
     assert report.recovered == (restored,)
     assert restored.read_bytes() == b"ASP-R integration round-trip"
     assert not encrypted.exists()
+
+
+def test_recovery_discovers_nested_directories_on_filesystems_without_inode_ids(tmp_path):
+    nested = tmp_path / "one" / "two"
+    nested.mkdir(parents=True)
+    encrypted = nested / "nested.txt.fscrypt"
+    encrypted.write_bytes(b"ENC:nested")
+    report = recover_directory(
+        tmp_path, key="test-base64-key", manager_factory=key_manager,
+    )
+    assert report.candidates == (encrypted,)
