@@ -297,7 +297,7 @@ La primera capa de modelos y validación está implementada en `rware/asp/core/m
 
 La validación actual exige una pareja con exactamente un artefacto ASP-X y uno ASP-R, mismo `copy_id`, versión ASP, plataforma y arquitectura. También rechaza artefactos que no declaren fabricación nativa.
 
-Esta fase **no implementa todavía** canonicalización criptográfica, firma/verificación, almacén de claves, registro privado persistente, cálculo de hashes sobre ejecutables ni metadatos binarios autenticados de archivos. Esos elementos dependen de las decisiones técnicas pendientes de este documento y no deben simularse con validaciones estructurales.
+En esta primera capa no se implementaban todavía canonicalización criptográfica, firma/verificación, almacén de claves, registro privado persistente, cálculo de hashes sobre ejecutables ni metadatos binarios autenticados. Las secciones posteriores documentan la evolución de los modelos y el registro. La canonicalización, el verificador criptográfico real, el almacén de claves, el cálculo de hashes sobre binarios finales y los metadatos binarios autenticados siguen pendientes.
 
 
 ## 17. Primera implementación de metadatos y registro
