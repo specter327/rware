@@ -32,12 +32,12 @@ class LinuxOverlayStorageDependencyProvider:
         escaped = False
         for char in value:
             if escaped:
-                if char in (",", ":", "\\\\"):
+                if char in (",", ":", "\\"):
                     current.append(char)
                 else:
-                    current.extend(("\\\\", char))
+                    current.extend(("\\", char))
                 escaped = False
-            elif char == "\\\\":
+            elif char == "\\":
                 escaped = True
             elif char == delimiter:
                 parts.append("".join(current))
@@ -45,7 +45,7 @@ class LinuxOverlayStorageDependencyProvider:
             else:
                 current.append(char)
         if escaped:
-            current.append("\\\\")
+            current.append("\\")
         parts.append("".join(current))
         return parts
 
@@ -194,6 +194,10 @@ class LinuxOverlayStorageDependencyProvider:
                         self._resolve_path(path, mounts_by_id, volume_by_mount)
                         for path in paths
                     ]
+                upper_ids = {item["volume_id"] for item in relationships["upperdir"]}
+                work_ids = {item["volume_id"] for item in relationships["workdir"]}
+                if upper_ids and upper_ids != work_ids:
+                    raise ValueError("overlay upperdir and workdir resolve to different volumes")
                 backing_ids = sorted({
                     relation["volume_id"]
                     for relations in relationships.values()
@@ -257,10 +261,7 @@ class LinuxOverlayStorageDependencyProvider:
             snapshot.complete is True
             and not issues
             and resolved_count == len(overlay_mounts)
-            and len(overlay_mounts) > 0
         )
-        if not overlay_mounts:
-            issues.append("NO_OVERLAY_MOUNTS_PRESENT")
         evidences.append(EvidenceRecord(
             run_id=run_id, evidence_id=uuid4().hex,
             subject_type="RUN", subject_id=run_id,
