@@ -155,6 +155,7 @@ def test_primary_dependency_never_authorizes_assurance():
     primary = evidence(
         "VOLUME_PRIMARY_DEPENDENCY_ASSESSED",
         details={"primary_dependency": True},
+        evidence_id="primary-true",
     )
     data_only = evidence(
         "VOLUME_DATA_ONLY_ASSESSED",
