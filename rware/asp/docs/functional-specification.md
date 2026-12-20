@@ -213,3 +213,10 @@ La selección del perfil, el baseline técnico, la detección de drift y los est
 ## 11. Compatibilidad y recuperación histórica
 
 Cada pareja distribuible debe compartir versión ASP y `copy_id`. ASP-X solo opera con las dependencias y perfiles aprobados para su versión. ASP-R debe reconocer y verificar formatos declarados y recuperar con la pareja histórica exacta, sin requerir licencia vigente de ASP-X ni el registro privado del fabricante. Las reglas detalladas están en [Contrato de compatibilidad entre versiones y componentes](version-compatibility.md).
+
+
+## Estado de implementación de las aplicaciones
+
+La implementación actual proporciona ASP-X para generación protegida de claves e inventario de solo lectura, y ASP-R para recuperación autenticada de archivos dentro de un directorio explícito. ASP-R utiliza el contrato semántico de fscryptography, verifica los streams criptográficamente y solo modifica archivos tras la opción explícita `--yes`. No sigue enlaces, no atraviesa límites de montaje y no sobrescribe destinos existentes.
+
+ASP-X todavía no cifra archivos: faltan la validación offline de licencia, la identidad de copia embebida y la evidencia operacional necesaria para clasificar con seguridad los archivos elegibles. ASP-R todavía no incluye descubrimiento de todas las unidades ni WebGUI. Estos límites son deliberados y no deben interpretarse como cumplimiento de todos los criterios de aceptación de ASP v1.
