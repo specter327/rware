@@ -41,9 +41,8 @@ def _snapshot(*, pseudo=False):
 
 
 def _sysfs_tree(tmp_path):
-    devices = tmp_path / "sys" / "devices"
-    partition = devices / "block" / "sda" / "sda1"
-    disk = devices / "block" / "sda"
+    disk = tmp_path / "sys" / "devices" / "block" / "sda"
+    partition = disk / "8:1"
     for node, device_id, size in (
         (partition, "8:1", "204800"),
         (disk, "8:0", "409600"),
@@ -56,8 +55,7 @@ def _sysfs_tree(tmp_path):
     (partition / "partition").write_text("1", encoding="ascii")
     (partition / "queue").mkdir()
     (partition / "queue" / "logical_block_size").write_text("512", encoding="ascii")
-    (devices / "8:1").symlink_to(partition, target_is_directory=True)
-    return devices
+    return disk
 
 
 def test_linux_block_topology_resolves_partition_and_parent_disk(tmp_path):
@@ -165,8 +163,8 @@ def test_linux_block_topology_does_not_treat_overlay_as_non_block_data():
 
 
 def test_linux_block_topology_keeps_loop_backing_file_unresolved(tmp_path):
-    devices = tmp_path / "sys" / "devices"
-    loop = devices / "virtual" / "block" / "loop0"
+    devices = tmp_path / "sys" / "devices" / "virtual" / "block"
+    loop = devices / "7:0"
     loop.mkdir(parents=True)
     (loop / "dev").write_text("7:0", encoding="ascii")
     (loop / "size").write_text("4096", encoding="ascii")
@@ -176,7 +174,6 @@ def test_linux_block_topology_keeps_loop_backing_file_unresolved(tmp_path):
     (loop / "loop" / "backing_file").write_text(
         "/var/lib/images/disk.img", encoding="ascii",
     )
-    (devices / "7:0").symlink_to(loop, target_is_directory=True)
     volume = VolumeObservation(
         volume_id="linux:7:0", native_identity="7:0",
         identity_stability="SESSION_ONLY", access_points=("/mnt/image",),
