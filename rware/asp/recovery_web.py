@@ -181,7 +181,6 @@ Confirmo explícitamente que deseo recuperar los archivos autenticados.</label>
             report = recover_directory(
                 parameters.root, key=key, suffix=parameters.suffix,
                 apply=parameters.apply,
-                **({"progress_callback": progress} if progress else {}),
             )
             lines = [
                 f"Estado completo: {'sí' if report.complete else 'no'}",
@@ -195,7 +194,7 @@ Confirmo explícitamente que deseo recuperar los archivos autenticados.</label>
         for path, reason in report.errors:
             lines.append(f"ERROR {path}: {reason}")
         if not apply:
-            lines.append("Vista previa: no se modificó ningún archivo.")
+            lines.append("Vista previa: No se modificó ningún archivo.")
         return "\n".join(lines), "\n".join(events)
 
     async def index(request):
