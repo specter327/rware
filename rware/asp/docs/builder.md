@@ -233,3 +233,19 @@ La decisión de integración sustituye la separación anterior: ASP-B se impleme
 La implementación inicial incorpora detección del entorno nativo, validación estricta de plataforma/arquitectura, ejecución de comandos sin shell, hash SHA-256 de artefactos estables y escaneo físico del archivo sin seguir enlaces o reparse points. La publicación de directorios utiliza `renameat2(RENAME_NOREPLACE)` en Linux y `os.rename` en Windows; los demás hosts fallan de forma cerrada. El destino debe estar en el mismo volumen y no existir previamente.
 
 Estos módulos son primitivas de ASP-B, no todavía un flujo de fabricación integral. Aún deben integrarse el ejecutor PyInstaller de ASP-X/ASP-R, el generador y firmante de manifiestos, la verificación real de firmas y confianza, la asignación de identidades, la orquestación de estados, la reconciliación y la reentrega. No se debe declarar una copia `READY` hasta que todas esas fases estén implementadas y probadas.
+
+
+## 20. Orquestación implementada y adaptadores
+
+El paquete `rware.asp.builder` incorpora ahora:
+
+- `BuildCoordinator`: asigna identidades, valida el host nativo, ejecuta el adaptador de compilación, valida los dos binarios, genera manifiestos ASP-CJ1, firma y verifica los tres manifiestos, construye el paquete de cinco entradas, publica el directorio completo sin sobrescritura y persiste la transición a `READY` solo después de la verificación posterior.
+- `PyInstallerPairBuilder`: ejecuta dos especificaciones `.spec` independientes en el host nativo, aislando los directorios de trabajo de los artefactos.
+- `Ed25519ManifestSigner` y `Ed25519ManifestVerifier`: firma/verificación de bytes canónicos exactos, claves explícitas y política de confianza versionada. La clave privada se inyecta o se carga desde una ruta explícita con permisos restringidos; nunca se incorpora al repositorio ni a los manifiestos.
+- `verify_archived_copy`: verifica inventario, digests, canonicalización, identidad y las tres firmas antes de reentrega.
+- `deliver_archived_copy`: vuelve a verificar y publica una copia exacta mediante publicación atómica no-overwrite.
+- `reconcile_builds`: reconcilia registros incompletos; marca builds interrumpidos como fallidos, recupera un archivo verificado que quedó antes de persistir `READY`, y revoca registros `READY` cuyo archivo falte o no supere la verificación.
+
+El extra opcional `builder` instala PyInstaller y `cryptography`; las dependencias de fabricación no se añaden al runtime de ASP-X/ASP-R.
+
+**Límite actual:** el coordinador ya tiene un contrato de ejecución real, pero la pareja de aplicaciones ASP-X/ASP-R y sus dos archivos `.spec` todavía deben existir para producir binarios finales. La selección y aprobación de la matriz de compatibilidad por plataforma también debe configurarse con valores reales. No se habilita producción hasta validar los procedimientos nativos de Windows y GNU/Linux, el almacenamiento de claves del fabricante, los respaldos de claves, y las pruebas de interrupción y restauración en entornos desechables.
