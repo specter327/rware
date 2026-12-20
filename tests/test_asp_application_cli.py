@@ -46,9 +46,9 @@ def test_application_inventory_mode_is_read_only_and_reports_json(main, tmp_path
         assert "platform_assessment" in document
         assert all(item["run_id"] == document["run_id"] for item in document["entries"])
         assert all(item["run_id"] == document["run_id"] for item in document["evidences"])
-        assert document["volumes"][0]["functional_role"] == "UNKNOWN" or isinstance(
-            document["volumes"][0]["functional_role"], str
-        )
+        assert document["volumes"][0]["functional_role"] in {
+            "UNKNOWN", "PRIMARY", "SECONDARY"
+        }
     assert (tmp_path / "sample.txt").read_text(encoding="utf-8") == "fixture"
 
 
