@@ -59,6 +59,12 @@ def test_platform_inventory_cli_serializes_read_only_assessment(monkeypatch, tmp
     assert result == 2
     document = json.loads(capsys.readouterr().out)
     uuid.UUID(document["run_id"])
+    assert document["inventory"] == {
+        "kind": "PLATFORM",
+        "profile_id": "asp.native.platform.v1",
+        "scope": {"target": "HOST"},
+        "complete": False,
+    }
     decision = document["platform_assessment"]["authorization_decisions"][0]
     assert decision["role"] == "UNKNOWN"
     assert decision["authorized_for_assurance"] is False
@@ -84,6 +90,8 @@ def test_platform_inventory_cli_writes_exclusive_report(monkeypatch, tmp_path):
     assert result == 2
     first_report = json.loads(output.read_text(encoding="utf-8"))
     uuid.UUID(first_report["run_id"])
+    assert first_report["inventory"]["kind"] == "PLATFORM"
+    assert first_report["inventory"]["complete"] is False
     assert run_executor_cli(
         program="aspx",
         description="ASP-X test",
