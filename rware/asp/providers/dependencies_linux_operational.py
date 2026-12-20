@@ -1,0 +1,221 @@
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from uuid import uuid4
+import os
+import re
+import stat
+
+
+from ..core.models import EvidenceConfidence, EvidenceOutcome, EvidenceRecord, EvidenceSource
+from .dependencies import DependencyAssessmentResult
+
+
+class LinuxOperationalDependencyProvider:
+    """Read-only evidence from systemd unit configuration and active swap files."""
+
+    provider_id = "asp.dependencies.linux.operational"
+    SYSTEMD_UNIT_ROOTS = ("/etc/systemd/system", "/run/systemd/system")
+    UNIT_SUFFIXES = (".service", ".mount", ".automount", ".socket", ".target", ".path", ".timer", ".slice")
+    UNIT_PATH_KEYS = {
+        "ExecStart", "ExecStartPre", "ExecStartPost", "ExecReload",
+        "ExecStop", "ExecStopPost", "EnvironmentFile", "WorkingDirectory",
+        "RootDirectory", "RootImage", "StateDirectory", "CacheDirectory",
+        "LogsDirectory", "RuntimeDirectory", "ConfigurationDirectory",
+        "RequiresMountsFor",
+    }
+    PATH_PATTERN = re.compile(r"(?<![A-Za-z0-9_%])(/[A-Za-z0-9_./@:+-]+)")
+
+    def __init__(
+        self, *, unit_roots=None, unit_files_provider=None, read_text=None,
+        realpath=None, path_exists=None, swaps_provider=None,
+    ):
+        self._unit_roots = tuple(unit_roots or self.SYSTEMD_UNIT_ROOTS)
+        self._unit_files_provider = unit_files_provider or self._discover_unit_files
+        self._read_text = read_text or self._read_bounded_text
+        self._realpath = realpath or os.path.realpath
+        self._path_exists = path_exists or os.path.exists
+        self._swaps_provider = swaps_provider or self._read_swaps
+
+    @staticmethod
+    def _read_bounded_text(path, limit=1024 * 1024):
+        flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
+        descriptor = os.open(path, flags)
+        try:
+            metadata = os.fstat(descriptor)
+            if not stat.S_ISREG(metadata.st_mode) or metadata.st_size > limit:
+                raise OSError("source is not a bounded regular file")
+            chunks = []
+            remaining = limit + 1
+            while remaining:
+                chunk = os.read(descriptor, min(65536, remaining))
+                if not chunk:
+                    break
+                chunks.append(chunk)
+                remaining -= len(chunk)
+            raw = b"".join(chunks)
+            if len(raw) > limit:
+                raise OSError("source exceeds size limit")
+            return raw.decode("utf-8", errors="replace")
+        finally:
+            os.close(descriptor)
+
+    def _discover_unit_files(self):
+        found = []
+        for root in self._unit_roots:
+            if not os.path.isdir(root):
+                continue
+            for directory, subdirectories, filenames in os.walk(root, followlinks=False):
+                subdirectories.sort()
+                for filename in sorted(filenames):
+                    if filename.endswith(self.UNIT_SUFFIXES):
+                        found.append(os.path.join(directory, filename))
+                        if len(found) >= 4096:
+                            return tuple(found)
+        return tuple(found)
+
+    @staticmethod
+    def _read_swaps():
+        with open("/proc/swaps", "r", encoding="utf-8") as stream:
+            lines = stream.read().splitlines()
+        return tuple(
+            fields[0] for line in lines[1:]
+            if len(fields := line.split()) >= 5
+        )
+
+    @staticmethod
+    def _path_matches(path, mount_point):
+        mount_point = mount_point.rstrip("/") or "/"
+        return path.startswith("/") if mount_point == "/" else (
+            path == mount_point or path.startswith(mount_point + "/")
+        )
+
+    @classmethod
+    def _unit_references(cls, text):
+        section = None
+        references = set()
+        for raw_line in text.splitlines():
+            line = raw_line.strip()
+            if not line or line.startswith(("#", ";")):
+                continue
+            if line.startswith("[") and line.endswith("]"):
+                section = line[1:-1].strip()
+                continue
+            if section not in {"Service", "Mount", "Automount", "Socket", "Path"} or "=" not in line:
+                continue
+            key, value = line.split("=", 1)
+            if key.strip() not in cls.UNIT_PATH_KEYS:
+                continue
+            for match in cls.PATH_PATTERN.findall(value):
+                if "%" not in match:
+                    references.add(match.rstrip(","))
+        return tuple(sorted(references))
+
+    def assess(self, snapshot, run_id, profile_id, observed_at=None):
+        if snapshot.platform.casefold() != "linux":
+            raise OSError("LinuxOperationalDependencyProvider requires a GNU/Linux snapshot")
+        if not isinstance(run_id, str) or not run_id.strip():
+            raise ValueError("run_id must be a non-empty string")
+        if not isinstance(profile_id, str) or not profile_id.strip():
+            raise ValueError("profile_id must be a non-empty string")
+        observed_at = observed_at or datetime.now(timezone.utc)
+        if observed_at.tzinfo is None or observed_at.utcoffset() is None:
+            raise ValueError("observed_at must be timezone-aware")
+
+        mount_to_volume = {
+            mount_id: volume.volume_id
+            for volume in snapshot.volumes for mount_id in volume.mount_ids
+        }
+        mount_points = [
+            (mount.mount_point, mount_to_volume[mount.mount_id])
+            for mount in snapshot.mount_observations if mount.mount_id in mount_to_volume
+        ]
+        mount_points.sort(key=lambda item: len(item[0]), reverse=True)
+        issues = []
+        dependencies = {}
+
+        def record_path(path, kind):
+            if not isinstance(path, str) or not path.startswith("/") or not self._path_exists(path):
+                return
+            resolved = self._realpath(path)
+            for mount_point, volume_id in mount_points:
+                if self._path_matches(resolved, mount_point):
+                    dependencies.setdefault(volume_id, set()).add(kind)
+                    return
+            issues.append(f"DEPENDENCY_PATH_VOLUME_UNRESOLVED:{kind}:{path}")
+
+        if not snapshot.complete:
+            issues.append("STORAGE_SNAPSHOT_INCOMPLETE")
+        try:
+            unit_files = tuple(self._unit_files_provider())
+            if len(unit_files) >= 4096:
+                issues.append("SYSTEMD_UNIT_ENUMERATION_LIMIT_REACHED")
+        except OSError as exc:
+            unit_files = ()
+            issues.append(f"SYSTEMD_UNIT_ENUMERATION_UNAVAILABLE:{type(exc).__name__}")
+
+        units_inspected = 0
+        for unit_path in unit_files:
+            try:
+                resolved_unit = self._realpath(unit_path)
+                if not self._path_exists(resolved_unit):
+                    issues.append(f"SYSTEMD_UNIT_UNAVAILABLE:{unit_path}")
+                    continue
+                content = self._read_text(resolved_unit)
+                units_inspected += 1
+                record_path(resolved_unit, "SYSTEMD_UNIT_CONFIGURATION")
+                for referenced_path in self._unit_references(content):
+                    record_path(referenced_path, "SYSTEMD_UNIT_RESOURCE_REFERENCE")
+            except (OSError, UnicodeError) as exc:
+                issues.append(f"SYSTEMD_UNIT_INSPECTION_FAILED:{type(exc).__name__}")
+
+        try:
+            swaps = tuple(self._swaps_provider())
+            for swap_path in swaps:
+                if swap_path.startswith("/"):
+                    record_path(swap_path, "ACTIVE_SWAP_FILE")
+        except OSError as exc:
+            swaps = ()
+            issues.append(f"SWAP_INVENTORY_UNAVAILABLE:{type(exc).__name__}")
+
+        source = EvidenceSource(
+            provider_id=self.provider_id, provider_version="1", contract_version="1",
+            capability_id="system.operational.dependencies",
+            mechanism_id="systemd-unit-and-active-swap-correlation",
+        )
+        evidences = []
+        for volume_id, kinds in sorted(dependencies.items()):
+            evidences.append(EvidenceRecord(
+                run_id=run_id, evidence_id=uuid4().hex, subject_type="VOLUME",
+                subject_id=volume_id, code="VOLUME_PRIMARY_DEPENDENCY_ASSESSED",
+                outcome=EvidenceOutcome.CONFIRMED, confidence=EvidenceConfidence.HIGH,
+                source=source, observed_at=observed_at, profile_id=profile_id,
+                details={"primary_dependency": True, "dependency_kinds": sorted(kinds)},
+                limitations=(
+                    "unit configuration references do not prove every referenced service is active",
+                    "non-systemd init systems and transitive runtime dependencies are not assessed",
+                    "this provider does not establish data-only volumes",
+                ),
+            ))
+        evidences.append(EvidenceRecord(
+            run_id=run_id, evidence_id=uuid4().hex, subject_type="RUN",
+            subject_id=run_id, code="LINUX_OPERATIONAL_DEPENDENCY_SCAN_INCOMPLETE",
+            outcome=EvidenceOutcome.INCONCLUSIVE, confidence=EvidenceConfidence.UNASSESSED,
+            source=source, observed_at=observed_at, profile_id=profile_id,
+            details={
+                "systemd_unit_count": units_inspected,
+                "swap_file_count": len(swaps),
+                "primary_volume_count": len(dependencies),
+                "unassessed_categories": [
+                    "NON_SYSTEMD_INIT_SYSTEMS", "TRANSITIVE_RUNTIME_SERVICE_DEPENDENCIES",
+                    "NSS_PAM_AND_REMOTE_IDENTITY", "EFI_BOOT_ENTRY_AND_BOOTLOADER_CHAIN",
+                    "LUKS_LVM_RAID_AND_FILESYSTEM_LAYER_CORRELATION",
+                    "DATA_ONLY_VOLUME_VALIDATION",
+                ],
+            },
+            limitations=tuple(issues) + ("operational GNU/Linux dependency coverage remains incomplete",),
+        ))
+        return DependencyAssessmentResult(
+            evidences=tuple(evidences), primary_volume_ids=tuple(sorted(dependencies)),
+            issues=tuple(issues), complete=False,
+        )
