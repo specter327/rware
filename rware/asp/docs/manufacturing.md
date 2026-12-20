@@ -127,3 +127,8 @@ Quedan por especificar:
 ## 11. Validación de compatibilidad de la pareja
 
 Antes de marcar una pareja como disponible, ASP-B debe verificar la identidad exacta de ASP-X y ASP-R, versión ASP, `copy_id`, formato, esquemas, proveedores, perfiles, dependencia criptográfica, hashes finales y pruebas de recuperación. Una pareja incoherente o incompleta no puede archivarse como distribuible. La matriz normativa se define en [Contrato de compatibilidad entre versiones y componentes](version-compatibility.md).
+
+
+## 12. Manifiestos, metadatos y registro de fabricación
+
+Cada artefacto y pareja debe disponer de manifiestos verificables; los archivos asegurados deben incorporar metadatos autenticados y el propietario debe mantener un registro privado independiente. Solo parejas `READY` pueden distribuirse. El contrato completo se define en [Manifiestos y metadatos de fabricación](manifests-and-build-metadata.md).
