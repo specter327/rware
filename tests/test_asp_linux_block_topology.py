@@ -245,6 +245,7 @@ def test_linux_block_topology_does_not_claim_btrfs_multi_device_completeness(tmp
     assert any("FILESYSTEM_TOPOLOGY_REQUIRES_SPECIALIZED_PROVIDER" in item for item in result.issues)
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Linux sysfs device IDs use colon path components")
 def test_linux_block_topology_delegates_overlay_only_after_complete_backing_assessment(tmp_path):
     base = _snapshot()
     overlay_volume = VolumeObservation(
