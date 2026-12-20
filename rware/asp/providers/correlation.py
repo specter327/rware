@@ -3,13 +3,10 @@ from __future__ import annotations
 from dataclasses import replace
 import os
 from pathlib import Path
-from uuid import uuid4
-
 from .activity_linux import LinuxFileActivityProvider
 from .dependencies_linux_entry import LinuxFileDependencyProvider
 from ..core.models import (
-    AccessPoint, AccessPointKind, EvidenceConfidence, EvidenceOutcome,
-    EvidenceRecord, EvidenceSource, EntryRecord, EntryType, VolumeRecord,
+    AccessPoint, AccessPointKind, EntryRecord, VolumeRecord,
 )
 
 
@@ -108,13 +105,6 @@ def correlate_local_inventory(volume, entries, evidences, operation, assessment)
         for item in evidences
         if item.subject_type == "ENTRY"
     ]
-    platform_entry_source = EvidenceSource(
-        provider_id="asp.local.readonly",
-        provider_version="0.1.0",
-        contract_version="1",
-        capability_id="filesystem.inventory",
-        mechanism_id="entry-level-assessment-unavailable",
-    )
     for item in entries:
         entry = replace(
             item,
