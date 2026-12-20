@@ -299,6 +299,7 @@ def validate_pair_manifests(
 class CompatibilityContract:
     matrix_id: str
     matrix_version: str
+    manifest_schema_version: int
     asp_version: int
     target_platform: str
     target_architecture: str
@@ -319,6 +320,7 @@ class CompatibilityContract:
             "fscryptography_version", "crypto_backend",
         ):
             _identifier(getattr(self, name), name)
+        _positive_integer(self.manifest_schema_version, "manifest_schema_version")
         _positive_integer(self.asp_version, "asp_version")
         _positive_integer(self.metadata_schema_version, "metadata_schema_version")
 
@@ -334,6 +336,7 @@ def validate_pair_compatibility(
     if (
         pair.compatibility_matrix_id != contract.matrix_id
         or pair.compatibility_matrix_version != contract.matrix_version
+        or pair.manifest_schema_version != contract.manifest_schema_version
         or pair.asp_version != contract.asp_version
     ):
         raise ValueError("pair manifest does not match the approved compatibility matrix")
@@ -350,6 +353,10 @@ def validate_pair_compatibility(
         contract.crypto_backend,
     )
     for artifact in artifacts:
+        if artifact.manifest_schema_version != contract.manifest_schema_version:
+            raise ValueError(
+                f"artifact {artifact.artifact_id} has an incompatible manifest schema"
+            )
         actual = (
             artifact.target_platform,
             artifact.target_architecture,
