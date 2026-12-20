@@ -334,17 +334,22 @@ def run_recovery_cli(argv=None) -> int:
             parser.error("--root and --output are only valid with --inventory-only")
         if args.recover_root and args.access_point:
             parser.error("--access-point is only valid with --recover-volume")
-        if args.recover_volume and not args.access_point:
-            parser.error("--access-point is required with --recover-volume")
-        if not args.recover_root and args.access_point and not args.recover_volume:
+        if args.recover_volume and len(args.recover_volume) != len(args.access_point or []):
+            parser.error("each --recover-volume requires exactly one --access-point in matching order")
+        if args.access_point and not args.recover_volume:
             parser.error("--access-point requires --recover-volume")
         if not args.key_file:
             parser.error("--key-file is required for recovery")
         try:
-            recovery_root = (
-                select_recovery_volume(args.recover_volume, args.access_point)
-                if args.recover_volume else args.recover_root
-            )
+            selections = ()
+            if args.recover_volume:
+                selections = tuple(
+                    (volume_id, select_recovery_volume(volume_id, access_point))
+                    for volume_id, access_point in zip(args.recover_volume, args.access_point)
+                )
+                recovery_root = selections[0][1]
+            else:
+                recovery_root = args.recover_root
             parameters = ExecutionParametersInterface.recovery(
                 root=recovery_root,
                 key_file=args.key_file,
@@ -354,22 +359,51 @@ def run_recovery_cli(argv=None) -> int:
         except (TypeError, ValueError) as exc:
             parser.error(str(exc))
         key = _load_key_file(parameters.key_file)
-        report = recover_directory(
-            parameters.root,
-            key=key,
-            suffix=parameters.suffix,
-            apply=parameters.apply,
-        )
-        print(f"Archivos inspeccionados: {report.scanned}")
-        print(f"Candidatos autenticados: {len(report.candidates)}")
-        if args.yes:
-            print(f"Archivos recuperados: {len(report.recovered)}")
+        if selections:
+            from .multi_recovery import recover_selected_volumes
+            report = recover_selected_volumes(
+                selections,
+                key=key,
+                suffix=parameters.suffix,
+                apply=parameters.apply,
+            )
+            for volume in report.volumes:
+                print(f"Volumen {volume.volume_id} ({volume.access_point}):")
+                print(f"  Archivos inspeccionados: {volume.scanned}")
+                print(f"  Candidatos autenticados: {volume.candidates}")
+                if args.yes:
+                    print(f"  Archivos recuperados: {volume.recovered}")
+                print(f"  Duplicados omitidos: {volume.duplicate_files}")
+                print(f"  Archivos omitidos/no cifrados: {volume.skipped}")
+                print(f"  Límites de montaje omitidos: {volume.mount_boundaries}")
+                print(f"  Errores: {len(volume.errors)}")
+            print(f"TOTAL archivos inspeccionados: {report.scanned}")
+            print(f"TOTAL candidatos autenticados: {len(report.candidates)}")
+            if args.yes:
+                print(f"TOTAL archivos recuperados: {len(report.recovered)}")
+            else:
+                print("Modo de previsualización: no se modificó ningún archivo.")
+                print("Para ejecutar la recuperación, repita con --yes.")
+            print(f"TOTAL archivos omitidos/no cifrados: {report.skipped}")
+            print(f"TOTAL límites de montaje omitidos: {report.mount_boundaries}")
+            print(f"TOTAL errores: {len(report.errors)}")
         else:
-            print("Modo de previsualización: no se modificó ningún archivo.")
-            print("Para ejecutar la recuperación, repita con --yes.")
-        print(f"Archivos omitidos/no cifrados: {report.skipped}")
-        print(f"Límites de montaje omitidos: {report.mount_boundaries}")
-        print(f"Errores: {len(report.errors)}")
+            report = recover_directory(
+                parameters.root,
+                key=key,
+                suffix=parameters.suffix,
+                apply=parameters.apply,
+            )
+            print(f"Archivos inspeccionados: {report.scanned}")
+            print(f"Candidatos autenticados: {len(report.candidates)}")
+            if args.yes:
+                print(f"Archivos recuperados: {len(report.recovered)}")
+            else:
+                print("Modo de previsualización: no se modificó ningún archivo.")
+                print("Para ejecutar la recuperación, repita con --yes.")
+            print(f"Archivos omitidos/no cifrados: {report.skipped}")
+            print(f"Límites de montaje omitidos: {report.mount_boundaries}")
+            print(f"Errores: {len(report.errors)}")
         for path, reason in report.errors:
             print(f"ERROR {path}: {reason}", file=sys.stderr)
         return 2 if report.errors or report.mount_boundaries else 0
