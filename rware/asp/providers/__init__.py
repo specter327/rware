@@ -1,6 +1,9 @@
 """ASP provider implementations."""
 from .base import InventoryProvider
-from .dependencies import DependencyAssessmentResult, LinuxSystemDependencyProvider
+from .dependencies import (
+    DependencyAssessmentResult, LinuxSystemDependencyProvider,
+    create_provider_completion_receipt,
+)
 from .dependencies_linux_operational import LinuxOperationalDependencyProvider
 from .dependencies_linux_boot_storage import LinuxBootStorageDependencyProvider
 from .dependencies_linux_identity import LinuxIdentityDependencyProvider
@@ -21,6 +24,7 @@ __all__ = [
     "StorageSnapshot", "VolumeObservation", "MountObservation",
     "LinuxStorageProvider", "WindowsStorageProvider",
     "DependencyAssessmentResult", "LinuxSystemDependencyProvider",
+    "create_provider_completion_receipt",
     "LinuxOperationalDependencyProvider", "LinuxBootStorageDependencyProvider",
     "LinuxIdentityDependencyProvider", "LinuxRemoteStorageDependencyProvider",
     "WindowsSystemDependencyProvider", "WindowsOperationalDependencyProvider",
