@@ -1,13 +1,12 @@
 import os
 from datetime import datetime, timezone
-from types import SimpleNamespace
 
 import pytest
 
 from rware.asp.core.models import (
     AccessPoint, AccessPointKind, EvidenceConfidence, EvidenceOutcome,
-    EvidenceRecord, EvidenceSource, IdentityStability, NativeIdentity,
-    VolumeRole,
+    EvidenceRecord, EvidenceSource, FilesystemDescriptor, IdentityStability,
+    InspectionStatus, NativeIdentity, VolumeRecord, VolumeRole, VolumeTopology,
 )
 from rware.asp.providers.correlation import correlate_local_inventory
 
@@ -18,8 +17,7 @@ def test_local_inventory_correlates_to_platform_volume_without_inventing_entry_f
 
     root = tmp_path / "target"
     root.mkdir()
-    payload = root / "payload.bin"
-    payload.write_bytes(b"content")
+    (root / "payload.bin").write_bytes(b"content")
     local_volume, entries, local_evidence, operation = LocalReadOnlyProvider(root).scan()
 
     device_number = int(local_volume.native_identity.value)
@@ -41,7 +39,8 @@ def test_local_inventory_correlates_to_platform_volume_without_inventing_entry_f
         profile_id="test",
         details={"identity_stability": "SESSION_ONLY"},
     )
-    platform_volume = SimpleNamespace(
+    platform_volume = VolumeRecord(
+        run_id="platform-run",
         volume_id=f"linux:{device_id}",
         native_identity=NativeIdentity(
             "asp.storage.linux.mountinfo", "current-mount-namespace",
@@ -50,24 +49,32 @@ def test_local_inventory_correlates_to_platform_volume_without_inventing_entry_f
         access_points=(AccessPoint(
             str(tmp_path), AccessPointKind.MOUNT_POINT, True, True,
         ),),
-        evidence_ids=("platform-volume-evidence",),
+        filesystem=FilesystemDescriptor(type="test"),
+        topology=VolumeTopology(relations_complete=False),
+        capacity=None,
+        inspection_status=InspectionStatus.PARTIAL,
         functional_role=VolumeRole.UNKNOWN,
         classification_reasons=("ROLE_NOT_ESTABLISHED",),
+        evidence_ids=("platform-volume-evidence",),
+        provider_id="asp.storage.linux.mountinfo",
+        observed_at=now,
     )
-    decision = SimpleNamespace(
+    from rware.asp.core.authorization import VolumeAuthorizationDecision
+    decision = VolumeAuthorizationDecision(
         run_id="platform-run",
         volume_id=platform_volume.volume_id,
         role=VolumeRole.UNKNOWN,
+        authorized_for_assurance=False,
         reasons=("ROLE_NOT_ESTABLISHED",),
         evidence_ids=("platform-volume-evidence",),
     )
-    assessment = SimpleNamespace(
-        run_id="platform-run",
-        snapshot=SimpleNamespace(platform="Linux"),
-        storage=SimpleNamespace(volumes=(platform_volume,)),
-        authorization_decisions=(decision,),
-        evidences=(platform_evidence,),
-    )
+    assessment = type("Assessment", (), {
+        "run_id": "platform-run",
+        "snapshot": type("Snapshot", (), {"platform": "Linux"})(),
+        "storage": type("Storage", (), {"volumes": (platform_volume,)})(),
+        "authorization_decisions": (decision,),
+        "evidences": (platform_evidence,),
+    })()
 
     volume, correlated_entries, evidences, result = correlate_local_inventory(
         local_volume, entries, local_evidence, operation, assessment,
@@ -77,15 +84,12 @@ def test_local_inventory_correlates_to_platform_volume_without_inventing_entry_f
     assert volume.functional_role is VolumeRole.UNKNOWN
     assert all(item.run_id == "platform-run" for item in correlated_entries)
     assert all(item.volume_id == platform_volume.volume_id for item in correlated_entries)
-    assert all(item.classification.value == "UNKNOWN" for item in correlated_entries
-               if item.entry_type.value == "REGULAR_FILE")
-    assert all(item.metadata.active is None for item in correlated_entries
-               if item.entry_type.value == "REGULAR_FILE")
-    assert all(item.metadata.system_dependency is None for item in correlated_entries
-               if item.entry_type.value == "REGULAR_FILE")
-    assert {item.evidence_id for item in evidences} >= {
-        "platform-volume-evidence",
-    }
+    files = [item for item in correlated_entries if item.entry_type.value == "REGULAR_FILE"]
+    assert files
+    assert all(item.classification.value == "UNKNOWN" for item in files)
+    assert all(item.metadata.active is None for item in files)
+    assert all(item.metadata.system_dependency is None for item in files)
+    assert {item.evidence_id for item in evidences} >= {"platform-volume-evidence"}
     assert result.run_id == "platform-run"
     assert result.volume_ids == (platform_volume.volume_id,)
 
@@ -97,13 +101,13 @@ def test_local_inventory_correlation_rejects_unmatched_device(tmp_path):
     root = tmp_path / "target"
     root.mkdir()
     volume, entries, evidences, operation = LocalReadOnlyProvider(root).scan()
-    assessment = SimpleNamespace(
-        run_id="platform-run",
-        snapshot=SimpleNamespace(platform="Linux"),
-        storage=SimpleNamespace(volumes=()),
-        authorization_decisions=(),
-        evidences=(),
-    )
+    assessment = type("Assessment", (), {
+        "run_id": "platform-run",
+        "snapshot": type("Snapshot", (), {"platform": "Linux"})(),
+        "storage": type("Storage", (), {"volumes": ()})(),
+        "authorization_decisions": (),
+        "evidences": (),
+    })()
 
     with pytest.raises(ValueError, match="does not map"):
         correlate_local_inventory(volume, entries, evidences, operation, assessment)
