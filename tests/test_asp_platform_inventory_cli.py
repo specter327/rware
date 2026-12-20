@@ -1,5 +1,6 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import json
+import uuid
 
 from rware.asp.application_cli import run_executor_cli
 
@@ -24,9 +25,8 @@ class _Coordinator:
         self.assessment = assessment
 
     def assess(self, *, run_id, profile_id):
-        assert run_id == self.assessment.run_id
         assert profile_id == "asp.native.platform.v1"
-        return self.assessment
+        return replace(self.assessment, run_id=run_id)
 
 
 def test_platform_inventory_cli_serializes_read_only_assessment(monkeypatch, tmp_path, capsys):
@@ -58,7 +58,7 @@ def test_platform_inventory_cli_serializes_read_only_assessment(monkeypatch, tmp
 
     assert result == 2
     document = json.loads(capsys.readouterr().out)
-    assert document["run_id"] == "platform-run-1"
+    uuid.UUID(document["run_id"])
     decision = document["platform_assessment"]["authorization_decisions"][0]
     assert decision["role"] == "UNKNOWN"
     assert decision["authorized_for_assurance"] is False
@@ -82,9 +82,11 @@ def test_platform_inventory_cli_writes_exclusive_report(monkeypatch, tmp_path):
     )
 
     assert result == 2
-    assert json.loads(output.read_text(encoding="utf-8"))["run_id"] == "platform-run-2"
+    first_report = json.loads(output.read_text(encoding="utf-8"))
+    uuid.UUID(first_report["run_id"])
     assert run_executor_cli(
         program="aspx",
         description="ASP-X test",
         argv=["--platform-inventory", "--output", str(output)],
     ) == 2
+    assert json.loads(output.read_text(encoding="utf-8")) == first_report
