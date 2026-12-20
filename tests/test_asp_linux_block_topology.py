@@ -5,6 +5,9 @@ import pytest
 from rware.asp.providers.dependencies_linux_block_topology import (
     LinuxBlockTopologyDependencyProvider,
 )
+from rware.asp.providers.dependencies_linux_btrfs import (
+    LinuxBtrfsDependencyProvider,
+)
 from rware.asp.providers.dependencies_linux_overlay_storage import (
     LinuxOverlayStorageDependencyProvider,
 )
@@ -242,7 +245,7 @@ def test_linux_block_topology_does_not_claim_btrfs_multi_device_completeness(tmp
     ).assess(snapshot, RUN, PROFILE)
 
     assert not result.complete
-    assert any("FILESYSTEM_TOPOLOGY_REQUIRES_SPECIALIZED_PROVIDER" in item for item in result.issues)
+    assert any("BTRFS_TOPOLOGY_NOT_VERIFIED" in item for item in result.issues)
 
 
 @pytest.mark.skipif(os.name == "nt", reason="Linux sysfs device IDs use colon path components")
@@ -323,3 +326,122 @@ def test_linux_block_topology_keeps_overlay_inconclusive_without_overlay_evidenc
 
     assert not result.complete
     assert any("OVERLAY_BACKING_RELATIONS_NOT_VERIFIED" in item for item in result.issues)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Linux sysfs device IDs use colon path components")
+def test_linux_block_topology_delegates_btrfs_only_after_complete_member_assessment(tmp_path):
+    base = _snapshot()
+    volume = base.volumes[0]
+    mount = base.mount_observations[0]
+    btrfs_volume = VolumeObservation(
+        volume_id=volume.volume_id, native_identity=volume.native_identity,
+        identity_stability=volume.identity_stability,
+        access_points=volume.access_points, filesystem_type="btrfs",
+        source=volume.source, role=volume.role,
+        inspection_status=volume.inspection_status, mount_ids=volume.mount_ids,
+        parent_mount_ids=volume.parent_mount_ids,
+        is_pseudo_filesystem=False,
+    )
+    btrfs_mount = MountObservation(
+        mount_id=mount.mount_id, parent_id=mount.parent_id,
+        major=0, minor=50, root="/@", mount_point="/mnt/btrfs",
+        mount_options=("rw",), optional_fields=(),
+        filesystem_type="btrfs", source="/dev/sda1",
+        super_options=("rw",),
+    )
+    snapshot = StorageSnapshot(
+        provider_id=base.provider_id, platform=base.platform,
+        architecture=base.architecture, volumes=(btrfs_volume,),
+        mount_observations=(btrfs_mount,), complete=True,
+    )
+    fs_info = {
+        "fsid": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "num_devices": 2, "generation": 42,
+        "nodesize": 16384, "sectorsize": 4096,
+    }
+    subvolume = {
+        "treeid": 256, "name": "@", "parent_id": 5,
+        "dirid": 256, "generation": 42, "flags": 0,
+        "uuid": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "parent_uuid": "00000000-0000-0000-0000-000000000000",
+        "received_uuid": "00000000-0000-0000-0000-000000000000",
+    }
+    devices = {
+        "devices": (
+            {"device_name": "sda1", "device_id": "8:1",
+             "size_512_sectors": 409600, "sysfs_path": "/sys/devices/block/sda/sda1"},
+            {"device_name": "sdb1", "device_id": "8:2",
+             "size_512_sectors": 409600, "sysfs_path": "/sys/devices/block/sdb/sdb1"},
+        ),
+        "device_status": (
+            {"devid": 1, "missing": False, "in_fs_metadata": True},
+            {"devid": 2, "missing": False, "in_fs_metadata": True},
+        ),
+    }
+    btrfs_result = LinuxBtrfsDependencyProvider(
+        filesystem_info_reader=lambda _path: fs_info,
+        subvolume_info_reader=lambda _path: subvolume,
+        device_inventory_reader=lambda _fsid: devices,
+    ).assess(snapshot, RUN, PROFILE)
+    assert btrfs_result.complete
+
+    sysfs_root = _sysfs_tree(tmp_path)
+    second = sysfs_root / "8:2"
+    second.mkdir()
+    (second / "dev").write_text("8:2", encoding="ascii")
+    (second / "size").write_text("409600", encoding="ascii")
+    (second / "slaves").mkdir()
+    (second / "holders").mkdir()
+
+    result = LinuxBlockTopologyDependencyProvider(
+        sys_dev_block=str(sysfs_root),
+    ).assess(
+        snapshot, RUN, PROFILE,
+        btrfs_evidences=btrfs_result.evidences,
+    )
+
+    assert result.complete
+    delegated = next(
+        item for item in result.evidences
+        if item.code == "VOLUME_BLOCK_TOPOLOGY_DELEGATED_ASSESSED"
+    )
+    assert delegated.subject_id == btrfs_volume.volume_id
+    assert delegated.details["filesystem_type"] == "btrfs"
+    assert delegated.details["device_ids"] == ["8:1", "8:2"]
+    assert len(delegated.details["device_graphs"]) == 2
+    assert not any(
+        item.code == "VOLUME_DATA_ONLY_ASSESSED"
+        for item in result.evidences
+    )
+
+
+def test_linux_block_topology_rejects_incomplete_btrfs_evidence():
+    base = _snapshot()
+    volume = base.volumes[0]
+    btrfs_volume = VolumeObservation(
+        volume_id=volume.volume_id, native_identity=volume.native_identity,
+        identity_stability=volume.identity_stability,
+        access_points=volume.access_points, filesystem_type="btrfs",
+        source=volume.source, role=volume.role,
+        inspection_status=volume.inspection_status, mount_ids=volume.mount_ids,
+        parent_mount_ids=volume.parent_mount_ids,
+        is_pseudo_filesystem=False,
+    )
+    mount = base.mount_observations[0]
+    btrfs_mount = MountObservation(
+        mount_id=mount.mount_id, parent_id=mount.parent_id,
+        major=mount.major, minor=mount.minor, root="/", mount_point="/mnt/btrfs",
+        mount_options=("rw",), optional_fields=(), filesystem_type="btrfs",
+        source="/dev/sda1", super_options=("rw",),
+    )
+    snapshot = StorageSnapshot(
+        provider_id=base.provider_id, platform=base.platform,
+        architecture=base.architecture, volumes=(btrfs_volume,),
+        mount_observations=(btrfs_mount,), complete=True,
+    )
+    result = LinuxBlockTopologyDependencyProvider(
+        sys_dev_block="/sys/nonexistent",
+    ).assess(snapshot, RUN, PROFILE)
+
+    assert not result.complete
+    assert any("BTRFS_TOPOLOGY_NOT_VERIFIED" in item for item in result.issues)
