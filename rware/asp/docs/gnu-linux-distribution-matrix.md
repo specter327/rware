@@ -286,3 +286,7 @@ Antes de fijar la matriz inicial deben resolverse expresamente:
 - Frecuencia de revalidación y responsable de aprobación.
 
 Hasta que estas decisiones se aprueben, el perfil GNU/Linux permanece en elaboración y las unidades que no puedan clasificarse con evidencia completa permanecen `UNKNOWN`.
+
+## 9. Ciclo de vida y desviaciones
+
+Cada combinación aprobada de distribución, versión y arquitectura debe vincularse a una versión inmutable del perfil y a los resultados de su baseline y conformidad. Los cambios de kernel, libc, init, arranque, filesystem o topología deben activar la política de drift y revalidación definida en [Ciclo de vida de perfiles y control de desviaciones](profile-lifecycle-and-drift.md). La matriz no debe promover automáticamente una distribución derivada ni una versión nueva.
