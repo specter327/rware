@@ -282,3 +282,29 @@ La implementación actual no equivale todavía a la especificación de selecció
 - Mantiene el formato JSONL esquema 3 y la validación estricta de identidad, recibos, digests y transiciones.
 
 El archivo de bloqueo debe residir junto al registro en un directorio privado. El mecanismo no debe utilizarse sobre sistemas de archivos de red ni compartidos cuya semántica de bloqueo no esté garantizada. No detecta ni repara automáticamente una alteración maliciosa del diario; los errores de integridad detienen la carga. La política de backup, retención y protección criptográfica del historial continúa pendiente.
+
+
+## 23. Almacén de confianza del fabricante
+
+`Ed25519TrustStoreVerifier` implementa la carga y evaluación de una política versionada de claves públicas. Se instancia mediante `from_json_file(path, expected_sha256=...)`; el digest esperado debe obtenerse independientemente y no desde el mismo archivo.
+
+Cada registro contiene `key_id`, `public_key_base64`, `status` (`active` o `revoked`), `not_before`, `not_after` y `revoked_at`. Los timestamps deben incluir zona horaria. La política y versión declaradas por el almacén deben coincidir exactamente con los valores incluidos en el envelope de firma. Solo se aceptan firmas Ed25519 de claves activas y dentro de su periodo autorizado. La revocación prevalece sobre cualquier firma anterior.
+
+Ejemplo de integración:
+
+```python
+from rware.asp.builder import (
+    BuildCoordinator,
+    Ed25519ManifestSigner,
+    Ed25519TrustStoreVerifier,
+)
+
+verifier = Ed25519TrustStoreVerifier.from_json_file(
+    "/secure/asp/trust-store.json",
+    expected_sha256=trusted_digest_from_owner_configuration,
+)
+```
+
+El archivo debe ser regular, no un symlink y no permitir escritura a grupo/otros en POSIX. El pin SHA-256 es un ancla externa: debe custodiarse y distribuirse por un canal independiente. Un cambio del almacén sin actualizar el pin detiene la verificación.
+
+La clase no crea ni rota claves privadas, no distribuye políticas y no implementa HSM/ceremonias de doble control. Tampoco resuelve la confianza en el reloj del sistema usado para evaluar las ventanas temporales. Esos puntos deben cerrarse antes de fabricación de producción.
