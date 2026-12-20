@@ -64,7 +64,7 @@ class PlatformDependencyCoordinator:
             raise ValueError("every dependency provider must expose provider_id")
         if len(set(provider_ids)) != len(provider_ids):
             raise ValueError("dependency provider IDs must be unique")
-        required = required_provider_ids or provider_ids
+        required = provider_ids if required_provider_ids is None else required_provider_ids
         if not isinstance(required, tuple) or not required:
             raise ValueError("required_provider_ids must be a non-empty tuple")
         if any(item not in provider_ids for item in required):
