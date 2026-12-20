@@ -375,6 +375,9 @@ El proveedor aporta hechos observados; el núcleo aplica la política. El provee
 
 - La representación de intercambio inicial será JSON UTF-8.
 - Cada documento serializado incluirá `schema_version` y `run_id`.
+- Los informes de inventario incluirán el objeto `inventory` con `kind` (`DIRECTORY` o `PLATFORM`), `profile_id`, `scope` y `complete`. Este sobre común identifica el ámbito y la cobertura sin sustituir los registros específicos del tipo de inventario.
+- Los inventarios de directorio conservan `provider`, `volumes`, `entries`, `evidences` y `operations`; los de plataforma conservan `platform_assessment` con observaciones, proveedores, evidencias y decisiones de autorización. No se fabrican colecciones que un modo no produce.
+- `complete` indica la cobertura del ámbito declarado; no implica que un volumen esté autorizado ni que un archivo sea elegible para aseguramiento.
 - Las enumeraciones se serializarán por su valor textual exacto.
 - Los instantes se serializarán como ISO 8601 UTC.
 - Los tamaños y contadores se serializarán como enteros.
