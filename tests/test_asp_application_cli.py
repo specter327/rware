@@ -1,0 +1,54 @@
+import json
+
+import pytest
+
+from rware.asp.aspx import main as aspx_main
+from rware.asp.aspr import main as aspr_main
+
+
+@pytest.mark.parametrize("main", [aspx_main, aspr_main])
+def test_application_help_and_version_are_available(main, capsys):
+    with pytest.raises(SystemExit) as help_exit:
+        main(["--help"])
+    assert help_exit.value.code == 0
+    assert "inventory-only" in capsys.readouterr().out
+
+    with pytest.raises(SystemExit) as version_exit:
+        main(["--version"])
+    assert version_exit.value.code == 0
+    assert "0.1.0" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("main", [aspx_main, aspr_main])
+def test_application_refuses_operational_mode_until_engine_is_integrated(main, capsys):
+    with pytest.raises(SystemExit) as result:
+        main(["--root", "."])
+    assert result.value.code == 2
+    assert "not enabled" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("main", [aspx_main, aspr_main])
+def test_application_inventory_mode_is_read_only_and_reports_json(main, tmp_path, capsys):
+    (tmp_path / "sample.txt").write_text("fixture", encoding="utf-8")
+
+    result = main(["--inventory-only", "--root", str(tmp_path)])
+
+    assert result in {0, 2}
+    document = json.loads(capsys.readouterr().out)
+    assert document["schema_version"] == 1
+    assert (tmp_path / "sample.txt").read_text(encoding="utf-8") == "fixture"
+
+
+@pytest.mark.parametrize("main", [aspx_main, aspr_main])
+def test_application_output_does_not_overwrite_existing_file(main, tmp_path, capsys):
+    report = tmp_path / "report.json"
+    report.write_text("preserve", encoding="utf-8")
+
+    result = main([
+        "--inventory-only",
+        "--root", str(tmp_path),
+        "--output", str(report),
+    ])
+    assert result == 2
+    assert "File exists" in capsys.readouterr().err
+    assert report.read_text(encoding="utf-8") == "preserve"

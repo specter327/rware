@@ -20,6 +20,8 @@ builder = ["pyinstaller>=6.10", "cryptography>=44"]
 [project.scripts]
 rware = "rware.app:main"
 asp-inventory = "rware.asp.cli:main"
+aspx = "rware.asp.aspx:main"
+aspr = "rware.asp.aspr:main"
 
 [tool.setuptools.packages.find]
 where = ["."]
