@@ -83,6 +83,12 @@ def test_linux_block_topology_resolves_partition_and_parent_disk(tmp_path):
         item.code == "LINUX_BLOCK_TOPOLOGY_SCAN_COMPLETE"
         for item in result.evidences
     )
+    from rware.asp.providers.dependencies import create_provider_completion_receipt
+    receipt = create_provider_completion_receipt(
+        result, run_id=RUN, profile_id=PROFILE,
+    )
+    assert receipt.details["complete"] is True
+    assert not any(item.code == "VOLUME_DATA_ONLY_ASSESSED" for item in result.evidences)
 
 
 def test_linux_block_topology_marks_missing_sysfs_device_inconclusive(tmp_path):
@@ -130,7 +136,6 @@ def test_linux_block_topology_rejects_non_linux_snapshot():
 
 def test_linux_block_topology_does_not_treat_overlay_as_non_block_data():
     base = _snapshot()
-    volume = base.volumes[0]
     mount = base.mount_observations[0]
     overlay_volume = VolumeObservation(
         volume_id="linux:0:52", native_identity="0:52",
