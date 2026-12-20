@@ -51,6 +51,8 @@ def canonical_manifest_bytes(manifest_type: str, payload: Any) -> bytes:
         raise ValueError("manifest_type must be a non-empty string")
     if not isinstance(payload, Mapping):
         raise TypeError("manifest payload must be a mapping")
+    if "manifest_type" in payload:
+        raise ValueError("manifest_type is reserved by the canonical profile")
     document = {"manifest_type": manifest_type, **payload}
     return canonical_json_bytes(document)
 
