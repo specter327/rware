@@ -339,3 +339,24 @@ def test_btrfs_provider_rejects_seed_device_from_another_filesystem():
 
     assert not result.complete
     assert any("BTRFS_MOUNT_ASSESSMENT_FAILED" in item for item in result.issues)
+
+
+def test_btrfs_provider_rejects_mount_subvolid_conflicting_with_ioctl():
+    snapshot = _snapshot(two_mounts=False)
+    mount = snapshot.mount_observations[0]
+    conflicting = MountObservation(
+        mount_id=mount.mount_id, parent_id=mount.parent_id,
+        major=mount.major, minor=mount.minor, root=mount.root,
+        mount_point=mount.mount_point, mount_options=mount.mount_options,
+        optional_fields=mount.optional_fields, filesystem_type=mount.filesystem_type,
+        source=mount.source, super_options=("rw", "subvolid=999"),
+    )
+    snapshot = StorageSnapshot(
+        provider_id=snapshot.provider_id, platform=snapshot.platform,
+        architecture=snapshot.architecture, volumes=snapshot.volumes,
+        mount_observations=(conflicting,), complete=True,
+    )
+    result = _provider(snapshot).assess(snapshot, RUN, PROFILE, NOW)
+
+    assert not result.complete
+    assert any("BTRFS_MOUNT_ASSESSMENT_FAILED" in item for item in result.issues)
