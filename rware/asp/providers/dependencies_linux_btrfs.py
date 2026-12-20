@@ -375,12 +375,38 @@ class LinuxBtrfsDependencyProvider:
                     for item in device_status
                 ):
                     raise ValueError("Btrfs reports a missing or unregistered device")
-                device_ids = [item.get("device_id") for item in device_records]
-                if (
-                    any(not isinstance(item, str) or not re.fullmatch(r"\d+:\d+", item) for item in device_ids)
-                    or len(set(device_ids)) != len(device_ids)
-                ):
-                    raise ValueError("Btrfs block device identities are invalid")
+                if any(not isinstance(item, dict) for item in device_records):
+                    raise ValueError("Btrfs device inventory contains an invalid record")
+                for item in device_records:
+                    size = item.get("size_512_sectors")
+                    if (
+                        not isinstance(item.get("device_name"), str)
+                        or not item["device_name"]
+                        or "/" in item["device_name"]
+                        or not isinstance(item.get("device_id"), str)
+                        or not re.fullmatch(r"\d+:\d+", item["device_id"])
+                        or isinstance(size, bool) or not isinstance(size, int) or size <= 0
+                        or not isinstance(item.get("sysfs_path"), str)
+                        or not item["sysfs_path"].startswith("/")
+                    ):
+                        raise ValueError("Btrfs block device record is invalid")
+                device_ids = [item["device_id"] for item in device_records]
+                if len(set(device_ids)) != len(device_ids):
+                    raise ValueError("Btrfs block device identities are duplicated")
+                status_ids = []
+                for item in device_status:
+                    if (
+                        not isinstance(item, dict)
+                        or isinstance(item.get("devid"), bool)
+                        or not isinstance(item.get("devid"), int)
+                        or item["devid"] <= 0
+                        or type(item.get("missing")) is not bool
+                        or type(item.get("in_fs_metadata")) is not bool
+                    ):
+                        raise ValueError("Btrfs device status record is invalid")
+                    status_ids.append(item["devid"])
+                if len(set(status_ids)) != len(status_ids):
+                    raise ValueError("Btrfs device status IDs are duplicated")
 
                 fsid = fs_info["fsid"]
                 previous = assessments_by_fsid.get(fsid)
