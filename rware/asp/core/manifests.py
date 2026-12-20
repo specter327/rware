@@ -176,6 +176,25 @@ class PairManifest:
 
 
 @dataclass(frozen=True, slots=True)
+class BuildArtifactRecord:
+    artifact_id: str
+    artifact_role: ArtifactRole
+    artifact_size: int
+    digest_algorithm: str
+    artifact_digest: str
+    manifest_digest: str | None = None
+
+    def __post_init__(self) -> None:
+        _identifier(self.artifact_id, "artifact_id")
+        if not isinstance(self.artifact_role, ArtifactRole):
+            raise ValueError("artifact_role must be an ArtifactRole")
+        _nonnegative_integer(self.artifact_size, "artifact_size")
+        _digest(self.digest_algorithm, self.artifact_digest)
+        if self.manifest_digest is not None:
+            _digest(self.digest_algorithm, self.manifest_digest)
+
+
+@dataclass(frozen=True, slots=True)
 class BuildRecord:
     build_id: str
     pair_id: str
@@ -187,6 +206,8 @@ class BuildRecord:
     created_at: datetime
     updated_at: datetime
     failure_reason: str | None = None
+    artifacts: tuple[BuildArtifactRecord, ...] = ()
+    pair_manifest_digest: str | None = None
 
     def __post_init__(self) -> None:
         for name in (
@@ -210,6 +231,33 @@ class BuildRecord:
             or _SENSITIVE_FAILURE.search(self.failure_reason)
         ):
             raise ValueError("failure_reason must be a safe, single-line string of at most 512 characters")
+        if not isinstance(self.artifacts, tuple) or len(self.artifacts) > 2:
+            raise ValueError("artifacts must be a tuple with at most two entries")
+        if any(not isinstance(item, BuildArtifactRecord) for item in self.artifacts):
+            raise ValueError("artifacts must contain BuildArtifactRecord values")
+        if len({item.artifact_id for item in self.artifacts}) != len(self.artifacts):
+            raise ValueError("build artifact identifiers must be unique")
+        if len(self.artifacts) == 2 and {
+            item.artifact_role for item in self.artifacts
+        } != {ArtifactRole.ASP_X, ArtifactRole.ASP_R}:
+            raise ValueError("build artifacts must contain one ASP_X and one ASP_R")
+        if self.pair_manifest_digest is not None:
+            if len(self.artifacts) != 2 or any(
+                item.manifest_digest is None for item in self.artifacts
+            ):
+                raise ValueError("pair manifest digest requires two artifact manifest digests")
+            _digest("sha256", self.pair_manifest_digest)
+        if self.state in {
+            BuildState.BUILT, BuildState.VERIFIED, BuildState.READY, BuildState.REVOKED,
+        } and len(self.artifacts) != 2:
+            raise ValueError("built and later states require both artifact records")
+        if self.state in {BuildState.VERIFIED, BuildState.READY, BuildState.REVOKED}:
+            if self.pair_manifest_digest is None:
+                raise ValueError("verified and later states require a pair manifest digest")
+        if self.state in {BuildState.CREATED, BuildState.PREPARING} and (
+            self.artifacts or self.pair_manifest_digest is not None
+        ):
+            raise ValueError("artifacts cannot be attached before the build stage")
         if self.state is BuildState.FAILED and self.failure_reason is None:
             raise ValueError("FAILED build requires a failure_reason")
         if self.state is not BuildState.FAILED and self.failure_reason is not None:
@@ -232,6 +280,8 @@ def transition_build(
     new_state: BuildState,
     updated_at: datetime,
     failure_reason: str | None = None,
+    artifacts: tuple[BuildArtifactRecord, ...] | None = None,
+    pair_manifest_digest: str | None = None,
 ) -> BuildRecord:
     if not isinstance(record, BuildRecord):
         raise TypeError("record must be a BuildRecord")
@@ -242,6 +292,22 @@ def transition_build(
         raise ValueError("updated_at cannot precede the previous update")
     if new_state not in _ALLOWED_TRANSITIONS[record.state]:
         raise ValueError(f"invalid build transition: {record.state} -> {new_state}")
+    next_artifacts = record.artifacts if artifacts is None else artifacts
+    next_pair_digest = (
+        record.pair_manifest_digest
+        if pair_manifest_digest is None
+        else pair_manifest_digest
+    )
+    if new_state is BuildState.BUILT and artifacts is None:
+        raise ValueError("BUILT transition requires both artifact records")
+    if new_state is BuildState.VERIFIED and (
+        artifacts is None or pair_manifest_digest is None
+    ):
+        raise ValueError("VERIFIED transition requires signed manifest digests")
+    if new_state in {BuildState.READY, BuildState.REVOKED} and (
+        artifacts is not None or pair_manifest_digest is not None
+    ):
+        raise ValueError("verified artifact identities cannot be changed after verification")
     return BuildRecord(
         build_id=record.build_id,
         pair_id=record.pair_id,
@@ -253,6 +319,8 @@ def transition_build(
         created_at=record.created_at,
         updated_at=updated_at,
         failure_reason=failure_reason,
+        artifacts=next_artifacts,
+        pair_manifest_digest=next_pair_digest,
     )
 
 
