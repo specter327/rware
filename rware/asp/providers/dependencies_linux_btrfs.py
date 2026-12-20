@@ -311,6 +311,22 @@ class LinuxBtrfsDependencyProvider:
         }
 
     @staticmethod
+    def _validate_mount_subvolume(mount, subvolume):
+        configured_ids = [
+            item.partition("=")[2]
+            for item in mount.super_options
+            if item.startswith("subvolid=")
+        ]
+        if len(configured_ids) > 1:
+            raise ValueError("Btrfs mount has duplicate subvolid options")
+        if configured_ids:
+            value = configured_ids[0]
+            if not value.isdigit() or int(value) <= 0:
+                raise ValueError("Btrfs mount subvolid option is invalid")
+            if int(value) != subvolume["treeid"]:
+                raise ValueError("Btrfs mount subvolid conflicts with kernel subvolume identity")
+
+    @staticmethod
     def _fingerprint(snapshot):
         return tuple(
             (
@@ -381,6 +397,7 @@ class LinuxBtrfsDependencyProvider:
                 subvolume = self._validate_subvolume_info(
                     self._subvolume_info_reader(mount.mount_point)
                 )
+                self._validate_mount_subvolume(mount, subvolume)
                 devices = self._device_inventory_reader(fs_info["fsid"])
                 if not isinstance(devices, dict):
                     raise ValueError("Btrfs device inventory reader returned an invalid result")
