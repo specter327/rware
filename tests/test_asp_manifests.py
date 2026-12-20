@@ -1,0 +1,194 @@
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from rware.asp.core.manifests import (
+    ArtifactManifest,
+    ArtifactRole,
+    BuildRecord,
+    BuildState,
+    PairArtifactReference,
+    PairManifest,
+    transition_build,
+    validate_pair_manifests,
+)
+
+NOW = datetime(2026, 12, 20, 12, 0, tzinfo=timezone.utc)
+DIGEST_X = "a" * 64
+DIGEST_R = "b" * 64
+
+
+def artifact(role, artifact_id, digest):
+    return ArtifactManifest(
+        manifest_schema_version=1,
+        artifact_id=artifact_id,
+        pair_id="pair-1",
+        copy_id="copy-1",
+        artifact_role=role,
+        asp_version=1,
+        target_platform="windows",
+        target_architecture="x86_64",
+        format_id="fscryptography-stream",
+        format_version="1",
+        metadata_schema_version=1,
+        provider_contract_version="1",
+        profile_id="windows-profile",
+        profile_version="1",
+        fscryptography_version="1.0",
+        crypto_backend="approved-backend",
+        build_tool="pyinstaller",
+        build_environment="windows-x86_64-native",
+        native_build=True,
+        created_at=NOW,
+        artifact_size=1024,
+        digest_algorithm="sha256",
+        artifact_digest=digest,
+    )
+
+
+def reference(item):
+    return PairArtifactReference(
+        artifact_id=item.artifact_id,
+        artifact_role=item.artifact_role,
+        copy_id=item.copy_id,
+        asp_version=item.asp_version,
+        target_platform=item.target_platform,
+        target_architecture=item.target_architecture,
+        artifact_size=item.artifact_size,
+        digest_algorithm=item.digest_algorithm,
+        artifact_digest=item.artifact_digest,
+    )
+
+
+def pair_manifest(x, r):
+    return PairManifest(
+        manifest_schema_version=1,
+        pair_id="pair-1",
+        copy_id="copy-1",
+        asp_version=1,
+        compatibility_matrix_id="asp-compatibility",
+        compatibility_matrix_version="1",
+        created_at=NOW,
+        artifacts=(reference(x), reference(r)),
+    )
+
+
+def test_pair_manifest_requires_exactly_one_artifact_per_role():
+    x = artifact(ArtifactRole.ASP_X, "artifact-x", DIGEST_X)
+    with pytest.raises(ValueError, match="exactly two"):
+        PairManifest(1, "pair-1", "copy-1", 1, "matrix", "1", NOW, (reference(x),))
+
+
+def test_pair_manifest_rejects_duplicate_roles():
+    x = artifact(ArtifactRole.ASP_X, "artifact-x", DIGEST_X)
+    x2 = artifact(ArtifactRole.ASP_X, "artifact-x2", DIGEST_R)
+    with pytest.raises(ValueError, match="exactly one"):
+        pair_manifest(x, x2)
+
+
+def test_pair_manifest_rejects_copy_or_version_mismatch():
+    x = artifact(ArtifactRole.ASP_X, "artifact-x", DIGEST_X)
+    r = artifact(ArtifactRole.ASP_R, "artifact-r", DIGEST_R)
+    bad = PairArtifactReference(
+        "artifact-r", ArtifactRole.ASP_R, "different-copy", 1,
+        "windows", "x86_64", 1024, "sha256", DIGEST_R,
+    )
+    with pytest.raises(ValueError, match="identity or ASP version"):
+        PairManifest(1, "pair-1", "copy-1", 1, "matrix", "1", NOW, (reference(x), bad))
+
+
+def test_pair_manifest_rejects_mixed_platform_or_architecture():
+    x = artifact(ArtifactRole.ASP_X, "artifact-x", DIGEST_X)
+    r = artifact(ArtifactRole.ASP_R, "artifact-r", DIGEST_R)
+    mixed = PairArtifactReference(
+        "artifact-r", ArtifactRole.ASP_R, "copy-1", 1,
+        "linux", "x86_64", 1024, "sha256", DIGEST_R,
+    )
+    with pytest.raises(ValueError, match="same platform"):
+        PairManifest(1, "pair-1", "copy-1", 1, "matrix", "1", NOW, (reference(x), mixed))
+
+
+def test_artifact_manifest_rejects_invalid_digest_and_naive_datetime():
+    with pytest.raises(ValueError, match="64 hexadecimal"):
+        artifact(ArtifactRole.ASP_X, "artifact-x", "abc")
+    item = artifact(ArtifactRole.ASP_X, "artifact-x", DIGEST_X)
+    with pytest.raises(ValueError, match="timezone-aware"):
+        ArtifactManifest(
+            **{**item.__dict__, "created_at": datetime(2026, 12, 20)}
+        )
+
+
+def test_pair_manifest_matches_individual_artifact_manifests():
+    x = artifact(ArtifactRole.ASP_X, "artifact-x", DIGEST_X)
+    r = artifact(ArtifactRole.ASP_R, "artifact-r", DIGEST_R)
+    pair = pair_manifest(x, r)
+    assert validate_pair_manifests(pair, (x, r)) is pair
+
+
+def test_pair_validator_rejects_tampered_digest():
+    x = artifact(ArtifactRole.ASP_X, "artifact-x", DIGEST_X)
+    r = artifact(ArtifactRole.ASP_R, "artifact-r", DIGEST_R)
+    pair = pair_manifest(x, r)
+    altered = artifact(ArtifactRole.ASP_R, "artifact-r", "c" * 64)
+    with pytest.raises(ValueError, match="does not match"):
+        validate_pair_manifests(pair, (x, altered))
+
+
+def test_pair_validator_rejects_wrong_pair_identity():
+    x = artifact(ArtifactRole.ASP_X, "artifact-x", DIGEST_X)
+    r = artifact(ArtifactRole.ASP_R, "artifact-r", DIGEST_R)
+    altered = ArtifactManifest(
+        **{field: getattr(r, field) for field in r.__dataclass_fields__ if field != "pair_id"},
+        pair_id="other-pair",
+    )
+    with pytest.raises(ValueError, match="pair_id"):
+        validate_pair_manifests(pair_manifest(x, r), (x, altered))
+
+
+def test_build_state_machine_reaches_ready_only_in_order():
+    record = BuildRecord(
+        "build-1", "pair-1", "copy-1", 1, "windows", "x86_64",
+        BuildState.CREATED, NOW, NOW,
+    )
+    for state in (
+        BuildState.PREPARING, BuildState.BUILT, BuildState.VERIFIED, BuildState.READY,
+    ):
+        record = transition_build(record, state, record.updated_at + timedelta(seconds=1))
+    assert record.state is BuildState.READY
+
+
+def test_build_state_machine_rejects_skipped_and_reversed_transitions():
+    record = BuildRecord(
+        "build-1", "pair-1", "copy-1", 1, "windows", "x86_64",
+        BuildState.CREATED, NOW, NOW,
+    )
+    with pytest.raises(ValueError, match="invalid build transition"):
+        transition_build(record, BuildState.READY, NOW + timedelta(seconds=1))
+    with pytest.raises(ValueError, match="invalid build transition"):
+        transition_build(record, BuildState.PREPARING, NOW + timedelta(seconds=1))
+
+
+def test_failed_build_requires_reason_and_is_terminal():
+    with pytest.raises(ValueError, match="failure_reason"):
+        BuildRecord(
+            "build-1", "pair-1", "copy-1", 1, "windows", "x86_64",
+            BuildState.FAILED, NOW, NOW,
+        )
+    record = BuildRecord(
+        "build-1", "pair-1", "copy-1", 1, "windows", "x86_64",
+        BuildState.CREATED, NOW, NOW,
+    )
+    failed = transition_build(
+        record, BuildState.FAILED, NOW + timedelta(seconds=1), "native build failed",
+    )
+    with pytest.raises(ValueError, match="invalid build transition"):
+        transition_build(failed, BuildState.PREPARING, NOW + timedelta(seconds=2))
+
+
+def test_ready_build_can_only_be_revoked():
+    record = BuildRecord(
+        "build-1", "pair-1", "copy-1", 1, "windows", "x86_64",
+        BuildState.READY, NOW, NOW,
+    )
+    revoked = transition_build(record, BuildState.REVOKED, NOW + timedelta(seconds=1))
+    assert revoked.state is BuildState.REVOKED
