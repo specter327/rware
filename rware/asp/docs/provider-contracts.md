@@ -307,3 +307,7 @@ La primera implementación concreta se encuentra en `rware/asp/providers/storage
 `LinuxSystemDependencyProvider` implementa una parte limitada de `SystemDependencyProvider`: aporta evidencia positiva de que un volumen aloja rutas del sistema activo o homes de usuarios. No declara que un volumen sea exclusivamente de datos, no emite evidencia negativa y no sustituye la inspección de servicios, arranque o perfiles remotos.
 
 La cobertura parcial se representa mediante incidencias y evidencia de ejecución inconclusa. La política del núcleo continúa siendo responsable de asignar PRIMARY/SECONDARY/UNKNOWN.
+
+## 11. Versionado y compatibilidad
+
+La versión de ASP debe fijar explícitamente las versiones de contrato, proveedores, capacidades y perfiles que acepta. No se permite compatibilidad aproximada ni negociación implícita entre contratos. La matriz y los rechazos obligatorios se definen en [Contrato de compatibilidad entre versiones y componentes](version-compatibility.md).
