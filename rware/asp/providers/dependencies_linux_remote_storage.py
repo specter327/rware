@@ -113,7 +113,11 @@ class LinuxRemoteStorageDependencyProvider:
             else:
                 for raw_line in text.splitlines():
                     line = raw_line.split("#", 1)[0].strip()
-                    if not line or line.startswith(("+", "-")):
+                    if not line or line.startswith("-"):
+                        continue
+                    if line.startswith("+"):
+                        auto_master_maps.add("nss")
+                        issues.append("NSS_AUTOFS_MAP_REFERENCE")
                         continue
                     fields = line.split()
                     if len(fields) < 2:
