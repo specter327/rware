@@ -268,6 +268,8 @@ class LinuxBlockTopologyDependencyProvider:
                         or not path.startswith("/")
                         or not isinstance(relation_mount_ids, list)
                         or len(relation_mount_ids) != 1
+                        or isinstance(relation_mount_ids[0], bool)
+                        or not isinstance(relation_mount_ids[0], int)
                         or mount_to_volume.get(relation_mount_ids[0]) != backing_id
                     ):
                         return False, (), ()
