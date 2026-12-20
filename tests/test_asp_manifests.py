@@ -10,6 +10,7 @@ from rware.asp.core.manifests import (
     BuildArtifactRecord,
     BuildRecord,
     BuildState,
+    ManifestSignatureEvidence,
     PairArtifactReference,
     PairManifest,
     transition_build,
@@ -158,6 +159,24 @@ def build_artifacts(include_manifest_digests=False):
     )
 
 
+
+def signature_evidence():
+    return (
+        ManifestSignatureEvidence(
+            "artifact-x", "c" * 64, "ed25519", "1" * 64,
+            "signing-key-1", "asp-trust", "1", NOW,
+        ),
+        ManifestSignatureEvidence(
+            "artifact-r", "d" * 64, "ed25519", "2" * 64,
+            "signing-key-1", "asp-trust", "1", NOW,
+        ),
+        ManifestSignatureEvidence(
+            "pair-1", "e" * 64, "ed25519", "3" * 64,
+            "signing-key-1", "asp-trust", "1", NOW,
+        ),
+    )
+
+
 def test_build_state_machine_reaches_ready_only_in_order():
     record = BuildRecord(
         "build-1", "pair-1", "copy-1", 1, "windows", "x86_64",
@@ -176,6 +195,7 @@ def test_build_state_machine_reaches_ready_only_in_order():
                 record, state, record.updated_at + timedelta(seconds=1),
                 artifacts=build_artifacts(include_manifest_digests=True),
                 pair_manifest_digest="e" * 64,
+                signature_evidence=signature_evidence(),
             )
         elif state is BuildState.READY:
             record = transition_build(
@@ -222,6 +242,7 @@ def test_ready_build_can_only_be_revoked():
         artifacts=build_artifacts(include_manifest_digests=True),
         pair_manifest_digest="e" * 64,
         archive_manifest_digest="f" * 64,
+        signature_evidence=signature_evidence(),
     )
     revoked = transition_build(record, BuildState.REVOKED, NOW + timedelta(seconds=1))
     assert revoked.state is BuildState.REVOKED
@@ -333,6 +354,7 @@ def test_ready_transition_requires_archive_manifest_digest():
         BuildState.VERIFIED, NOW, NOW,
         artifacts=build_artifacts(include_manifest_digests=True),
         pair_manifest_digest="e" * 64,
+        signature_evidence=signature_evidence(),
     )
     with pytest.raises(ValueError, match="archive manifest digest"):
         transition_build(record, BuildState.READY, NOW + timedelta(seconds=1))
@@ -357,9 +379,39 @@ def test_archive_manifest_digest_cannot_change_after_ready():
         artifacts=build_artifacts(include_manifest_digests=True),
         pair_manifest_digest="e" * 64,
         archive_manifest_digest="f" * 64,
+        signature_evidence=signature_evidence(),
     )
     with pytest.raises(ValueError, match="archive identity cannot change"):
         transition_build(
             record, BuildState.REVOKED, NOW + timedelta(seconds=1),
             archive_manifest_digest="a" * 64,
+        )
+
+
+
+def test_verified_build_requires_three_matching_signature_receipts():
+    with pytest.raises(ValueError, match="signature verification evidence"):
+        transition_build(
+            BuildRecord(
+                "build-1", "pair-1", "copy-1", 1, "windows", "x86_64",
+                BuildState.BUILT, NOW, NOW,
+                artifacts=build_artifacts(),
+            ),
+            BuildState.VERIFIED,
+            NOW + timedelta(seconds=1),
+            artifacts=build_artifacts(include_manifest_digests=True),
+            pair_manifest_digest="e" * 64,
+        )
+
+
+def test_signature_receipts_must_match_manifest_digests():
+    bad = list(signature_evidence())
+    bad[0] = replace(bad[0], manifest_digest="9" * 64)
+    with pytest.raises(ValueError, match="does not match"):
+        BuildRecord(
+            "build-1", "pair-1", "copy-1", 1, "windows", "x86_64",
+            BuildState.VERIFIED, NOW, NOW,
+            artifacts=build_artifacts(include_manifest_digests=True),
+            pair_manifest_digest="e" * 64,
+            signature_evidence=tuple(bad),
         )
