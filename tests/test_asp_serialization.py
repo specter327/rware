@@ -69,6 +69,7 @@ def test_inventory_reports_share_a_versioned_envelope(kind, profile_id, scope, c
 @pytest.mark.parametrize(
     "kwargs",
     [
+        {"kind": [], "profile_id": "profile", "scope": {}, "complete": True},
         {"kind": "UNKNOWN", "profile_id": "profile", "scope": {}, "complete": True},
         {"kind": "DIRECTORY", "profile_id": "", "scope": {}, "complete": True},
         {"kind": "DIRECTORY", "profile_id": "profile", "scope": [], "complete": True},
