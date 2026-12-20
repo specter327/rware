@@ -1,6 +1,7 @@
 """ASP provider implementations."""
 from .base import InventoryProvider
 from .dependencies import DependencyAssessmentResult, LinuxSystemDependencyProvider
+from .dependencies_linux_operational import LinuxOperationalDependencyProvider
 from .dependencies_windows import WindowsSystemDependencyProvider
 from .dependencies_windows_operational import WindowsOperationalDependencyProvider
 from .dependencies_windows_boot import WindowsBootDependencyProvider
@@ -17,5 +18,5 @@ __all__ = [
     "StorageSnapshot", "VolumeObservation", "MountObservation",
     "LinuxStorageProvider", "WindowsStorageProvider",
     "DependencyAssessmentResult", "LinuxSystemDependencyProvider",
-    "WindowsSystemDependencyProvider", "WindowsOperationalDependencyProvider", "WindowsBootDependencyProvider", "WindowsPartitionMetadataProvider", "WindowsUefiBootEntryProvider",
+    "LinuxOperationalDependencyProvider", "WindowsSystemDependencyProvider", "WindowsOperationalDependencyProvider", "WindowsBootDependencyProvider", "WindowsPartitionMetadataProvider", "WindowsUefiBootEntryProvider",
 ]
