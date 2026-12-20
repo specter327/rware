@@ -176,3 +176,17 @@ def test_registry_rejects_unknown_schema_version(tmp_path):
     )
     with pytest.raises(ValueError, match="unsupported registry schema"):
         JsonlBuildRegistry(path)
+
+
+
+def test_registry_never_reuses_pair_or_copy_identity(tmp_path):
+    registry = JsonlBuildRegistry(tmp_path / "builds.jsonl")
+    registry.create(build_record())
+    duplicate = replace(
+        build_record(),
+        build_id="build-2",
+        pair_id="pair-2",
+        copy_id="copy-1",
+    )
+    with pytest.raises(ValueError, match="never be reused"):
+        registry.create(duplicate)
