@@ -195,7 +195,10 @@ class LinuxBtrfsDependencyProvider:
 
         names = tuple(sorted(self._listdir(devices_root)))
         devinfo_ids = tuple(sorted(self._listdir(devinfo_root)))
-        if not names or len(names) > self.MAX_DEVICES:
+        if (
+            not names or len(names) > self.MAX_DEVICES
+            or len(devinfo_ids) > self.MAX_DEVICES
+        ):
             raise OSError("Btrfs device inventory is empty or exceeds its limit")
         if any(not item.isdigit() for item in devinfo_ids):
             raise OSError("Btrfs device metadata contains an invalid device ID")
