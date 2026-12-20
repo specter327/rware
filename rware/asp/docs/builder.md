@@ -149,3 +149,9 @@ ASP-B debe comprobar la matriz de compatibilidad aprobada antes de fabricar y an
 ## Manifiestos y transición a READY
 
 ASP-B debe generar y validar manifiestos individuales y de pareja, firmarlos, verificar hashes de los artefactos finales y registrar cada transición de fabricación. No debe publicar ni declarar distribuible una pareja que no haya alcanzado `READY`. El registro privado es independiente de los manifiestos entregados. Véase [Manifiestos y metadatos de fabricación](manifests-and-build-metadata.md).
+
+## Registro privado y validación de compatibilidad
+
+La implementación inicial de `JsonlBuildRegistry` persiste el historial de fabricación en JSON Lines, valida las transiciones al cargarlo y aplica `fsync` por evento. Está limitada a un único proceso escritor y no debe considerarse un almacén inviolable ni un mecanismo de autenticación. El directorio y archivo deben permanecer bajo control exclusivo del propietario.
+
+ASP-B debe validar los manifiestos contra `CompatibilityContract` antes de permitir el estado `VERIFIED`. La futura firma digital y verificación de hashes de los binarios finales seguirán siendo requisitos previos a `READY`; los modelos actuales no simulan esas garantías.
