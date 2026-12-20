@@ -94,8 +94,12 @@ def classify_volume_for_authorization(
         if invalid:
             reasons.append("REQUIRED_PROVIDER_ASSESSMENT_INCOMPLETE_OR_CONFLICTING")
         return VolumeAuthorizationDecision(
-            volume.volume_id, VolumeRole.UNKNOWN, False,
-            tuple(reasons), base.evidence_ids,
+            volume.run_id,
+            volume.volume_id,
+            VolumeRole.UNKNOWN,
+            False,
+            tuple(reasons),
+            base.evidence_ids,
         )
 
     return VolumeAuthorizationDecision(
