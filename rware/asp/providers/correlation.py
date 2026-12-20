@@ -6,6 +6,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from .activity_linux import LinuxFileActivityProvider
+from .dependencies_linux_entry import LinuxFileDependencyProvider
 from ..core.models import (
     AccessPoint, AccessPointKind, EvidenceConfidence, EvidenceOutcome,
     EvidenceRecord, EvidenceSource, EntryRecord, EntryType, VolumeRecord,
@@ -120,31 +121,15 @@ def correlate_local_inventory(volume, entries, evidences, operation, assessment)
             run_id=assessment.run_id,
             volume_id=platform_volume.volume_id,
         )
-        if entry.entry_type is EntryType.REGULAR_FILE:
-            dependency_id = uuid4().hex
-            entry = replace(
-                entry,
-                evidence_ids=tuple(dict.fromkeys(entry.evidence_ids + (dependency_id,))),
-            )
-            correlated_evidences.append(EvidenceRecord(
-                run_id=assessment.run_id,
-                evidence_id=dependency_id,
-                subject_type="ENTRY",
-                subject_id=entry.entry_id,
-                code="ENTRY_SYSTEM_DEPENDENCY_ASSESSED",
-                outcome=EvidenceOutcome.INCONCLUSIVE,
-                confidence=EvidenceConfidence.UNASSESSED,
-                source=platform_entry_source,
-                observed_at=entry.observed_at,
-                profile_id=assessment.profile_id,
-                details={"system_dependency": None},
-                limitations=("no entry-level operating-system dependency probe is configured",),
-            ))
         correlated_entries.append(entry)
     correlated_entries, activity_evidences = LinuxFileActivityProvider().assess(
         correlated_entries, assessment.run_id, assessment.profile_id,
     )
+    correlated_entries, dependency_evidences = LinuxFileDependencyProvider().assess(
+        correlated_entries, assessment.run_id, assessment.profile_id,
+    )
     correlated_evidences.extend(activity_evidences)
+    correlated_evidences.extend(dependency_evidences)
     correlated_evidences.extend(
         item for item in assessment.evidences
         if item.subject_type == "VOLUME" and item.subject_id == platform_volume.volume_id
