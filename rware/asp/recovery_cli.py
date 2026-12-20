@@ -408,6 +408,18 @@ def run_recovery_cli(argv=None) -> int:
             )
         except (TypeError, ValueError) as exc:
             parser.error(str(exc))
+        if args.report_file:
+            report_target = Path(args.report_file).expanduser()
+            try:
+                report_target.lstat()
+            except FileNotFoundError:
+                pass
+            except OSError as exc:
+                print(f"aspr: cannot inspect report destination: {exc}", file=sys.stderr)
+                return 2
+            else:
+                print("aspr: report destination already exists; refusing to overwrite", file=sys.stderr)
+                return 2
         key = _load_key_file(parameters.key_file)
         if selections:
             from .multi_recovery import recover_selected_volumes
