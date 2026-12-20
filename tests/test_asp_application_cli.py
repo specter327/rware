@@ -37,6 +37,10 @@ def test_application_inventory_mode_is_read_only_and_reports_json(main, tmp_path
     assert result in {0, 2}
     document = json.loads(capsys.readouterr().out)
     assert document["schema_version"] == 1
+    assert document["inventory"]["kind"] == "DIRECTORY"
+    assert document["inventory"]["profile_id"] == "asp.readonly.local.v1"
+    assert document["inventory"]["scope"]["root"] == str(tmp_path.resolve())
+    assert isinstance(document["inventory"]["complete"], bool)
     assert (tmp_path / "sample.txt").read_text(encoding="utf-8") == "fixture"
 
 
