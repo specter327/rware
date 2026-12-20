@@ -40,7 +40,7 @@ class LinuxFileActivityProvider:
                 continue
             try:
                 device, inode = identity.value.split(":", 1)
-                targets[(int(device), int(inode))] = entry.entry_id
+                targets.setdefault((int(device), int(inode)), set()).add(entry.entry_id)
             except (TypeError, ValueError):
                 continue
 
@@ -79,9 +79,9 @@ class LinuxFileActivityProvider:
                 except OSError:
                     limitations.add("one or more process descriptors changed during inspection")
                     continue
-                entry_id = targets.get((info.st_dev, info.st_ino))
-                if entry_id is not None:
-                    active_ids.add(entry_id)
+                entry_ids = targets.get((info.st_dev, info.st_ino))
+                if entry_ids is not None:
+                    active_ids.update(entry_ids)
 
         observed_at = datetime.now(timezone.utc)
         source = EvidenceSource(
