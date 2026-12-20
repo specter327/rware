@@ -1,4 +1,6 @@
 import json
+from dataclasses import replace
+from datetime import datetime, timezone
 
 import pytest
 
@@ -10,7 +12,7 @@ from rware.asp.builder.recovery import ArchiveVerificationError
 from rware.asp.builder.runtime import NativeEnvironment
 from rware.asp.core.build_registry import JsonlBuildRegistry
 from rware.asp.core.manifests import (
-    ArtifactRole, BuildState, CompatibilityContract,
+    ArtifactRole, BuildArtifactRecord, BuildRecord, BuildState, CompatibilityContract,
 )
 
 
@@ -91,3 +93,43 @@ def test_tampered_artifact_blocks_verification_and_revokes_ready_copy(tmp_path):
     result = reconcile_builds(registry, tmp_path / "archive", verifier=verifier)
     assert result.records[0].state is BuildState.REVOKED
     assert result.issues
+
+
+
+def test_reconcile_promotes_verified_archive_after_interrupted_ready_transition(tmp_path):
+    ready, original_registry, verifier, archive = make_ready(tmp_path)
+    recovered_registry = JsonlBuildRegistry(tmp_path / "recovered-registry" / "builds.jsonl")
+    created = BuildRecord(
+        build_id=ready.build_id,
+        pair_id=ready.pair_id,
+        copy_id=ready.copy_id,
+        asp_version=ready.asp_version,
+        target_platform=ready.target_platform,
+        target_architecture=ready.target_architecture,
+        state=BuildState.CREATED,
+        created_at=ready.created_at,
+        updated_at=ready.created_at,
+    )
+    recovered_registry.create(created)
+    preparing = recovered_registry.transition(
+        ready.build_id, BuildState.PREPARING, ready.created_at,
+    )
+    built_artifacts = tuple(
+        replace(item, manifest_digest=None) for item in ready.artifacts
+    )
+    built = recovered_registry.transition(
+        ready.build_id, BuildState.BUILT, ready.updated_at,
+        artifacts=built_artifacts,
+    )
+    verified = recovered_registry.transition(
+        ready.build_id, BuildState.VERIFIED, ready.updated_at,
+        artifacts=ready.artifacts,
+        pair_manifest_digest=ready.pair_manifest_digest,
+        signature_evidence=ready.signature_evidence,
+    )
+    result = reconcile_builds(
+        recovered_registry, tmp_path / "archive", verifier=verifier,
+    )
+    assert result.records[0].state is BuildState.READY
+    assert result.records[0].archive_manifest_digest == ready.archive_manifest_digest
+    assert result.issues == ()
