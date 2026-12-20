@@ -1,0 +1,127 @@
+from pathlib import Path
+
+from rware.asp.providers.dependencies_linux_block_topology import (
+    LinuxBlockTopologyDependencyProvider,
+)
+from rware.asp.providers.storage import (
+    MountObservation, StorageSnapshot, VolumeObservation,
+)
+
+
+RUN = "linux-topology-run"
+PROFILE = "gnu-linux-v1"
+
+
+def _snapshot(*, pseudo=False):
+    volume = VolumeObservation(
+        volume_id="linux:8:1",
+        native_identity="8:1",
+        identity_stability="SESSION_ONLY",
+        access_points=("/data",),
+        filesystem_type="ext4",
+        source="/dev/sda1",
+        role="UNKNOWN",
+        inspection_status="PARTIAL",
+        mount_ids=(7,),
+        parent_mount_ids=(1,),
+        is_pseudo_filesystem=pseudo,
+    )
+    mount = MountObservation(
+        mount_id=7, parent_id=1, major=8, minor=1,
+        root="/", mount_point="/data", mount_options=("rw",),
+        optional_fields=(), filesystem_type="ext4", source="/dev/sda1",
+        super_options=("rw",),
+    )
+    return StorageSnapshot(
+        provider_id="asp.storage.fixture", platform="Linux",
+        architecture="x86_64", volumes=(volume,),
+        mount_observations=(mount,), complete=True,
+    )
+
+
+def _sysfs_tree(tmp_path):
+    devices = tmp_path / "sys" / "devices"
+    partition = devices / "block" / "sda" / "sda1"
+    disk = devices / "block" / "sda"
+    for node, device_id, size in (
+        (partition, "8:1", "204800"),
+        (disk, "8:0", "409600"),
+    ):
+        node.mkdir(parents=True)
+        (node / "dev").write_text(device_id, encoding="ascii")
+        (node / "size").write_text(size, encoding="ascii")
+        (node / "slaves").mkdir()
+        (node / "holders").mkdir()
+    (partition / "partition").write_text("1", encoding="ascii")
+    (partition / "queue").mkdir()
+    (partition / "queue" / "logical_block_size").write_text("512", encoding="ascii")
+    (devices / "8:1").symlink_to(partition, target_is_directory=True)
+    return devices
+
+
+def test_linux_block_topology_resolves_partition_and_parent_disk(tmp_path):
+    sysfs_root = _sysfs_tree(tmp_path)
+    result = LinuxBlockTopologyDependencyProvider(
+        sys_dev_block=str(sysfs_root),
+    ).assess(_snapshot(), RUN, PROFILE)
+
+    assert result.complete
+    assert not result.issues
+    volume_evidence = next(
+        item for item in result.evidences
+        if item.subject_type == "VOLUME"
+    )
+    assert volume_evidence.code == "VOLUME_BLOCK_TOPOLOGY_ASSESSED"
+    nodes = volume_evidence.details["nodes"]
+    assert {item["device_id"] for item in nodes} == {"8:0", "8:1"}
+    partition = next(item for item in nodes if item["device_id"] == "8:1")
+    assert partition["partition_number"] == 1
+    assert partition["parent_device"] == "8:0"
+    assert partition["logical_block_size"] == 512
+    assert any(
+        item.code == "LINUX_BLOCK_TOPOLOGY_SCAN_COMPLETE"
+        for item in result.evidences
+    )
+
+
+def test_linux_block_topology_marks_missing_sysfs_device_inconclusive(tmp_path):
+    result = LinuxBlockTopologyDependencyProvider(
+        sys_dev_block=str(tmp_path / "missing"),
+    ).assess(_snapshot(), RUN, PROFILE)
+
+    assert not result.complete
+    assert any(item.startswith("BLOCK_TOPOLOGY_UNRESOLVED:") for item in result.issues)
+    volume_evidence = next(
+        item for item in result.evidences
+        if item.subject_type == "VOLUME"
+    )
+    assert volume_evidence.outcome.value == "INCONCLUSIVE"
+
+
+def test_linux_block_topology_recognizes_non_block_filesystem_without_claiming_data_only():
+    snapshot = _snapshot(pseudo=True)
+    result = LinuxBlockTopologyDependencyProvider().assess(
+        snapshot, RUN, PROFILE,
+    )
+
+    assert result.complete
+    volume_evidence = next(
+        item for item in result.evidences
+        if item.subject_type == "VOLUME"
+    )
+    assert volume_evidence.code == "VOLUME_BLOCK_BACKING_NOT_APPLICABLE_ASSESSED"
+    assert volume_evidence.details["local_block_backing"] is False
+    assert "data-only" in volume_evidence.limitations[0]
+
+
+def test_linux_block_topology_rejects_non_linux_snapshot():
+    snapshot = StorageSnapshot(
+        provider_id="fixture", platform="Windows", architecture="x86_64",
+        volumes=(), mount_observations=(), complete=True,
+    )
+    try:
+        LinuxBlockTopologyDependencyProvider().assess(snapshot, RUN, PROFILE)
+    except OSError:
+        pass
+    else:
+        raise AssertionError("non-Linux snapshots must be rejected")
