@@ -46,6 +46,7 @@ def recover_selected_volumes(
     suffix: str | None = "fscrypt",
     apply: bool = False,
     manager_factory: Callable[..., object] | None = None,
+    progress_callback: Callable[[str, int, int, Path], None] | None = None,
 ) -> MultiVolumeRecoveryReport:
     """Recover explicitly selected volume roots once, deduplicating aliased files."""
     if not selections:
@@ -114,7 +115,9 @@ def recover_selected_volumes(
         ) from exc
 
     with manager_context as manager:
-        for path in files:
+        for index, path in enumerate(files, 1):
+            if progress_callback is not None:
+                progress_callback("verify", index, len(files), path)
             owner = path_owners[path]
             try:
                 if manager.file.status.verify_encrypted(path):
@@ -128,7 +131,9 @@ def recover_selected_volumes(
                 records[owner]["errors"].append((path, reason))
 
         if apply:
-            for path in candidates:
+            for index, path in enumerate(candidates, 1):
+                if progress_callback is not None:
+                    progress_callback("recover", index, len(candidates), path)
                 owner = path_owners[path]
                 try:
                     if not manager.file.status.verify_encrypted(path):
