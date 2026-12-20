@@ -2,9 +2,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
-import hashlib
-import json
 import re
+
+from .canonical import canonical_manifest_bytes, manifest_sha256
 
 
 class ArchiveEntryRole(str, Enum):
@@ -74,28 +74,29 @@ class ArchiveManifest:
             raise ValueError("archive entry paths must be unique")
 
     def canonical_bytes(self) -> bytes:
-        payload = {
-            "schema_version": self.schema_version,
-            "pair_id": self.pair_id,
-            "copy_id": self.copy_id,
-            "asp_version": self.asp_version,
-            "entries": [
-                {
-                    "path": item.path,
-                    "role": item.role.value,
-                    "size": item.size,
-                    "digest": item.digest,
-                }
-                for item in sorted(self.entries, key=lambda entry: entry.path)
-            ],
-        }
-        return json.dumps(
-            payload,
-            ensure_ascii=False,
-            sort_keys=True,
-            separators=(",", ":"),
-            allow_nan=False,
-        ).encode("utf-8")
+        return canonical_manifest_bytes(
+            "ASP_ARCHIVE_MANIFEST",
+            {
+                "schema_version": self.schema_version,
+                "pair_id": self.pair_id,
+                "copy_id": self.copy_id,
+                "asp_version": self.asp_version,
+                "entries": tuple(
+                    sorted(self.entries, key=lambda entry: (entry.role.value, entry.path))
+                ),
+            },
+        )
 
     def sha256(self) -> str:
-        return hashlib.sha256(self.canonical_bytes()).hexdigest()
+        return manifest_sha256(
+            "ASP_ARCHIVE_MANIFEST",
+            {
+                "schema_version": self.schema_version,
+                "pair_id": self.pair_id,
+                "copy_id": self.copy_id,
+                "asp_version": self.asp_version,
+                "entries": tuple(
+                    sorted(self.entries, key=lambda entry: (entry.role.value, entry.path))
+                ),
+            },
+        )
