@@ -19,7 +19,7 @@ REGISTRY_SCHEMA_VERSION = 3
 _RECORD_FIELDS = {
     "build_id", "pair_id", "copy_id", "asp_version", "target_platform",
     "target_architecture", "state", "created_at", "updated_at", "failure_reason",
-    "artifacts", "pair_manifest_digest", "archive_manifest_digest",
+    "artifacts", "pair_manifest_digest", "archive_manifest_digest", "signature_evidence",
 }
 
 
