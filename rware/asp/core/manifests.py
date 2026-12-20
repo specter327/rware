@@ -208,6 +208,7 @@ class BuildRecord:
     failure_reason: str | None = None
     artifacts: tuple[BuildArtifactRecord, ...] = ()
     pair_manifest_digest: str | None = None
+    archive_manifest_digest: str | None = None
 
     def __post_init__(self) -> None:
         for name in (
@@ -259,6 +260,12 @@ class BuildRecord:
         if self.state in {BuildState.VERIFIED, BuildState.READY, BuildState.REVOKED}:
             if self.pair_manifest_digest is None:
                 raise ValueError("verified and later states require a pair manifest digest")
+        if self.archive_manifest_digest is not None:
+            _digest("sha256", self.archive_manifest_digest)
+        if self.state in {BuildState.CREATED, BuildState.PREPARING, BuildState.BUILT, BuildState.VERIFIED} and self.archive_manifest_digest is not None:
+            raise ValueError("archive manifest digest is only valid after archive verification")
+        if self.state in {BuildState.READY, BuildState.REVOKED} and self.archive_manifest_digest is None:
+            raise ValueError("READY and REVOKED states require a verified archive manifest digest")
         if self.state in {BuildState.CREATED, BuildState.PREPARING} and (
             self.artifacts or self.pair_manifest_digest is not None
         ):
@@ -287,6 +294,7 @@ def transition_build(
     failure_reason: str | None = None,
     artifacts: tuple[BuildArtifactRecord, ...] | None = None,
     pair_manifest_digest: str | None = None,
+    archive_manifest_digest: str | None = None,
 ) -> BuildRecord:
     if not isinstance(record, BuildRecord):
         raise TypeError("record must be a BuildRecord")
@@ -309,10 +317,19 @@ def transition_build(
         artifacts is None or pair_manifest_digest is None
     ):
         raise ValueError("VERIFIED transition requires signed manifest digests")
+    if new_state is BuildState.READY and archive_manifest_digest is None:
+        raise ValueError("READY transition requires a verified archive manifest digest")
     if new_state in {BuildState.READY, BuildState.REVOKED} and (
         artifacts is not None or pair_manifest_digest is not None
     ):
         raise ValueError("verified artifact identities cannot be changed after verification")
+    next_archive_digest = (
+        record.archive_manifest_digest
+        if archive_manifest_digest is None
+        else archive_manifest_digest
+    )
+    if new_state is BuildState.REVOKED and archive_manifest_digest is not None:
+        raise ValueError("archive identity cannot change after publication")
     return BuildRecord(
         build_id=record.build_id,
         pair_id=record.pair_id,
@@ -326,6 +343,7 @@ def transition_build(
         failure_reason=failure_reason,
         artifacts=next_artifacts,
         pair_manifest_digest=next_pair_digest,
+        archive_manifest_digest=next_archive_digest,
     )
 
 
