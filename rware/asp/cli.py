@@ -35,10 +35,10 @@ def main(argv=None):
         )
         if args.output:
             destination = Path(args.output).expanduser()
-            with destination.open("x", encoding="utf-8", newline="\\n") as stream:
-                stream.write(payload + "\\n")
+            with destination.open("x", encoding="utf-8", newline="\n") as stream:
+                stream.write(payload + "\n")
         else:
-            sys.stdout.write(payload + "\\n")
+            sys.stdout.write(payload + "\n")
         return 0 if operation.status.value == "SUCCESS" else 2
     except (OSError, ValueError) as exc:
         print(f"asp-inventory: {exc}", file=sys.stderr)
