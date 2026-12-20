@@ -327,3 +327,6 @@ La matriz define los estados de soporte, el descriptor de plataforma, los requis
 
 La ejecución de pruebas en `ubuntu-latest` no demuestra compatibilidad con todas las distribuciones. Las derivadas, versiones y arquitecturas requieren validación independiente o una justificación explícita dentro de un perfil versionado. La falta de una capacidad obligatoria mantiene la clasificación en `UNKNOWN`; no autoriza a clasificar una unidad como `SECONDARY`.
 
+## 12. Ciclo de vida del perfil y drift
+
+Este perfil debe identificarse mediante una versión inmutable y asociarse a un baseline técnico del entorno observado. Los cambios de distribución, kernel, libc, init, cargador, sistemas de archivos, montajes, namespaces o capacidades de evidencia deben evaluarse según la política de desviaciones; no se permite conservar una clasificación secundaria utilizando evidencia obsoleta. Véase [Ciclo de vida de perfiles y control de desviaciones](../profile-lifecycle-and-drift.md).
