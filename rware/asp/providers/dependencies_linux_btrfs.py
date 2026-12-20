@@ -388,6 +388,10 @@ class LinuxBtrfsDependencyProvider:
                     or len(device_status) != fs_info["num_devices"]
                 ):
                     raise ValueError("Btrfs device count does not match filesystem metadata")
+                if any(not isinstance(item, dict) for item in device_status):
+                    raise ValueError("Btrfs device status contains an invalid record")
+                if any(not isinstance(item, dict) for item in device_records):
+                    raise ValueError("Btrfs device inventory contains an invalid record")
                 if any(
                     item.get("missing") is not False
                     or item.get("in_fs_metadata") is not True
@@ -396,8 +400,6 @@ class LinuxBtrfsDependencyProvider:
                     for item in device_status
                 ):
                     raise ValueError("Btrfs reports a missing, replacing, unregistered or seed device")
-                if any(not isinstance(item, dict) for item in device_records):
-                    raise ValueError("Btrfs device inventory contains an invalid record")
                 for item in device_records:
                     size = item.get("size_512_sectors")
                     if (
