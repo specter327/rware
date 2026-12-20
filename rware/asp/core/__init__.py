@@ -1,4 +1,8 @@
 """Platform-independent ASP core."""
+from .authorization import (
+    VolumeAuthorizationDecision, classify_volume_for_authorization,
+    entry_is_authorized_for_assurance,
+)
 from .archive import (
     ArchiveEntry, ArchiveEntryRole, ArchiveFileObservation, ArchiveManifest,
     validate_archive_inventory,
@@ -26,6 +30,8 @@ from .storage import (
 
 __all__ = [
     "classify_entry", "classify_volume", "normalize_storage_snapshot",
+    "VolumeAuthorizationDecision", "classify_volume_for_authorization",
+    "entry_is_authorized_for_assurance",
     "StorageNormalizationResult", "SCHEMA_VERSION", "document_to_json",
     "parse_document", "ArtifactManifest", "ArtifactRole", "BuildRecord",
     "BuildState", "BuildArtifactRecord", "ManifestSignatureEvidence", "PairArtifactReference", "PairManifest", "transition_build",
