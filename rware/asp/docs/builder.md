@@ -140,3 +140,7 @@ Las pruebas unitarias no ejecutarán una fabricación real ni accederán a crede
 - Tecnología del registro.
 - Reconciliación, respaldo y retención del archivo.
 - Flujo de aprobación y entrega al usuario.
+
+## 12. Control de compatibilidad antes de distribuir
+
+ASP-B debe comprobar la matriz de compatibilidad aprobada antes de fabricar y antes de declarar una pareja disponible. Debe verificar artefactos, versiones, `copy_id`, formatos, esquemas, contratos, perfiles, proveedores, dependencia criptográfica, entorno nativo, hashes y pruebas de recuperación. La fabricación debe abortar ante cualquier diferencia no aprobada. Véase [Contrato de compatibilidad entre versiones y componentes](version-compatibility.md).
