@@ -54,6 +54,7 @@ def test_canonical_encoding_rejects_floating_point_numbers(value):
         canonical_json_bytes({"value": value})
 
 
-def test_manifest_type_cannot_be_overridden_by_payload():
+@pytest.mark.parametrize("field", ["manifest_type", "canonicalization_profile"])
+def test_manifest_discriminators_cannot_be_overridden_by_payload(field):
     with pytest.raises(ValueError, match="reserved"):
-        canonical_manifest_bytes("ASP_X", {"manifest_type": "ASP_R"})
+        canonical_manifest_bytes("ASP_X", {field: "ASP_R"})
