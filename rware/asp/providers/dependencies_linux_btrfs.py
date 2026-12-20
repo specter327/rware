@@ -473,6 +473,7 @@ class LinuxBtrfsDependencyProvider:
                     "nodesize": fs_info.get("nodesize"),
                     "sectorsize": fs_info.get("sectorsize"),
                     "devices": [dict(item) for item in device_records],
+                    "device_status": [dict(item) for item in device_status],
                     "subvolume": {
                         **subvolume,
                         "mount_id": mount.mount_id,
@@ -592,6 +593,9 @@ class LinuxBtrfsDependencyProvider:
                     "filesystem_uuid": next(iter(fsids)),
                     "device_count": len(devices),
                     "devices": devices,
+                    "device_status": [
+                        dict(item) for item in records[0].get("device_status", ())
+                    ],
                     "device_ids": sorted(item["device_id"] for item in devices),
                     "mounted_subvolume_count": len(subvolumes),
                     "mounted_subvolumes": subvolumes,
