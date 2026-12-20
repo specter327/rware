@@ -62,14 +62,16 @@ class ArchiveManifest:
         _identifier(self.copy_id, "copy_id")
         if isinstance(self.asp_version, bool) or not isinstance(self.asp_version, int) or self.asp_version < 1:
             raise ValueError("asp_version must be a positive integer")
-        if not isinstance(self.entries, tuple) or len(self.entries) != 5:
-            raise ValueError("archive manifest must contain exactly five entries")
+        if not isinstance(self.entries, tuple):
+            raise ValueError("entries must be a tuple of ArchiveEntry values")
         if any(not isinstance(item, ArchiveEntry) for item in self.entries):
             raise ValueError("entries must contain ArchiveEntry values")
-        if len({item.path for item in self.entries}) != len(self.entries):
-            raise ValueError("archive entry paths must be unique")
         if {item.role for item in self.entries} != set(ArchiveEntryRole):
             raise ValueError("archive manifest must contain each required role exactly once")
+        if len(self.entries) != 5:
+            raise ValueError("archive manifest must contain exactly five entries")
+        if len({item.path for item in self.entries}) != len(self.entries):
+            raise ValueError("archive entry paths must be unique")
 
     def canonical_bytes(self) -> bytes:
         payload = {
