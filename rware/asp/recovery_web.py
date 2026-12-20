@@ -7,6 +7,7 @@ from html import escape
 from pathlib import Path
 from urllib.parse import parse_qs
 
+from .execution_parameters import ExecutionParametersInterface
 from .recovery_cli import _load_key_file, recover_directory
 
 
@@ -105,8 +106,14 @@ Confirmo explícitamente que deseo recuperar los archivos autenticados.</label>
         if not root.strip() or not key_file.strip():
             return PlainTextResponse("El directorio y el archivo de clave son obligatorios", status_code=400)
         try:
-            key = _load_key_file(key_file)
-            report = recover_directory(root, key=key, suffix=suffix)
+            parameters = ExecutionParametersInterface.recovery(
+                root=root, key_file=key_file, suffix=suffix, apply=False,
+            )
+            key = _load_key_file(parameters.key_file)
+            report = recover_directory(
+                parameters.root, key=key, suffix=parameters.suffix,
+                apply=parameters.apply,
+            )
             message = (
                 f"Vista previa completada\nInspeccionados: {report.scanned}\n"
                 f"Candidatos autenticados: {len(report.candidates)}\n"
@@ -138,9 +145,13 @@ Confirmo explícitamente que deseo recuperar los archivos autenticados.</label>
         if not root.strip() or not key_file.strip():
             return PlainTextResponse("El directorio y el archivo de clave son obligatorios", status_code=400)
         try:
-            key = _load_key_file(key_file)
+            parameters = ExecutionParametersInterface.recovery(
+                root=root, key_file=key_file, suffix=suffix, apply=True,
+            )
+            key = _load_key_file(parameters.key_file)
             report = recover_directory(
-                root, key=key, suffix=suffix, apply=True,
+                parameters.root, key=key, suffix=parameters.suffix,
+                apply=parameters.apply,
             )
             message = (
                 f"Recuperación finalizada\nInspeccionados: {report.scanned}\n"
