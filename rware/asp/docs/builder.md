@@ -107,7 +107,7 @@ ASP-B registra las transiciones de estado y el resultado de cada fabricación. E
 
 El registro no es una dependencia operativa de ASP-R: la recuperación de archivos previamente asegurados no debe requerir acceso al registro interno ni a ASP-B.
 
-La tecnología del registro —archivo estructurado o base de datos NoSQL— queda pendiente de decisión.
+El formato vigente es JSONL esquema 3. La integración de ASP-B debe utilizar `ProcessSafeJsonlBuildRegistry`: bloquea el diario mediante un archivo de lock del sistema operativo, recarga el historial bajo el bloqueo antes de cada operación y serializa escritores concurrentes de procesos distintos. El registro requiere un directorio privado controlado por el propietario. No es una base de datos distribuida ni un registro criptográficamente inviolable.
 
 ## 10. Pruebas de ASP-B
 
@@ -152,7 +152,7 @@ ASP-B debe generar y validar manifiestos individuales y de pareja, firmarlos, ve
 
 ## Registro privado y validación de compatibilidad
 
-La implementación inicial de `JsonlBuildRegistry` persiste el historial de fabricación en JSON Lines, valida las transiciones al cargarlo y aplica `fsync` por evento. Está limitada a un único proceso escritor y no debe considerarse un almacén inviolable ni un mecanismo de autenticación. El directorio y archivo deben permanecer bajo control exclusivo del propietario.
+La implementación base `JsonlBuildRegistry` persiste el historial de fabricación en JSON Lines y valida las transiciones al cargarlo. Para el flujo real de ASP-B debe utilizarse `ProcessSafeJsonlBuildRegistry`, que adquiere un bloqueo de archivo del sistema operativo y recarga el diario dentro de la sección crítica antes de leer o modificarlo. Cada evento se sincroniza con `fsync`. El mecanismo coordina procesos sobre sistemas de archivos locales compatibles; no es un lock distribuido ni aporta resistencia criptográfica frente a un administrador o atacante con capacidad de modificar el almacenamiento. El directorio y archivo deben permanecer bajo control exclusivo del propietario.
 
 ASP-B debe validar los manifiestos contra `CompatibilityContract` antes de permitir el estado `VERIFIED`. La futura firma digital y verificación de hashes de los binarios finales seguirán siendo requisitos previos a `READY`; los modelos actuales no simulan esas garantías.
 
@@ -270,3 +270,15 @@ ASP-R:
 - No requiere licencia de ASP-X ni el registro privado del fabricante.
 
 La implementación actual no equivale todavía a la especificación de selección de unidades: el alcance es un directorio explícito. No ejecutar contra unidades reales ni datos de producción hasta completar la matriz de perfiles y la validación operacional.
+
+## 22. Concurrencia del registro privado
+
+`ProcessSafeJsonlBuildRegistry` es la implementación destinada al coordinador ASP-B cuando pueden existir más de una instancia o proceso escritor:
+
+- Utiliza un archivo de bloqueo adyacente al diario; POSIX emplea `flock` y Windows emplea bloqueo de byte mediante `msvcrt.locking`.
+- Mantiene la exclusión mutua local por hilo y por proceso.
+- Recarga y valida el diario completo dentro del bloqueo antes de crear, transicionar, consultar o enumerar registros. Así, una instancia antigua no sobrescribe el estado que otra instancia ya persistió.
+- Rechaza archivos de bloqueo que sean enlaces simbólicos y exige que el directorio del registro no conceda acceso a grupo u otros usuarios en POSIX.
+- Mantiene el formato JSONL esquema 3 y la validación estricta de identidad, recibos, digests y transiciones.
+
+El archivo de bloqueo debe residir junto al registro en un directorio privado. El mecanismo no debe utilizarse sobre sistemas de archivos de red ni compartidos cuya semántica de bloqueo no esté garantizada. No detecta ni repara automáticamente una alteración maliciosa del diario; los errores de integridad detienen la carga. La política de backup, retención y protección criptográfica del historial continúa pendiente.
