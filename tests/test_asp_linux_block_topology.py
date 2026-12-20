@@ -445,3 +445,41 @@ def test_linux_block_topology_rejects_incomplete_btrfs_evidence():
 
     assert not result.complete
     assert any("BTRFS_TOPOLOGY_NOT_VERIFIED" in item for item in result.issues)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Linux sysfs symlink layout is platform-specific")
+def test_linux_block_topology_accepts_canonical_dev_block_symlink_targets(tmp_path):
+    sys_root = tmp_path / "sys"
+    devices = sys_root / "devices" / "block" / "sda"
+    devices.mkdir(parents=True)
+    (devices / "dev").write_text("8:1", encoding="ascii")
+    (devices / "size").write_text("204800", encoding="ascii")
+    (devices / "slaves").mkdir()
+    (devices / "holders").mkdir()
+    dev_block = sys_root / "dev" / "block"
+    dev_block.mkdir(parents=True)
+    (dev_block / "8:1").symlink_to("../../devices/block/sda")
+
+    volume = VolumeObservation(
+        volume_id="linux:8:1", native_identity="8:1",
+        identity_stability="SESSION_ONLY", access_points=("/mnt/data",),
+        filesystem_type="ext4", source="/dev/sda1", role="UNKNOWN",
+        inspection_status="PARTIAL", mount_ids=(9,), parent_mount_ids=(1,),
+        is_pseudo_filesystem=False,
+    )
+    mount = MountObservation(
+        mount_id=9, parent_id=1, major=8, minor=1, root="/",
+        mount_point="/mnt/data", mount_options=("rw",), optional_fields=(),
+        filesystem_type="ext4", source="/dev/sda1", super_options=("rw",),
+    )
+    snapshot = StorageSnapshot(
+        provider_id="asp.storage.fixture", platform="Linux",
+        architecture="x86_64", volumes=(volume,),
+        mount_observations=(mount,), complete=True,
+    )
+    result = LinuxBlockTopologyDependencyProvider(
+        sys_dev_block=str(dev_block),
+    ).assess(snapshot, RUN, PROFILE)
+
+    assert result.complete
+    assert not result.issues
