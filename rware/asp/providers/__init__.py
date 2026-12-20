@@ -1,5 +1,6 @@
 """ASP provider implementations."""
 from .base import InventoryProvider
+from .activity_linux import LinuxFileActivityProvider
 from .coordinator import (
     PlatformDependencyAssessment, PlatformDependencyCoordinator,
     ProviderAssessment, native_dependency_coordinator,
@@ -28,6 +29,7 @@ from .storage import (
 
 __all__ = [
     "InventoryProvider", "FixtureProvider", "StorageDiscoveryProvider",
+    "LinuxFileActivityProvider",
     "ProviderAssessment", "PlatformDependencyAssessment",
     "PlatformDependencyCoordinator", "native_dependency_coordinator",
     "StorageSnapshot", "VolumeObservation", "MountObservation",
