@@ -127,6 +127,8 @@ class LinuxBlockTopologyDependencyProvider:
                 raise OSError("invalid sysfs device identity")
             name = os.path.basename(node)
             partition = self._attribute(node, "partition")
+            if partition is not None and not partition.isdigit():
+                raise OSError("invalid sysfs partition number")
             size = self._attribute(node, "size", required=True)
             if not size.isdigit():
                 raise OSError("invalid sysfs block size")
@@ -146,7 +148,7 @@ class LinuxBlockTopologyDependencyProvider:
             }
             logical_size = self._attribute(node, "queue/logical_block_size")
             if logical_size is not None:
-                if not logical_size.isdigit():
+                if not logical_size.isdigit() or int(logical_size) <= 0:
                     raise OSError("invalid logical block size")
                 record["logical_block_size"] = int(logical_size)
             for attribute, relative in (
