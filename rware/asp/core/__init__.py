@@ -1,3 +1,4 @@
+from .archive import ArchiveEntry, ArchiveEntryRole, ArchiveManifest
 """Platform-independent ASP core."""
 from .classifier import classify_entry
 from .manifests import (
@@ -22,5 +23,5 @@ __all__ = [
     "validate_pair_manifests", "CompatibilityContract",
     "validate_pair_compatibility", "RecoveryCompatibility",
     "SecuredFileMetadata", "validate_file_metadata", "JsonlBuildRegistry",
-    "REGISTRY_SCHEMA_VERSION",
+    "REGISTRY_SCHEMA_VERSION", "ArchiveEntry", "ArchiveEntryRole", "ArchiveManifest",
 ]
