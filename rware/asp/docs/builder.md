@@ -2,9 +2,9 @@
 
 ## 1. Identidad y naturaleza
 
-ASP-B (ASP Builder) es la aplicación privada de fabricación de ASP. Es una herramienta interna reservada al propietario y se utiliza directamente desde su código fuente.
+ASP-B (ASP Builder) es la herramienta interna de fabricación de ASP, reservada operativamente al propietario y ejecutada desde el entorno de desarrollo.
 
-ASP-B no se compila, no se empaqueta como ejecutable distribuible y no forma parte de la pareja entregada al usuario. Su ejecución requiere el entorno de desarrollo y el intérprete/dependencias definidos para la herramienta. El código fuente de ASP-B permanece privado y no se entrega al usuario final.
+ASP-B no se compila, no se empaqueta como ejecutable distribuible y no forma parte de la pareja entregada al usuario. Su ejecución requiere el entorno de desarrollo y el intérprete/dependencias definidos para la herramienta. El código fuente de ASP-B no forma parte de la pareja distribuible. Su visibilidad sigue la configuración del repositorio rware y no debe suponerse privada si el repositorio es público.
 
 ASP-B no es ASP-X ni ASP-R y no participa en las operaciones de aseguramiento o recuperación de archivos del usuario.
 
@@ -17,7 +17,7 @@ La fabricación de los artefactos de destino debe cumplir el requisito de compil
 ## 3. Actor y control de acceso
 
 - El único actor autorizado para utilizar ASP-B es el propietario.
-- ASP-B y sus fuentes, configuración interna, herramientas auxiliares y registros no se distribuyen al usuario.
+- ASP-B, su configuración interna, herramientas auxiliares y registros no se distribuyen al usuario como parte de la pareja ASP-X/ASP-R. La visibilidad de sus fuentes sigue la configuración del repositorio.
 - Los procesos de fabricación deben ejecutarse con permisos mínimos suficientes.
 - ASP-B no debe incluir secretos de producción en el código fuente ni en los registros ordinarios.
 - La autorización de uso de ASP-B es independiente de las licencias que ASP-X valide durante su operación.
