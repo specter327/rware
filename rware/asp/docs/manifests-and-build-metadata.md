@@ -340,3 +340,13 @@ La transición a `VERIFIED` exige exactamente tres recibos cuyos identificadores
 El registro JSONL evoluciona a esquema 3 para conservar estos recibos. Los esquemas anteriores no se interpretan automáticamente como si contuvieran evidencia de firma.
 
 **Límite de implementación:** `ManifestSignatureEvidence` es un recibo estructurado; no verifica firmas criptográficas. El verificador privado de ASP-B debe validar realmente la firma, la clave pública contra la política de confianza, la canonicalización y la identidad del manifiesto antes de crear el recibo. La selección del algoritmo, canonicalización, formato de firma y gestión/rotación de claves sigue pendiente. Hasta que ese verificador exista y se pruebe, ningún artefacto debe considerarse distribuible en producción aunque el modelo permita representar el estado `READY`.
+
+
+
+## 19. Recibos de verificación de firma
+
+El registro de fabricación conserva tres recibos estructurales de verificación: manifiesto ASP-X, manifiesto ASP-R y manifiesto de pareja. Cada recibo vincula el identificador del manifiesto, su digest SHA-256, el algoritmo de firma declarado, el digest de la firma, el identificador de clave pública, la política de confianza y su versión, y la fecha de verificación.
+
+Los recibos deben corresponder exactamente a los digests de manifiesto conservados en los artefactos y en la pareja. No pueden agregarse antes de `VERIFIED`, cambiarse después ni tener una fecha posterior a la actualización del registro.
+
+El modelo de datos solo valida la estructura y coherencia de esos recibos; no implementa criptografía de firma ni convierte un recibo aportado por un llamador en prueba criptográfica autónoma. ASP-B debe realizar la verificación real con una clave pública confiable y una política aprobada antes de registrar los recibos. La elección definitiva de algoritmo, formato de firma, almacenamiento y rotación de claves sigue pendiente. El esquema del registro JSONL pasa a versión 3 para conservar estos recibos; no se reinterpretan registros anteriores como verificados.
