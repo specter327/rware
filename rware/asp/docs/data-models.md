@@ -458,3 +458,8 @@ El clasificador `classify_volume` exige evidencias de perfil explícitas, confir
 ## 14. Identidad y versión de los modelos
 
 Los modelos serializados y los metadatos de archivo deben declarar identificadores y versiones de esquema. Un consumidor no debe interpretar un esquema desconocido ni inferir compatibilidad por similitud estructural. La relación entre esquema, versión ASP, formato de archivo y pareja fabricada se rige por [Contrato de compatibilidad entre versiones y componentes](version-compatibility.md).
+
+
+## 15. Metadatos y manifiestos
+
+Los modelos de datos de fabricación deben representar identificadores de artefacto, pareja, copia y ejecución, así como versiones de esquema, hashes, firmas y estados de fabricación. Los metadatos de archivos asegurados deben estar autenticados por el formato criptográfico; no deben tratarse como evidencia confiable por sí solos. Véase [Manifiestos y metadatos de fabricación](manifests-and-build-metadata.md).
