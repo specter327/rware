@@ -512,12 +512,15 @@ class LinuxBtrfsDependencyProvider:
                 original = result["subvolume"]
                 if (
                     current_fs["fsid"] != result["fsid"]
-                    or current_fs["generation"] != result["filesystem_generation"]
                     or current_fs["num_devices"] != result["num_devices"]
-                    or current_subvolume["treeid"] != original["treeid"]
-                    or current_subvolume["uuid"] != original["uuid"]
-                    or current_subvolume != {
-                        key: original[key] for key in current_subvolume
+                    or current_fs["nodesize"] != result["nodesize"]
+                    or current_fs["sectorsize"] != result["sectorsize"]
+                    or {
+                        key: value for key, value in current_subvolume.items()
+                        if key != "generation"
+                    } != {
+                        key: value for key, value in original.items()
+                        if key not in {"generation", "mount_id", "mount_point", "mount_root"}
                     }
                     or (
                         tuple(sorted(
