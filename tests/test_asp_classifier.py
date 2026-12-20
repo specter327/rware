@@ -83,5 +83,5 @@ def test_conflicting_high_confidence_evidence_keeps_file_unknown():
         )
         classification, reasons = classify_entry(entry, contradictory)
         assert classification is EntryClassification.UNKNOWN
-        assert reasons == ("MATERIAL_EVIDENCE_MISSING",)
+        assert reasons == ("EVIDENCE_METADATA_CONFLICT",)
 
