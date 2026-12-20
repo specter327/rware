@@ -353,3 +353,10 @@ No lee contenido de keyfiles, no desbloquea ni monta dispositivos y no modifica 
 La enumeración NSS utiliza la interfaz del sistema y puede consultar backends remotos configurados. La presencia de un directorio bajo `/run/user` no demuestra por sí sola que exista una sesión activa. La presencia de SSSD, LDAP, winbind o NIS se considera una dependencia no resuelta; no se interpreta la falta de respuesta como ausencia de usuarios o dependencias. El proveedor no realiza autenticaciones ni modifica cuentas o configuración.
 
 La cobertura de módulos cargados, dependencias transitivas, políticas de grupos/privilegios, servicios activos, homes remotos y automontajes sigue incompleta. No emite evidencia de datos exclusivos ni permite clasificar SECONDARY.
+
+
+## 17. Evidencia parcial de almacenamiento remoto
+
+`LinuxRemoteStorageDependencyProvider` detecta montajes NFS/CIFS/SMB y otros filesystems de red, montajes `autofs`, referencias a mapas remotos en `/etc/auto.master` y algunas señales locales de dispositivos de bloque remotos mediante sysfs.
+
+El proveedor solo inspecciona mountinfo, sysfs y configuración local. No establece conexiones, consulta DNS/LDAP/NIS, resuelve mapas remotos ni activa dispositivos. Emite evidencia global inconclusa y nunca declara volúmenes `SECONDARY` ni `data_only`. La correlación completa de dispositivos iSCSI/NBD/RBD/FC, interfaces, namespaces de red y dependencias de servicios queda fuera del MVP. Véase [evidencia de almacenamiento remoto GNU/Linux](../dependency-evidence-linux-remote-storage.md).
