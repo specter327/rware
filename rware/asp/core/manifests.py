@@ -118,7 +118,10 @@ class ArtifactManifest:
     def canonical_bytes(self) -> bytes:
         return canonical_manifest_bytes(
             "ASP_ARTIFACT_MANIFEST",
-            {name: getattr(self, name) for name in self.__dataclass_fields__},
+            {
+                **{name: getattr(self, name) for name in self.__dataclass_fields__ if name != "artifacts"},
+                "artifacts": tuple(sorted(self.artifacts, key=lambda item: item.artifact_role.value)),
+            },
         )
 
     def manifest_sha256(self) -> str:
@@ -197,7 +200,10 @@ class PairManifest:
     def manifest_sha256(self) -> str:
         return manifest_sha256(
             "ASP_PAIR_MANIFEST",
-            {name: getattr(self, name) for name in self.__dataclass_fields__},
+            {
+                **{name: getattr(self, name) for name in self.__dataclass_fields__ if name != "artifacts"},
+                "artifacts": tuple(sorted(self.artifacts, key=lambda item: item.artifact_role.value)),
+            },
         )
 
 
