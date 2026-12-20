@@ -81,3 +81,10 @@ La firma del fabricante autentica manifiestos y hashes de artefactos, pero no su
 El registro JSONL inicial aplica permisos restrictivos en POSIX y evita rutas de archivo que sean enlaces simbólicos. Su alcance es de un único proceso escritor y no ofrece protección criptográfica contra manipulación deliberada. Debe almacenarse en un directorio privado, respaldarse y no exponerse al usuario.
 
 Los metadatos tipados no son confiables hasta que el formato de fscryptography los autentique junto con el contenido. La coincidencia estructural de `copy_id`, versión, formato y backend es necesaria, pero no suficiente para autorizar recuperación. La firma de manifiestos, la autenticación AEAD y la protección del registro son controles independientes.
+
+
+## Seguridad del proceso de fabricación privado
+
+El código fuente ASP-B, claves de firma, credenciales, configuración de entornos nativos y archivo maestro de copias no deben residir en el repositorio público ni en los paquetes de usuario. ASP-B consume contratos públicos versionados e identificados de forma exacta.
+
+La publicación de una pareja debe ser atómica y no-overwrite. Un fallo entre la publicación del archivo y la persistencia del estado debe bloquear la entrega y requerir reconciliación; nunca se resuelve suponiendo que el último paso se completó. La verificación de archivo debe cubrir ambos binarios y todos los manifiestos mediante un inventario determinista.
