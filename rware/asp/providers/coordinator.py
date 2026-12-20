@@ -195,6 +195,7 @@ def native_dependency_coordinator() -> PlatformDependencyCoordinator:
         from .dependencies_linux_operational import LinuxOperationalDependencyProvider
         from .dependencies_linux_remote_storage import LinuxRemoteStorageDependencyProvider
         from .dependencies_linux_overlay_storage import LinuxOverlayStorageDependencyProvider
+        from .dependencies_linux_btrfs import LinuxBtrfsDependencyProvider
 
         linux_storage_provider = LinuxStorageProvider()
         return PlatformDependencyCoordinator(
@@ -203,6 +204,9 @@ def native_dependency_coordinator() -> PlatformDependencyCoordinator:
                 LinuxSystemDependencyProvider(),
                 LinuxBootStorageDependencyProvider(),
                 LinuxOverlayStorageDependencyProvider(
+                    snapshot_reader=linux_storage_provider.discover,
+                ),
+                LinuxBtrfsDependencyProvider(
                     snapshot_reader=linux_storage_provider.discover,
                 ),
                 LinuxBlockTopologyDependencyProvider(),
