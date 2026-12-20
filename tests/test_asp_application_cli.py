@@ -64,3 +64,23 @@ def test_pyinstaller_specifications_match_the_pair_executables():
     assert 'name="aspr"' in r_spec
     assert 'entrypoint = project_root / "rware" / "asp" / "entrypoints" / "aspx.py"' in x_spec
     assert 'entrypoint = project_root / "rware" / "asp" / "entrypoints" / "aspr.py"' in r_spec
+
+
+def test_aspx_generates_private_recovery_key_without_overwriting(tmp_path, capsys):
+    import os
+    import stat
+    import fscryptography
+
+    key_file = tmp_path / "recovery.key"
+    assert aspx_main(["--generate-key-file", str(key_file)]) == 0
+    encoded = key_file.read_text(encoding="ascii").strip()
+    assert isinstance(encoded, str)
+    assert len(fscryptography.key.decode(encoded)) == 32
+    assert encoded not in capsys.readouterr().out
+    if os.name == "posix":
+        assert stat.S_IMODE(key_file.stat().st_mode) == 0o600
+
+    with pytest.raises(SystemExit) as result:
+        aspx_main(["--generate-key-file", str(key_file)])
+    assert result.value.code == 2
+    assert len(fscryptography.key.decode(key_file.read_text(encoding="ascii").strip())) == 32
