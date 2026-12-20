@@ -43,12 +43,12 @@ The provider does not read block sectors, filesystem contents, encryption
 keys, or remote services. It does not mount, unlock, activate, deactivate, or
 modify devices. Sysfs topology alone does not establish:
 
-- filesystem-internal structures, Btrfs subvolume relationships or overlay
-  lower/upper/work directory dependencies;
+- filesystem-internal structures, Btrfs/ZFS/bcachefs multi-device layouts,
+  Btrfs subvolume relationships or overlay lower/upper/work directory dependencies;
 - complete firmware, controller, bus, hypervisor or remote-service dependencies;
 - whether a volume contains only user data;
 - absence of operating-system, boot, authentication, service or user-profile
   dependencies.
 
-Unknown filesystem layers, unresolved loop backing files and missing sysfs correlations remain inconclusive.
+Unknown filesystem layers, Btrfs/ZFS/bcachefs topology, unresolved loop backing files and missing sysfs correlations remain inconclusive.
 No volume becomes `SECONDARY` from this provider alone.
