@@ -70,5 +70,7 @@ jobs:
             asp-test-results.xml
             ci-environment.txt
           if-no-files-found: warn
-      - name: Verify CLI entry point
-        run: python -m rware.asp --help
+      - name: Verify CLI entry points
+        run: |
+          python -m rware.asp --help
+          python -m rware.asp.builder.cli --help
