@@ -188,7 +188,7 @@ class BuildArtifactRecord:
         _identifier(self.artifact_id, "artifact_id")
         if not isinstance(self.artifact_role, ArtifactRole):
             raise ValueError("artifact_role must be an ArtifactRole")
-        _nonnegative_integer(self.artifact_size, "artifact_size")
+        _positive_integer(self.artifact_size, "artifact_size")
         _digest(self.digest_algorithm, self.artifact_digest)
         if self.manifest_digest is not None:
             _digest(self.digest_algorithm, self.manifest_digest)
@@ -251,6 +251,11 @@ class BuildRecord:
             BuildState.BUILT, BuildState.VERIFIED, BuildState.READY, BuildState.REVOKED,
         } and len(self.artifacts) != 2:
             raise ValueError("built and later states require both artifact records")
+        if self.state is BuildState.BUILT and (
+            self.pair_manifest_digest is not None
+            or any(item.manifest_digest is not None for item in self.artifacts)
+        ):
+            raise ValueError("BUILT state cannot contain verified manifest digests")
         if self.state in {BuildState.VERIFIED, BuildState.READY, BuildState.REVOKED}:
             if self.pair_manifest_digest is None:
                 raise ValueError("verified and later states require a pair manifest digest")
