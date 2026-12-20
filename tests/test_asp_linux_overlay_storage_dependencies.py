@@ -112,6 +112,11 @@ def test_overlay_provider_preserves_escaped_comma_and_colon_in_paths():
     assert parsed["lowerdir"] == (
         "/data/layer:blue", "/data/layer,green",
     )
+    upper = LinuxOverlayStorageDependencyProvider.parse_overlay_options((
+        "rw", "lowerdir=/data/lower", r"upperdir=/data/upper\\:blue",
+        "workdir=/data/work",
+    ))
+    assert upper["upperdir"] == ("/data/upper:blue",)
 
 
 def test_overlay_provider_rejects_unresolved_backing_path():
