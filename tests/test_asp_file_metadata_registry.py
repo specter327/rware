@@ -171,7 +171,7 @@ def test_registry_rejects_symlink_path(tmp_path):
 def test_registry_rejects_unknown_schema_version(tmp_path):
     path = tmp_path / "builds.jsonl"
     path.write_text(
-        '{"schema_version":99,"event":"CREATED","record":{}}\\n',
+        '{"schema_version":99,"event":"CREATED","record":{}}\n',
         encoding="utf-8",
     )
     with pytest.raises(ValueError, match="unsupported registry schema"):
