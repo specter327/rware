@@ -141,3 +141,10 @@ La pareja se prepara y verifica en staging privado. ASP-B debe generar un manifi
 La pareja se publica como un único directorio mediante una operación atómica no-overwrite dentro del mismo volumen. Si no puede garantizarse la publicación atómica, no se declara disponible. El registro de fabricación conserva el digest del manifiesto de archivo; la transición a `READY` requiere ese digest y una verificación posterior a la publicación.
 
 El registro JSONL utiliza esquema 3 para conservar la evidencia de archivo y los recibos de verificación de firmas. La modificación de esquema no autoriza a elevar registros anteriores a `READY` ni a asumir que archivos históricos están verificados.
+
+
+## Integración de ASP-B en rware
+
+La decisión vigente integra ASP-B dentro del repositorio `rware`, bajo `rware/asp/builder/`. Esta decisión reemplaza las frases anteriores que describían ASP-B como código que necesariamente reside en un repositorio privado separado. ASP-B sigue siendo una herramienta de fabricación del propietario y no forma parte de la pareja distribuible ASP-X/ASP-R, pero su ubicación de código fuente es el proyecto rware. La visibilidad efectiva del código depende de la visibilidad del repositorio; no debe suponerse confidencialidad si el repositorio es público.
+
+La primera implementación aporta primitivas de ejecución nativa, validación de objetivo, hash estable de artefactos, inventario físico del archivo y publicación atómica no-overwrite en Linux y Windows. Estas primitivas no constituyen por sí solas el flujo de fabricación completo. Las fases de empaquetado de aplicaciones ASP-X/ASP-R, firma y confianza, registro orquestado, reconciliación, reentrega y pruebas de fabricación nativa deben completarse antes de habilitar entregas reales.
