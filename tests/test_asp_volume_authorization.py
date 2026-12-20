@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import datetime, timezone
 
 from rware.asp.core.authorization import (
@@ -212,6 +213,7 @@ def test_entry_requires_eligible_classification_and_authorized_volume():
         observed_at=NOW,
     )
     assert not entry_is_authorized_for_assurance(wrong_volume, decision)
+    assert not entry_is_authorized_for_assurance(replace(entry, run_id="another-run"), decision)
 
 
 def test_required_provider_list_must_be_explicit_and_unique():
