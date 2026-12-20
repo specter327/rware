@@ -446,3 +446,26 @@ def test_aspr_cli_writes_persistent_json_report_without_modifying_files(tmp_path
     assert result == 2
     assert json.loads(report_file.read_text(encoding="utf-8")) == payload
     capsys.readouterr()
+
+
+
+def test_recovery_progress_callback_reports_verification_and_recovery(tmp_path):
+    encrypted = tmp_path / "progress.bin.fscrypt"
+    encrypted.write_bytes(b"ENC:progress")
+    events = []
+
+    report = recover_directory(
+        tmp_path,
+        key="test-base64-key",
+        apply=True,
+        manager_factory=key_manager,
+        progress_callback=lambda phase, done, total, path: events.append(
+            (phase, done, total, path)
+        ),
+    )
+
+    assert report.recovered == (tmp_path / "progress.bin",)
+    assert events == [
+        ("verify", 1, 1, encrypted),
+        ("recover", 1, 1, encrypted),
+    ]
