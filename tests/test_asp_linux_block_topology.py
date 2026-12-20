@@ -344,7 +344,7 @@ def test_linux_block_topology_delegates_btrfs_only_after_complete_member_assessm
     )
     btrfs_mount = MountObservation(
         mount_id=mount.mount_id, parent_id=mount.parent_id,
-        major=0, minor=50, root="/@", mount_point="/mnt/btrfs",
+        major=8, minor=1, root="/@", mount_point="/mnt/btrfs",
         mount_options=("rw",), optional_fields=(),
         filesystem_type="btrfs", source="/dev/sda1",
         super_options=("rw",),
