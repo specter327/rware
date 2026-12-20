@@ -8,6 +8,13 @@ from .publication import (
     ArchivePublicationError, create_archive_manifest, publish_archive, scan_archive,
 )
 from .pyinstaller import PyInstallerPairBuilder
+from .recovery import (
+    ArchiveVerificationError,
+    ReconciliationResult,
+    deliver_archived_copy,
+    reconcile_builds,
+    verify_archived_copy,
+)
 from .runtime import (
     ArtifactDigest, BuildTarget, CommandResult, NativeBuildError,
     NativeEnvironment, hash_build_artifact, run_native_command,
@@ -15,10 +22,12 @@ from .runtime import (
 from .signing import Ed25519ManifestSigner, Ed25519ManifestVerifier
 
 __all__ = [
-    "ArchivePublicationError", "ArtifactDigest", "BuildCoordinator",
+    "ArchivePublicationError", "ArchiveVerificationError", "ArtifactDigest", "BuildCoordinator",
     "BuildPipelineError", "BuildRequest", "BuildTarget", "CommandResult",
     "Ed25519ManifestSigner", "Ed25519ManifestVerifier", "ManifestSigner",
     "NativeBuildError", "NativeEnvironment", "NativePairBuilder",
-    "PyInstallerPairBuilder", "SignatureEnvelope", "create_archive_manifest",
+    "PyInstallerPairBuilder", "ReconciliationResult", "SignatureEnvelope",
+    "create_archive_manifest", "deliver_archived_copy", "reconcile_builds",
     "hash_build_artifact", "publish_archive", "run_native_command", "scan_archive",
+    "verify_archived_copy",
 ]
