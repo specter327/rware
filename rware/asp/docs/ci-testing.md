@@ -179,3 +179,7 @@ Las imágenes de CI deben fijarse a versiones concretas o digests reproducibles.
 ## 9. Conformidad y ciclo de vida de perfiles
 
 La CI debe probar perfiles versionados e inmutables, selección contra plataforma observada, canonicalización del baseline, desviaciones compatibles y bloqueantes, invalidación de caché, revalidación durante el recorrido, actualización sin cambios en caliente y rollback. Los fixtures deben cubrir cambios de topología y dependencias, además de perfiles no aprobados. Los criterios normativos se detallan en [Ciclo de vida de perfiles y control de desviaciones](profile-lifecycle-and-drift.md).
+
+## 10. Pruebas de compatibilidad entre versiones
+
+La CI debe probar parejas válidas e inválidas, `copy_id` y versiones discordantes, manifiestos alterados, esquemas desconocidos, contratos incompatibles, perfiles no aprobados, dependencia criptográfica incorrecta, recuperación histórica y recuperación sin licencia vigente. Los resultados de conformidad deben vincularse a la versión ASP y matriz exactas. Véase [Contrato de compatibilidad entre versiones y componentes](version-compatibility.md).
