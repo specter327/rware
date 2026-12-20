@@ -74,6 +74,7 @@ def test_local_inventory_correlates_to_platform_volume_without_inventing_entry_f
         "storage": type("Storage", (), {"volumes": (platform_volume,)})(),
         "authorization_decisions": (decision,),
         "evidences": (platform_evidence,),
+        "profile_id": "test",
     })()
 
     volume, correlated_entries, evidences, result = correlate_local_inventory(
@@ -90,6 +91,13 @@ def test_local_inventory_correlates_to_platform_volume_without_inventing_entry_f
     assert all(item.metadata.active is None for item in files)
     assert all(item.metadata.system_dependency is None for item in files)
     assert {item.evidence_id for item in evidences} >= {"platform-volume-evidence"}
+    entry_evidence = [item for item in evidences if item.subject_type == "ENTRY"]
+    assert any(item.code == "ENTRY_ACTIVITY_ASSESSED"
+               and item.outcome is EvidenceOutcome.INCONCLUSIVE
+               for item in entry_evidence)
+    assert any(item.code == "ENTRY_SYSTEM_DEPENDENCY_ASSESSED"
+               and item.outcome is EvidenceOutcome.INCONCLUSIVE
+               for item in entry_evidence)
     assert result.run_id == "platform-run"
     assert result.volume_ids == (platform_volume.volume_id,)
 
