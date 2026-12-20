@@ -57,7 +57,7 @@ def _sysfs_tree(tmp_path):
         (partition, "8:1", "204800"),
         (disk, "8:0", "409600"),
     ):
-        node.mkdir(parents=True)
+        node.mkdir(parents=True, exist_ok=True)
         (node / "dev").write_text(device_id, encoding="ascii")
         (node / "size").write_text(size, encoding="ascii")
         (node / "slaves").mkdir()
