@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from uuid import uuid4
 import os
+import posixpath
 import stat
 
 from ..core.models import EvidenceConfidence, EvidenceOutcome, EvidenceRecord, EvidenceSource
@@ -69,7 +70,7 @@ class LinuxRemoteStorageDependencyProvider:
             raise ValueError("observed_at must be timezone-aware")
 
     def _remote_block_hint(self, mount):
-        device_path = os.path.join(self.sysfs_device_root, mount.device_id, "device")
+        device_path = posixpath.join(self.sysfs_device_root, mount.device_id, "device")
         if not self._path_exists(device_path):
             return None
         try:
