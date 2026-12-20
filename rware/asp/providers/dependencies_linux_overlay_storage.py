@@ -99,6 +99,8 @@ class LinuxOverlayStorageDependencyProvider:
             raise ValueError("overlay lowerdir is missing")
         if bool(parsed["upperdir"]) != bool(parsed["workdir"]):
             raise ValueError("overlay upperdir and workdir must be specified together")
+        if len(parsed["upperdir"]) > 1 or len(parsed["workdir"]) > 1:
+            raise ValueError("overlay upperdir and workdir must each contain one path")
         for key, paths in parsed.items():
             decoded = []
             for path in paths:
