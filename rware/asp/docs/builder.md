@@ -248,4 +248,25 @@ El paquete `rware.asp.builder` incorpora ahora:
 
 El extra opcional `builder` instala PyInstaller y `cryptography`; las dependencias de fabricación no se añaden al runtime de ASP-X/ASP-R.
 
-**Límite actual:** el coordinador ya tiene un contrato de ejecución real, pero la pareja de aplicaciones ASP-X/ASP-R y sus dos archivos `.spec` todavía deben existir para producir binarios finales. La selección y aprobación de la matriz de compatibilidad por plataforma también debe configurarse con valores reales. No se habilita producción hasta validar los procedimientos nativos de Windows y GNU/Linux, el almacenamiento de claves del fabricante, los respaldos de claves, y las pruebas de interrupción y restauración en entornos desechables.
+**Estado actual:** existen los módulos CLI ASP-X y ASP-R, los entrypoints y las dos especificaciones PyInstaller. ASP-X permite generar una clave Base64 en un archivo nuevo con permisos POSIX 0600 y ejecutar el inventario de solo lectura; no cifra archivos porque el verificador de licencias, la identidad de copia embebida y el motor de clasificación operacional aún no están cerrados. ASP-R implementa recuperación autenticada sobre un directorio explícito: previsualiza por defecto, verifica cada archivo con fscryptography, requiere `--yes` para modificar, no sigue enlaces ni atraviesa límites de montaje y conserva el origen ante colisiones. La CLI no incorpora aún WebGUI ni descubrimiento de unidades completas.
+
+La dependencia de fscryptography está fijada al commit semántico `5717b1539cb9d7fb95878dd95ccd4a8ccc90ecd1`, que expone `Manager.file.status.verify_encrypted()` y `Manager.file.decrypt.replace()`. La recuperación no consulta licencia ni registro privado. Esta integración es una fase controlada, no una versión lista para distribución: requiere que el CI confirme Windows/GNU-Linux, Python 3.11–3.14, pruebas reales de round-trip y fabricación PyInstaller; además faltan licencia, metadatos autenticados de versión/copia, perfiles completos, WebGUI de ASP-R y pruebas de recuperación en discos virtuales desechables.
+
+
+## 21. Estado de las aplicaciones ASP-X y ASP-R
+
+Los puntos de entrada instalables son `aspx` y `aspr`. Las especificaciones `rware/asp/specs/aspx.spec` y `aspr.spec` usan rutas absolutas derivadas de `SPECPATH`, para que PyInstaller no resuelva los entrypoints respecto al directorio de especificaciones.
+
+ASP-X:
+- `--generate-key-file PATH` crea una clave Base64 nueva mediante fscryptography, en modo exclusivo y sin sobrescribir. En POSIX fija permisos 0600.
+- `--inventory-only --root DIRECTORY` conserva el inventario de solo lectura.
+- No ofrece una opción de cifrado de archivos hasta que exista un verificador de licencia de producción y una política de autorización/ clasificación validada.
+
+ASP-R:
+- `--recover-root DIRECTORY --key-file PATH` escanea recursivamente el directorio indicado y autentica candidatos con la clave proporcionada.
+- La ejecución normal es una previsualización. `--yes` autoriza la recuperación de los candidatos autenticados.
+- `--suffix` permite definir la convención de nombre; `--no-suffix` desactiva el cambio de sufijo.
+- Los destinos existentes nunca se sobrescriben. Los enlaces y puntos de reanálisis se omiten y los límites de montaje no se atraviesan.
+- No requiere licencia de ASP-X ni el registro privado del fabricante.
+
+La implementación actual no equivale todavía a la especificación de selección de unidades: el alcance es un directorio explícito. No ejecutar contra unidades reales ni datos de producción hasta completar la matriz de perfiles y la validación operacional.
