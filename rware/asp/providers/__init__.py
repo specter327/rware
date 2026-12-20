@@ -14,6 +14,7 @@ from .dependencies_linux_boot_storage import LinuxBootStorageDependencyProvider
 from .dependencies_linux_identity import LinuxIdentityDependencyProvider
 from .dependencies_linux_remote_storage import LinuxRemoteStorageDependencyProvider
 from .dependencies_linux_overlay_storage import LinuxOverlayStorageDependencyProvider
+from .dependencies_linux_btrfs import LinuxBtrfsDependencyProvider
 from .dependencies_windows import WindowsSystemDependencyProvider
 from .dependencies_windows_operational import WindowsOperationalDependencyProvider
 from .dependencies_windows_boot import WindowsBootDependencyProvider
@@ -36,7 +37,7 @@ __all__ = [
     "LinuxOperationalDependencyProvider", "LinuxBootStorageDependencyProvider",
     "LinuxBlockTopologyDependencyProvider",
     "LinuxIdentityDependencyProvider", "LinuxRemoteStorageDependencyProvider",
-    "LinuxOverlayStorageDependencyProvider",
+    "LinuxOverlayStorageDependencyProvider", "LinuxBtrfsDependencyProvider",
     "WindowsSystemDependencyProvider", "WindowsOperationalDependencyProvider",
     "WindowsBootDependencyProvider", "WindowsPartitionMetadataProvider",
     "WindowsUefiBootEntryProvider",
