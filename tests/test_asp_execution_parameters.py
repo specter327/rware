@@ -110,3 +110,32 @@ def test_inventory_rejects_recovery_options(tmp_path):
             root=tmp_path,
             apply=True,
         )
+
+
+
+def test_platform_inventory_parameters_are_asp_x_only(tmp_path):
+    parameters = ExecutionParametersInterface.platform_inventory(
+        output=tmp_path / "platform.json",
+    )
+
+    assert parameters.application == "aspx"
+    assert parameters.operation == "platform-inventory"
+    assert parameters.root is None
+    assert parameters.key_file is None
+    assert parameters.output == tmp_path / "platform.json"
+    assert parameters.apply is False
+
+
+def test_platform_inventory_rejects_root_and_recovery_options(tmp_path):
+    with pytest.raises(ValueError, match="does not accept root or key_file"):
+        ExecutionParametersInterface(
+            application="aspx",
+            operation="platform-inventory",
+            root=tmp_path,
+        )
+
+    with pytest.raises(ValueError, match="only ASP-X"):
+        ExecutionParametersInterface(
+            application="aspr",
+            operation="platform-inventory",
+        )
