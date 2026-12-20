@@ -62,7 +62,7 @@ def test_webgui_previews_then_recovers_real_authenticated_file(tmp_path):
 
     key = fscryptography.key.generate()
     key_file = tmp_path / "recovery.key"
-    key_file.write_text(key + "\\n", encoding="ascii")
+    key_file.write_text(key + "\n", encoding="ascii")
     if os.name == "posix":
         key_file.chmod(0o600)
 
