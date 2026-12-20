@@ -61,7 +61,7 @@ def test_nss_account_home_and_active_session_directory_are_correlated():
     home_evidence = next(item for item in result.evidences if item.subject_type == "VOLUME" and item.subject_id == "linux:8:2")
     assert "NSS_ACCOUNT_HOME" in home_evidence.details["dependency_kinds"]
     root_evidence = next(item for item in result.evidences if item.subject_type == "VOLUME" and item.subject_id == "linux:8:1")
-    assert "ACTIVE_USER_RUNTIME_DIRECTORY" in root_evidence.details["dependency_kinds"]
+    assert "USER_RUNTIME_DIRECTORY_PRESENT" in root_evidence.details["dependency_kinds"]
 
 
 def test_pam_includes_and_absolute_module_paths_are_followed():

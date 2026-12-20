@@ -348,8 +348,8 @@ No lee contenido de keyfiles, no desbloquea ni monta dispositivos y no modifica 
 
 ## 16. Evidencia parcial de identidad y autenticación implementada
 
-`LinuxIdentityDependencyProvider` analiza `nsswitch.conf`, la enumeración de cuentas NSS, configuraciones PAM y archivos asociados a SSSD, LDAP, nslcd, Kerberos, Samba, pam_mount y automount. Correlaciona homes, directorios runtime de sesiones, configuraciones y estado persistente local con el volumen observado que los contiene.
+`LinuxIdentityDependencyProvider` analiza `nsswitch.conf`, la enumeración de cuentas NSS, configuraciones PAM y archivos asociados a SSSD, LDAP, nslcd, Kerberos, Samba, pam_mount y automount. Correlaciona homes, directorios runtime de usuario visibles, configuraciones y estado persistente local con el volumen observado que los contiene.
 
-La enumeración NSS utiliza la interfaz del sistema y puede consultar backends remotos configurados. La presencia de SSSD, LDAP, winbind o NIS se considera una dependencia no resuelta; no se interpreta la falta de respuesta como ausencia de usuarios o dependencias. El proveedor no realiza autenticaciones ni modifica cuentas o configuración.
+La enumeración NSS utiliza la interfaz del sistema y puede consultar backends remotos configurados. La presencia de un directorio bajo `/run/user` no demuestra por sí sola que exista una sesión activa. La presencia de SSSD, LDAP, winbind o NIS se considera una dependencia no resuelta; no se interpreta la falta de respuesta como ausencia de usuarios o dependencias. El proveedor no realiza autenticaciones ni modifica cuentas o configuración.
 
 La cobertura de módulos cargados, dependencias transitivas, políticas de grupos/privilegios, servicios activos, homes remotos y automontajes sigue incompleta. No emite evidencia de datos exclusivos ni permite clasificar SECONDARY.

@@ -29,9 +29,6 @@ class LinuxIdentityDependencyProvider:
         "/etc/auto.master",
     )
     REMOTE_NSS_SOURCES = frozenset({"sss", "ldap", "winbind", "nis", "nisplus"})
-    IDENTITY_SERVICES = frozenset({
-        "sssd", "nslcd", "winbind", "rpcbind", "ypbind", "oddjobd",
-    })
     PATH_PATTERN = re.compile(r"(?<![A-Za-z0-9_%])(/[A-Za-z0-9_./@:+-]+)")
     PAM_INCLUDE_CONTROLS = frozenset({"include", "substack"})
 
@@ -273,7 +270,7 @@ class LinuxIdentityDependencyProvider:
             for path in entries:
                 if self._path_exists(path):
                     session_count += 1
-                    record_path(path, "ACTIVE_USER_RUNTIME_DIRECTORY")
+                    record_path(path, "USER_RUNTIME_DIRECTORY_PRESENT")
 
         # PAM configuration: follow only explicit include/substack files and record module paths.
         try:
@@ -411,7 +408,7 @@ class LinuxIdentityDependencyProvider:
             details={
                 "account_count": account_count,
                 "account_home_count": home_count,
-                "active_session_directory_count": session_count,
+                "user_runtime_directory_count": session_count,
                 "pam_configuration_count": pam_count,
                 "identity_configuration_count": config_count,
                 "nss_sources": {key: list(value) for key, value in sorted(nss_sources.items())},

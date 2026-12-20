@@ -345,8 +345,8 @@ Se incorpora `LinuxIdentityDependencyProvider` para inspeccionar fuentes de iden
 - Enumera cuentas mediante la interfaz NSS de Python y correlaciona sus directorios home con los montajes observados.
 - Inspecciona archivos PAM en `/etc/pam.d` y `/etc/pam.conf`, sigue inclusiones explícitas y registra módulos observados; las rutas absolutas de módulos se correlacionan con volúmenes.
 - Inspecciona configuración presente de SSSD, LDAP, nslcd, Kerberos, Samba, pam_mount y automount, además del estado persistente convencional de servicios de identidad.
-- Correlaciona directorios runtime de sesiones visibles bajo `/run/user`.
+- Registra directorios runtime de usuario visibles bajo `/run/user`; su presencia no se interpreta como prueba de una sesión activa.
 
-La enumeración NSS puede consultar los proveedores configurados y, si existen backends remotos, puede producir consultas de identidad a esos servicios. No realiza autenticaciones, no modifica cuentas ni políticas, no cambia configuración y no lee secretos. Las consultas remotas, dependencias transitivas, módulos PAM/NSS cargados, sesiones/procesos y homes automontados o redirigidos no quedan completamente resueltos.
+La enumeración NSS puede consultar los proveedores configurados y, si existen backends remotos, puede producir consultas de identidad a esos servicios. No realiza autenticaciones, no modifica cuentas ni políticas, no cambia configuración y no lee secretos. Las consultas remotas, dependencias transitivas, módulos PAM/NSS cargados, procesos/sesiones efectivamente activos y homes automontados o redirigidos no quedan completamente resueltos.
 
 Solo se emite evidencia positiva de dependencia primaria para rutas y recursos locales correlacionados inequívocamente con un volumen observado. La evaluación permanece siempre `complete=False`; no se emite evidencia negativa ni `data_only`, y ningún volumen puede clasificarse SECONDARY con este proveedor.
