@@ -48,7 +48,7 @@ def test_canonical_encoding_rejects_non_string_mapping_keys():
         canonical_json_bytes({1: "ambiguous"})
 
 
-@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
-def test_canonical_encoding_rejects_non_finite_numbers(value):
-    with pytest.raises(ValueError, match="non-finite"):
+@pytest.mark.parametrize("value", [1.25, float("nan"), float("inf"), float("-inf")])
+def test_canonical_encoding_rejects_floating_point_numbers(value):
+    with pytest.raises(TypeError, match="floating-point"):
         canonical_json_bytes({"value": value})
