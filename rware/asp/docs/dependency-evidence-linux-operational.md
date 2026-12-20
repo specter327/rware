@@ -310,3 +310,17 @@ La ampliación se considera conforme únicamente cuando:
 - El perfil de distribución y versión probado queda registrado.
 
 La primera implementación de `LinuxSystemDependencyProvider` sigue siendo una fase limitada de evidencia positiva. La especificación de este documento solo podrá marcarse como implementada por fases, con pruebas y resultados CI asociados a cada commit.
+
+
+## 14. Primera implementación operacional parcial
+
+Se añade `LinuxOperationalDependencyProvider` como fuente complementaria de evidencia positiva, sin modificar el alcance del proveedor inicial:
+
+- Inspecciona de solo lectura unidades systemd ubicadas bajo `/etc/systemd/system` y `/run/systemd/system`, incluyendo enlaces de unidades cuando pueden resolverse.
+- Limita el inventario a 4096 unidades y la lectura individual a 1 MiB.
+- Extrae referencias absolutas declaradas en claves de servicio y montaje como `ExecStart`, `EnvironmentFile`, `WorkingDirectory`, `RootDirectory`, `RequiresMountsFor` y directorios de estado.
+- Correlaciona archivos de swap activos enumerados en `/proc/swaps` con los montajes observados.
+- Emite `VOLUME_PRIMARY_DEPENDENCY_ASSESSED` únicamente para rutas que se resuelven a un volumen del snapshot.
+- Registra errores, rutas no resueltas y cobertura incompleta. No genera evidencia `data_only`, no confirma SECONDARY y nunca interpreta una consulta fallida como ausencia de dependencia.
+
+Limitaciones deliberadas: la configuración de una unidad no demuestra que el servicio esté activo; no se reconstruye el grafo transitivo de runtime, no se cubren OpenRC/SysV/runit, NSS/PAM, firmware/EFI, ni capas LUKS/LVM/RAID. El resultado permanece siempre `complete=False`. Esta implementación es una fase de evidencia positiva, no un perfil GNU/Linux completo ni una autorización de aseguramiento.
