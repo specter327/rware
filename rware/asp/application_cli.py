@@ -7,7 +7,7 @@ import sys
 from typing import Sequence
 
 from . import __version__
-from .core.serialization import document_to_json
+from .core.serialization import inventory_document_to_json
 from .execution_parameters import ExecutionParametersInterface
 from .providers.local import LocalReadOnlyProvider
 
@@ -23,7 +23,7 @@ def _generate_key_file(path: str | os.PathLike[str]) -> Path:
     key = generate()
     if not isinstance(key, str) or not key:
         raise RuntimeError("fscryptography returned an invalid key representation")
-    payload = key.encode("ascii") + b"\n"
+    payload = key.encode("ascii") + b"\\n"
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
     if hasattr(os, "O_NOFOLLOW"):
         flags |= os.O_NOFOLLOW
@@ -109,12 +109,16 @@ def run_executor_cli(
                     run_id=uuid.uuid4().hex,
                     profile_id="asp.native.platform.v1",
                 )
-                payload = document_to_json(
+                payload = inventory_document_to_json(
                     assessment.run_id,
+                    kind="PLATFORM",
+                    profile_id=assessment.profile_id,
+                    scope={"target": "HOST"},
+                    complete=assessment.complete,
                     platform_assessment=assessment,
-                ) + "\n"
+                ) + "\\n"
                 if parameters.output:
-                    with parameters.output.open("x", encoding="utf-8", newline="\n") as stream:
+                    with parameters.output.open("x", encoding="utf-8", newline="\\n") as stream:
                         stream.write(payload)
                 else:
                     sys.stdout.write(payload)
@@ -135,17 +139,21 @@ def run_executor_cli(
             parser.error(str(exc))
         provider = LocalReadOnlyProvider(parameters.root)
         volume, entries, evidence, operation = provider.scan()
-        payload = document_to_json(
+        payload = inventory_document_to_json(
             operation.run_id,
+            kind="DIRECTORY",
+            profile_id=provider.descriptor.profile_id,
+            scope={"root": str(provider.root)},
+            complete=operation.summary.complete,
             provider=provider.descriptor,
             volumes=(volume,),
             entries=entries,
             evidences=evidence,
             operations=(operation,),
-        ) + "\n"
+        ) + "\\n"
         if parameters.output:
             destination = parameters.output
-            with destination.open("x", encoding="utf-8", newline="\n") as stream:
+            with destination.open("x", encoding="utf-8", newline="\\n") as stream:
                 stream.write(payload)
         else:
             sys.stdout.write(payload)
