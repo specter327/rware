@@ -29,6 +29,7 @@ class LinuxIdentityDependencyProvider:
         "/etc/samba/smb.conf",
         "/etc/security/pam_mount.conf.xml",
         "/etc/auto.master",
+        "/etc/auto.master.d",
     )
     REMOTE_NSS_SOURCES = frozenset({"sss", "ldap", "winbind", "nis", "nisplus"})
     PATH_PATTERN = re.compile(r"(?<![A-Za-z0-9_%])(/[A-Za-z0-9_./@:+-]+)")
