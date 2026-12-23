@@ -112,7 +112,7 @@ def test_unit_discovery_scans_vendor_systemd_directory(tmp_path):
     assert "/usr/lib/systemd/system" in LinuxOperationalDependencyProvider.SYSTEMD_UNIT_ROOTS
     provider = LinuxOperationalDependencyProvider(unit_roots=(str(vendor_root),))
 
-    assert set(provider._discover_unit_files()) == {str(unit_path), str(shared_unit)}
+    assert set(provider._discover_unit_files()) == {str(unit_path), str(shared_unit), str(control_unit)}
 
 
 def test_unit_discovery_deduplicates_vendor_files_reached_through_multiple_roots(tmp_path):
@@ -224,6 +224,10 @@ def test_unit_discovery_scans_per_user_xdg_unit_directories(tmp_path):
     shared_root.mkdir(parents=True)
     shared_unit = shared_root / "shared.service"
     shared_unit.write_text("[Service]\nExecStart=/usr/bin/shared\n", encoding="utf-8")
+    control_root = home / ".config" / "systemd" / "user.control"
+    control_root.mkdir(parents=True)
+    control_unit = control_root / "override.conf"
+    control_unit.write_text("[Service]\nExecStart=/usr/bin/override\n", encoding="utf-8")
     provider = LinuxOperationalDependencyProvider(
         unit_roots=(),
         user_accounts_provider=lambda: ((1000, str(home)),),
@@ -233,9 +237,20 @@ def test_unit_discovery_scans_per_user_xdg_unit_directories(tmp_path):
     assert set(provider._discover_unit_files()) == {str(unit_path), str(shared_unit)}
 
 
-def test_unit_discovery_scans_per_user_runtime_unit_directory(tmp_path):
+@pytest.mark.parametrize(
+    "relative_root",
+    (
+        "systemd/user.control",
+        "systemd/transient",
+        "systemd/generator.early",
+        "systemd/user",
+        "systemd/generator",
+        "systemd/generator.late",
+    ),
+)
+def test_unit_discovery_scans_per_user_runtime_unit_directory(tmp_path, relative_root):
     home = tmp_path / "home" / "alice"
-    runtime_root = tmp_path / "run" / "user" / "1000" / "systemd" / "user"
+    runtime_root = tmp_path / "run" / "user" / "1000" / relative_root
     runtime_root.mkdir(parents=True)
     unit_path = runtime_root / "session.service"
     unit_path.write_text("[Service]\nExecStart=/usr/bin/session\n", encoding="utf-8")
@@ -290,3 +305,16 @@ def test_unit_discovery_reports_inaccessible_per_user_directory(tmp_path, monkey
     provider._discover_unit_files(issues)
 
     assert any(item.startswith("SYSTEMD_UNIT_DIRECTORY_UNAVAILABLE:HOME:1000") for item in issues)
+
+def test_global_systemd_search_roots_include_generated_and_transient_units():
+    roots = set(LinuxOperationalDependencyProvider.SYSTEMD_UNIT_ROOTS)
+
+    assert {
+        "/run/systemd/system.control",
+        "/run/systemd/transient",
+        "/run/systemd/generator.early",
+        "/run/systemd/generator",
+        "/run/systemd/generator.late",
+        "/etc/xdg/systemd/user",
+        "/usr/local/share/systemd/user",
+    } <= roots
