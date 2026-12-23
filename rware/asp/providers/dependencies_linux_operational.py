@@ -118,7 +118,16 @@ class LinuxOperationalDependencyProvider:
             def walk_error(error):
                 issues.append(f"SYSTEMD_UNIT_DIRECTORY_UNAVAILABLE:{label}:{type(error).__name__}")
             for directory, subdirectories, filenames in os.walk(root, followlinks=False, onerror=walk_error):
-                subdirectories[:] = sorted(name for name in subdirectories if not os.path.islink(os.path.join(directory, name)))
+                symlink_directories = [
+                    name for name in subdirectories
+                    if os.path.islink(os.path.join(directory, name))
+                ]
+                for name in symlink_directories:
+                    issues.append(f"SYSTEMD_UNIT_SYMLINK_DIRECTORY_SKIPPED:{label}")
+                subdirectories[:] = sorted(
+                    name for name in subdirectories
+                    if name not in symlink_directories
+                )
                 is_dropin_directory = os.path.basename(directory).endswith(".d")
                 for filename in sorted(filenames):
                     is_unit = filename.endswith(self.UNIT_SUFFIXES)
@@ -126,7 +135,10 @@ class LinuxOperationalDependencyProvider:
                     if not (is_unit or is_dropin):
                         continue
                     path = os.path.join(directory, filename)
-                    if os.path.islink(path) or not os.path.isfile(path):
+                    if os.path.islink(path):
+                        issues.append(f"SYSTEMD_UNIT_SYMLINK_FILE_SKIPPED:{label}")
+                        continue
+                    if not os.path.isfile(path):
                         continue
                     resolved = os.path.realpath(path)
                     if resolved in seen:
