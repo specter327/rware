@@ -21,6 +21,11 @@ class LinuxOperationalDependencyProvider:
         "/usr/local/lib/systemd/system",
         "/usr/lib/systemd/system",
         "/lib/systemd/system",
+        "/etc/systemd/user",
+        "/run/systemd/user",
+        "/usr/local/lib/systemd/user",
+        "/usr/lib/systemd/user",
+        "/lib/systemd/user",
     )
     UNIT_SUFFIXES = (".service", ".mount", ".automount", ".socket", ".target", ".path", ".timer", ".slice")
     UNIT_PATH_KEYS = {
@@ -228,13 +233,17 @@ class LinuxOperationalDependencyProvider:
                 "swap_file_count": len(swaps),
                 "primary_volume_count": len(dependencies),
                 "unassessed_categories": [
+                    "PER_USER_SYSTEMD_UNITS_IN_HOME_AND_RUNTIME_DIRECTORIES",
                     "NON_SYSTEMD_INIT_SYSTEMS", "TRANSITIVE_RUNTIME_SERVICE_DEPENDENCIES",
                     "NSS_PAM_AND_REMOTE_IDENTITY", "EFI_BOOT_ENTRY_AND_BOOTLOADER_CHAIN",
                     "LUKS_LVM_RAID_AND_FILESYSTEM_LAYER_CORRELATION",
                     "DATA_ONLY_VOLUME_VALIDATION",
                 ],
             },
-            limitations=tuple(issues) + ("operational GNU/Linux dependency coverage remains incomplete",),
+            limitations=tuple(issues) + (
+                "per-user systemd units outside the global unit roots are not enumerated",
+                "operational GNU/Linux dependency coverage remains incomplete",
+            ),
         ))
         return DependencyAssessmentResult(
             evidences=tuple(evidences), primary_volume_ids=tuple(sorted(dependencies)),
