@@ -272,6 +272,26 @@ class LinuxBlockTopologyDependencyProvider:
                 raise OSError("block slave device identities changed during inspection")
             if relation_device_ids(node, record["holders"], "holders") != record["holder_device_ids"]:
                 raise OSError("block holder device identities changed during inspection")
+        graph_by_device = {
+            item["device_id"]: item for item in visited.values()
+        }
+        visiting = set()
+        verified = set()
+
+        def verify_acyclic(device_id):
+            if device_id in visiting:
+                raise OSError("sysfs block slave graph contains a cycle")
+            if device_id in verified:
+                return
+            visiting.add(device_id)
+            for slave_device_id in graph_by_device[device_id]["slave_device_ids"]:
+                if slave_device_id in graph_by_device:
+                    verify_acyclic(slave_device_id)
+            visiting.remove(device_id)
+            verified.add(device_id)
+
+        for device_id in sorted(graph_by_device):
+            verify_acyclic(device_id)
         return tuple(sorted(visited.values(), key=lambda item: item["device_id"]))
 
     @staticmethod
@@ -696,6 +716,11 @@ class LinuxBlockTopologyDependencyProvider:
                         if len(backing_volume_ids) > 1:
                             issues.append(
                                 f"BLOCK_SLAVE_VOLUME_AMBIGUOUS:{volume.volume_id}:{slave_device_id}"
+                            )
+                            continue
+                        if not backing_volume_ids:
+                            issues.append(
+                                f"BLOCK_SLAVE_VOLUME_UNOBSERVED:{volume.volume_id}:{slave_device_id}"
                             )
                             continue
                         if len(backing_volume_ids) == 1 and backing_volume_ids[0] != volume.volume_id:
