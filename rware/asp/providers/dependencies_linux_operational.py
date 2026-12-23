@@ -75,7 +75,14 @@ class LinuxOperationalDependencyProvider:
         self._unit_roots = tuple(self.SYSTEMD_UNIT_ROOTS if unit_roots is None else unit_roots)
         self._custom_unit_files_provider = unit_files_provider
         self._unit_files_provider = unit_files_provider or self._discover_unit_files
-        self._user_accounts_provider = user_accounts_provider or self._system_user_accounts
+        if user_accounts_provider is not None:
+            self._user_accounts_provider = user_accounts_provider
+        elif unit_roots is None:
+            self._user_accounts_provider = self._system_user_accounts
+        else:
+            # Explicit roots are commonly used for isolated fixtures. Do not
+            # leak the host runner's NSS accounts/runtime units into them.
+            self._user_accounts_provider = lambda: ()
         self._user_runtime_root = user_runtime_root
         self._read_text = read_text or self._read_bounded_text
         self._realpath = realpath or os.path.realpath
