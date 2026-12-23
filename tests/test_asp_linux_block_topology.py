@@ -646,6 +646,9 @@ def test_linux_block_topology_correlates_device_mapper_slave_to_mounted_backing_
     (dm / "dm" / "uuid").write_text("LVM-test-vg-root", encoding="ascii")
     (dm / "dm" / "name").write_text("vg-root", encoding="ascii")
     (dm / "slaves" / "sda1").symlink_to(slave, target_is_directory=True)
+    dev_block = tmp_path / "sys" / "dev" / "block"
+    dev_block.mkdir(parents=True)
+    (dev_block / "253:0").symlink_to(dm, target_is_directory=True)
     snapshot = _snapshot()
     logical = VolumeObservation(
         volume_id="linux:253:0", native_identity="253:0",
@@ -682,5 +685,9 @@ def test_linux_block_topology_correlates_device_mapper_slave_to_mounted_backing_
         item for item in result.evidences
         if item.subject_id == "linux:253:0" and item.code == "VOLUME_BLOCK_TOPOLOGY_ASSESSED"
     )
-    assert logical_evidence.details["nodes"][0]["dm_uuid"] == "LVM-test-vg-root"
+    assert any(node["dm_uuid"] == "LVM-test-vg-root" for node in logical_evidence.details["nodes"])
+    assert not any(
+        item.subject_id == "linux:8:1" and item.code == "VOLUME_PRIMARY_DEPENDENCY_ASSESSED"
+        for item in result.evidences
+    ), "a block backing edge must not independently classify a volume as primary"
 
