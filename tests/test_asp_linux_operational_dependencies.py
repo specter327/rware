@@ -112,7 +112,7 @@ def test_unit_discovery_scans_vendor_systemd_directory(tmp_path):
     assert "/usr/lib/systemd/system" in LinuxOperationalDependencyProvider.SYSTEMD_UNIT_ROOTS
     provider = LinuxOperationalDependencyProvider(unit_roots=(str(vendor_root),))
 
-    assert provider._discover_unit_files() == (str(unit_path),)
+    assert set(provider._discover_unit_files()) == {str(unit_path), str(shared_unit)}
 
 
 def test_unit_discovery_deduplicates_vendor_files_reached_through_multiple_roots(tmp_path):
@@ -218,6 +218,10 @@ def test_unit_discovery_scans_per_user_xdg_unit_directories(tmp_path):
     user_root.mkdir(parents=True)
     unit_path = user_root / "custom.service"
     unit_path.write_text("[Service]\nExecStart=/usr/bin/custom\n", encoding="utf-8")
+    shared_root = home / ".local" / "share" / "systemd" / "user"
+    shared_root.mkdir(parents=True)
+    shared_unit = shared_root / "shared.service"
+    shared_unit.write_text("[Service]\nExecStart=/usr/bin/shared\n", encoding="utf-8")
     provider = LinuxOperationalDependencyProvider(
         unit_roots=(),
         user_accounts_provider=lambda: ((1000, str(home)),),
