@@ -52,7 +52,7 @@ def _load_key_file(path: str | os.PathLike[str]) -> str:
     return key
 
 
-def _discover_regular_files(root: Path) -> tuple[tuple[Path, ...], int]:
+def _discover_regular_files(root: Path) -> tuple[tuple[Path, ...], int, int]:
     try:
         root_info = root.lstat()
     except OSError as exc:
@@ -67,6 +67,7 @@ def _discover_regular_files(root: Path) -> tuple[tuple[Path, ...], int]:
     stack = [resolved]
     files: list[Path] = []
     boundaries = 0
+    skipped = 0
     visited: set[object] = set()
     while stack:
         directory = stack.pop()
@@ -89,6 +90,7 @@ def _discover_regular_files(root: Path) -> tuple[tuple[Path, ...], int]:
                 boundaries += 1
                 continue
             if stat.S_ISLNK(info.st_mode) or _is_reparse_point(info):
+                skipped += 1
                 continue
             if stat.S_ISDIR(info.st_mode):
                 boundary = os.name == "posix" and (
@@ -100,7 +102,9 @@ def _discover_regular_files(root: Path) -> tuple[tuple[Path, ...], int]:
                     stack.append(path)
             elif stat.S_ISREG(info.st_mode):
                 files.append(path)
-    return tuple(sorted(files, key=os.fspath)), boundaries
+            else:
+                skipped += 1
+    return tuple(sorted(files, key=os.fspath)), boundaries, skipped
 
 
 def assure_directory(
@@ -123,7 +127,7 @@ def assure_directory(
         raise AssuranceConfigurationError("suffix must be a non-empty string or None")
     if not isinstance(apply, bool):
         raise TypeError("apply must be bool")
-    files, boundaries = _discover_regular_files(Path(root).expanduser())
+    files, boundaries, skipped = _discover_regular_files(Path(root).expanduser())
     if manager_factory is None:
         from fscryptography import Manager
         manager_factory = Manager
@@ -132,7 +136,6 @@ def assure_directory(
     errors: list[tuple[Path, str]] = []
     assured: list[Path] = []
     already_assured = 0
-    skipped = 0
     try:
         manager_context = manager_factory(key=key, suffix=suffix)
     except Exception as exc:
