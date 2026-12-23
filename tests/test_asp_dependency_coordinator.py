@@ -280,6 +280,8 @@ def test_native_linux_coordinator_runs_btrfs_before_block_topology(monkeypatch):
     )
 
     assert "asp.dependencies.linux.btrfs" in provider_ids
-    assert provider_ids.index("asp.dependencies.linux.btrfs") < provider_ids.index(
-        "asp.dependencies.linux.block-topology"
-    )
+    block_topology_index = provider_ids.index("asp.dependencies.linux.block-topology")
+    assert provider_ids.index("asp.dependencies.linux.btrfs") < block_topology_index
+    assert provider_ids.index("asp.dependencies.linux.operational") < block_topology_index
+    assert provider_ids.index("asp.dependencies.linux.identity") < block_topology_index
+    assert provider_ids.index("asp.dependencies.linux.remote-storage") < block_topology_index
