@@ -517,6 +517,7 @@ class LinuxBlockTopologyDependencyProvider:
             else:
                 mounts_by_id[mount.mount_id] = mount
         covered_mount_ids = set()
+        emitted_block_backing_edges = set()
         for volume in snapshot.volumes:
             mapping_valid = True
             if len(set(volume.mount_ids)) != len(volume.mount_ids):
@@ -711,25 +712,45 @@ class LinuxBlockTopologyDependencyProvider:
                 for candidate in snapshot.volumes:
                     volume_ids_by_device.setdefault(candidate.native_identity, []).append(candidate.volume_id)
                 for node in graph:
+                    dependent_volume_ids = volume_ids_by_device.get(node["device_id"], ())
+                    if len(dependent_volume_ids) > 1:
+                        issues.append(
+                            f"BLOCK_SLAVE_DEPENDENT_VOLUME_AMBIGUOUS:{volume.volume_id}:{node['device_id']}"
+                        )
+                        continue
+                    dependent_volume_id = (
+                        dependent_volume_ids[0]
+                        if dependent_volume_ids else volume.volume_id
+                    )
                     for slave_device_id in node["slave_device_ids"]:
                         backing_volume_ids = volume_ids_by_device.get(slave_device_id, ())
                         if len(backing_volume_ids) > 1:
                             issues.append(
-                                f"BLOCK_SLAVE_VOLUME_AMBIGUOUS:{volume.volume_id}:{slave_device_id}"
+                                f"BLOCK_SLAVE_VOLUME_AMBIGUOUS:{dependent_volume_id}:{slave_device_id}"
                             )
                             continue
                         if not backing_volume_ids:
                             issues.append(
-                                f"BLOCK_SLAVE_VOLUME_UNOBSERVED:{volume.volume_id}:{slave_device_id}"
+                                f"BLOCK_SLAVE_VOLUME_UNOBSERVED:{dependent_volume_id}:{slave_device_id}"
                             )
                             continue
-                        if len(backing_volume_ids) == 1 and backing_volume_ids[0] != volume.volume_id:
-                            block_backing_relations.append({
-                                "dependent_device_id": node["device_id"],
-                                "backing_device_id": slave_device_id,
-                                "backing_volume_id": backing_volume_ids[0],
-                                "relation": "slaves",
-                            })
+                        backing_volume_id = backing_volume_ids[0]
+                        if backing_volume_id == dependent_volume_id:
+                            continue
+                        relation_key = (
+                            dependent_volume_id, backing_volume_id,
+                            node["device_id"], slave_device_id,
+                        )
+                        if relation_key in emitted_block_backing_edges:
+                            continue
+                        emitted_block_backing_edges.add(relation_key)
+                        block_backing_relations.append({
+                            "dependent_volume_id": dependent_volume_id,
+                            "dependent_device_id": node["device_id"],
+                            "backing_device_id": slave_device_id,
+                            "backing_volume_id": backing_volume_id,
+                            "relation": "slaves",
+                        })
             except (OSError, UnicodeError, TypeError, ValueError) as exc:
                 issues.append(f"BLOCK_TOPOLOGY_UNRESOLVED:{volume.volume_id}:{type(exc).__name__}")
                 evidences.append(EvidenceRecord(
@@ -753,7 +774,7 @@ class LinuxBlockTopologyDependencyProvider:
                     observed_at=observed_at, profile_id=profile_id,
                     details={
                         "dependency_kind": "SYSFS_BLOCK_SLAVE",
-                        "dependent_volume_id": volume.volume_id,
+                        "dependent_volume_id": relation["dependent_volume_id"],
                         "dependent_device_id": relation["dependent_device_id"],
                         "backing_device_id": relation["backing_device_id"],
                         "relation": relation["relation"],
