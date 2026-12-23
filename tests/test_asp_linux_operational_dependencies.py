@@ -230,7 +230,7 @@ def test_unit_discovery_scans_per_user_xdg_unit_directories(tmp_path):
         user_runtime_root=str(tmp_path / "run" / "user"),
     )
 
-    assert provider._discover_unit_files() == (str(unit_path),)
+    assert set(provider._discover_unit_files()) == {str(unit_path), str(shared_unit)}
 
 
 def test_unit_discovery_scans_per_user_runtime_unit_directory(tmp_path):
