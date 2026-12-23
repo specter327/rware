@@ -79,3 +79,30 @@ def test_cli_accepts_unit_selection_flags(monkeypatch):
         "skip_principal": True,
         "all_units": True,
     }
+
+
+def test_unit_assurance_keeps_successful_roots_when_one_root_fails(monkeypatch):
+    from rware.asp import assurance_cli
+
+    good = Path("/mvp-good-root")
+    bad = Path("/mvp-inaccessible-root")
+    monkeypatch.setattr(
+        assurance_cli, "discover_assurance_roots",
+        lambda **_: (good, bad),
+    )
+    successful = assurance_cli.AssuranceReport(
+        scanned=3, candidates=(), assured=(), already_assured=0,
+        skipped=0, errors=(), mount_boundaries=0,
+    )
+
+    def fake_assure(root, **kwargs):
+        if root == bad:
+            raise PermissionError("not readable")
+        return successful
+
+    monkeypatch.setattr(assurance_cli, "assure_directory", fake_assure)
+    report = assurance_cli.assure_units(key="base64", all_units=True)
+
+    assert report.scanned == 3
+    assert report.errors == ((bad, "PermissionError"),)
+    assert report.complete is False
