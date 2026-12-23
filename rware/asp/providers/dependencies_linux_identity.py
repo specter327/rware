@@ -117,7 +117,8 @@ class LinuxIdentityDependencyProvider:
 
     def _discover_config_files(self):
         found = []
-        for path in self.CONFIG_PATHS:
+        config_paths = tuple(dict.fromkeys((*self.CONFIG_PATHS, self.AUTOFS_MASTER_DROPIN_ROOT)))
+        for path in config_paths:
             if path in {"/etc/sssd/conf.d", self.AUTOFS_MASTER_DROPIN_ROOT}:
                 if not self._path_exists(path):
                     continue
