@@ -334,3 +334,13 @@ La CLI exige que la versión y el objetivo coincidan exactamente con el contrato
 La clave privada PEM debe ser un archivo regular, no un enlace simbólico y con permisos POSIX que excluyan grupo y otros usuarios. La CLI no acepta la clave por argumentos ni variables de entorno y nunca la imprime. El almacén de confianza se carga con el pin SHA-256 indicado explícitamente. El registro utiliza `ProcessSafeJsonlBuildRegistry`; el archivo final solo se informa si el coordinador alcanza `READY`.
 
 La salida es un resumen JSON con versión, identificadores, objetivo, ubicación archivada y digest del manifiesto. Ante error la CLI devuelve código distinto de cero y no presenta la ejecución como distribuible. Esta interfaz no sustituye la aprobación de la matriz de compatibilidad ni la validación física del entorno nativo.
+
+### Operación del archivo
+
+La CLI también expone las operaciones de ciclo de vida que ya proporciona el coordinador:
+
+- `asp-build verify --build-id ID`: vuelve a calcular el inventario y los hashes, valida los manifiestos canónicos y verifica las tres firmas contra el almacén de confianza fijado por SHA-256.
+- `asp-build deliver --build-id ID --destination RUTA`: verifica primero la pareja archivada, crea una copia exacta en staging, vuelve a verificarla y la publica sin sobrescritura.
+- `asp-build reconcile`: compara todos los registros persistidos con el archivo físico; completa una transición `VERIFIED` válida a `READY`, marca fabricaciones incompletas como `FAILED` y revoca registros `READY` cuyo archivo haya desaparecido o no supere la verificación.
+
+Los tres comandos requieren `--archive-root`, `--registry`, `--trust-store` y `--trust-store-sha256`. `verify` y `deliver` requieren además `--build-id`; `deliver` requiere `--destination`. Ninguna operación entrega una pareja que no supere la verificación criptográfica y de integridad.
