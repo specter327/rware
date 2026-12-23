@@ -527,7 +527,7 @@ def test_linux_block_topology_correlates_loop_backing_file_to_storage_volume(tmp
         ),
         MountObservation(
             mount_id=10, parent_id=1, major=8, minor=1, root="/",
-            mount_point="/var", mount_options=("rw",), optional_fields=(),
+            mount_point=str(tmp_path / "var"), mount_options=("rw",), optional_fields=(),
             filesystem_type="ext4", source="/dev/test", super_options=("rw",),
         ),
     )
