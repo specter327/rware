@@ -217,9 +217,9 @@ Cada pareja distribuible debe compartir versión ASP y `copy_id`. ASP-X solo ope
 
 ## Estado de implementación de las aplicaciones
 
-La implementación actual proporciona ASP-X para generación protegida de claves e inventario de solo lectura, y ASP-R para recuperación autenticada de archivos dentro de un directorio explícito. ASP-R utiliza el contrato semántico de fscryptography, verifica los streams criptográficamente y solo modifica archivos tras la opción explícita `--yes`. No sigue enlaces, no atraviesa límites de montaje y no sobrescribe destinos existentes.
+La implementación MVP actual proporciona ASP-X para generación protegida de claves, inventario de solo lectura y aseguramiento criptográfico real de archivos mediante fscryptography. ASP-X admite un directorio explícito o selección best-effort de unidades montadas; la unidad principal se incluye por defecto y las secundarias se añaden con `--all-units`. La previsualización es predeterminada y `--yes` aplica el cifrado. El informe refleja archivos procesados, candidatos, asegurados, omitidos, errores y límites.
 
-ASP-X todavía no cifra archivos: faltan la validación offline de licencia, la identidad de copia embebida y la evidencia operacional necesaria para clasificar con seguridad los archivos elegibles. ASP-R incorpora descubrimiento de volúmenes, selección multiunidad por CLI y WebGUI local; la transmisión de progreso en vivo y la cancelación siguen pendientes. Estos límites son deliberados y no deben interpretarse como cumplimiento de todos los criterios de aceptación de ASP v1.
+ASP-R proporciona recuperación autenticada de archivos mediante CLI y WebGUI local, con descubrimiento y selección multiunidad explícita. ASP-R verifica los streams criptográficamente y solo modifica archivos tras confirmación explícita. No sigue enlaces, no atraviesa límites de montaje no seleccionados y no sobrescribe destinos existentes. La recuperación no depende de licencia ASP-X ni del registro privado del fabricante. La transmisión de progreso en vivo y la cancelación de WebGUI siguen pendientes. Estas capacidades conforman el MVP implementado, pero no implican el cumplimiento automático de todos los criterios de aceptación del producto ASP v1.
 
 
 ## Estado de implementación — ASP-R WebGUI
