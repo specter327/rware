@@ -2,6 +2,12 @@ import os
 
 import pytest
 
+from datetime import datetime, timezone
+from uuid import uuid4
+
+from rware.asp.core.models import (
+    EvidenceConfidence, EvidenceOutcome, EvidenceRecord, EvidenceSource,
+)
 from rware.asp.providers.dependencies_linux_block_topology import (
     LinuxBlockTopologyDependencyProvider,
 )
@@ -560,3 +566,39 @@ def test_linux_block_topology_correlates_loop_backing_file_to_storage_volume(tmp
         "backing_volume_id": "linux:8:1",
         "mount_ids": [10],
     }]
+
+    assert not any(
+        item.code == "VOLUME_PRIMARY_DEPENDENCY_ASSESSED"
+        and item.subject_id == "linux:8:1"
+        for item in result.evidences
+    )
+
+    primary = EvidenceRecord(
+        run_id=RUN, evidence_id=uuid4().hex,
+        subject_type="VOLUME", subject_id="linux:7:0",
+        code="VOLUME_PRIMARY_DEPENDENCY_ASSESSED",
+        outcome=EvidenceOutcome.CONFIRMED,
+        confidence=EvidenceConfidence.HIGH,
+        source=EvidenceSource(
+            provider_id="asp.dependencies.fixture", provider_version="1",
+            contract_version="1", capability_id="system.dependencies",
+            mechanism_id="fixture",
+        ),
+        observed_at=datetime(2026, 12, 22, tzinfo=timezone.utc),
+        profile_id=PROFILE,
+        details={"primary_dependency": True, "dependency_kinds": ["ACTIVE_ROOT_FILESYSTEM"]},
+    )
+    propagated = LinuxBlockTopologyDependencyProvider(
+        sys_dev_block=str(devices),
+    ).assess(
+        snapshot, RUN, PROFILE, overlay_evidences=(primary,),
+    )
+    backing_primary = next(
+        item for item in propagated.evidences
+        if item.code == "VOLUME_PRIMARY_DEPENDENCY_ASSESSED"
+        and item.subject_id == "linux:8:1"
+    )
+    assert backing_primary.outcome is EvidenceOutcome.CONFIRMED
+    assert backing_primary.confidence is EvidenceConfidence.HIGH
+    assert backing_primary.details["primary_dependency"] is True
+    assert backing_primary.details["dependency_kind"] == "INDIRECT_LOOP_BACKING_FILE"

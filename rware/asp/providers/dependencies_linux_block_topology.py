@@ -720,6 +720,73 @@ class LinuxBlockTopologyDependencyProvider:
                 ),
             ))
 
+        # Propagate an already-confirmed primary dependency through loop
+        # backing files. A storage edge alone never establishes primary status.
+        known_volume_ids = {item.volume_id for item in snapshot.volumes}
+        primary_volume_ids = set()
+        for item in tuple(overlay_evidences) + tuple(btrfs_evidences):
+            if (
+                item.run_id == run_id
+                and item.profile_id == profile_id
+                and item.subject_type == "VOLUME"
+                and item.subject_id in known_volume_ids
+                and item.code == "VOLUME_PRIMARY_DEPENDENCY_ASSESSED"
+                and item.outcome is EvidenceOutcome.CONFIRMED
+                and item.confidence is EvidenceConfidence.HIGH
+                and item.details.get("primary_dependency") is True
+            ):
+                primary_volume_ids.add(item.subject_id)
+
+        backing_edges = {}
+        for item in evidences:
+            if (
+                item.run_id != run_id
+                or item.profile_id != profile_id
+                or item.subject_type != "VOLUME"
+                or item.code != "VOLUME_STORAGE_BACKING_DEPENDENCY_ASSESSED"
+                or item.outcome is not EvidenceOutcome.CONFIRMED
+                or item.confidence is not EvidenceConfidence.HIGH
+                or item.details.get("dependency_kind") != "LOOP_BACKING_FILE"
+                or item.subject_id not in known_volume_ids
+            ):
+                continue
+            dependent_id = item.details.get("dependent_volume_id")
+            if dependent_id in known_volume_ids and dependent_id != item.subject_id:
+                backing_edges.setdefault(dependent_id, []).append(item)
+
+        pending_primary = list(sorted(primary_volume_ids))
+        propagated_volume_ids = set()
+        while pending_primary:
+            dependent_id = pending_primary.pop(0)
+            for edge in backing_edges.get(dependent_id, ()):
+                backing_id = edge.subject_id
+                if backing_id in primary_volume_ids:
+                    continue
+                primary_volume_ids.add(backing_id)
+                if backing_id in propagated_volume_ids:
+                    continue
+                propagated_volume_ids.add(backing_id)
+                evidences.append(EvidenceRecord(
+                    run_id=run_id, evidence_id=uuid4().hex,
+                    subject_type="VOLUME", subject_id=backing_id,
+                    code="VOLUME_PRIMARY_DEPENDENCY_ASSESSED",
+                    outcome=EvidenceOutcome.CONFIRMED,
+                    confidence=EvidenceConfidence.HIGH, source=source,
+                    observed_at=observed_at, profile_id=profile_id,
+                    details={
+                        "primary_dependency": True,
+                        "dependency_kinds": ["INDIRECT_LOOP_BACKING_FILE"],
+                        "dependency_kind": "INDIRECT_LOOP_BACKING_FILE",
+                        "dependent_volume_id": dependent_id,
+                        "backing_dependency_evidence_id": edge.evidence_id,
+                    },
+                    limitations=(
+                        "primary dependency is propagated only from confirmed high-confidence evidence in this assessment",
+                        "loop backing-file correlation is limited to the current mount namespace",
+                    ),
+                ))
+                pending_primary.append(backing_id)
+
         if covered_mount_ids != set(mounts_by_id):
             issues.append("MOUNT_OBSERVATIONS_NOT_FULLY_ASSOCIATED_WITH_VOLUMES")
         assessed_volume_ids = [
