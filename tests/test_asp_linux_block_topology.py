@@ -1065,3 +1065,114 @@ def test_linux_block_topology_detects_slave_identity_change_during_verification(
         and item.details.get("dependent_volume_id") == "linux:253:0"
         for item in result.evidences
     ), "a changing slave identity must not be accepted as a verified dependency"
+
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Linux sysfs device IDs use colon path components")
+def test_linux_block_topology_rejects_unobserved_slave_volume(tmp_path):
+    sys_root = tmp_path / "sys"
+    devices = sys_root / "devices"
+    logical = devices / "virtual" / "block" / "dm-0"
+    backing = devices / "block" / "sda1"
+    for node, device_id, size in (
+        (logical, "253:0", "409600"),
+        (backing, "8:1", "204800"),
+    ):
+        node.mkdir(parents=True, exist_ok=True)
+        (node / "dev").write_text(device_id, encoding="ascii")
+        (node / "size").write_text(size, encoding="ascii")
+        (node / "slaves").mkdir()
+        (node / "holders").mkdir()
+    (logical / "slaves" / "sda1").symlink_to(backing, target_is_directory=True)
+    dev_block = sys_root / "dev" / "block"
+    dev_block.mkdir(parents=True)
+    (dev_block / "253:0").symlink_to(logical, target_is_directory=True)
+    (dev_block / "8:1").symlink_to(backing, target_is_directory=True)
+
+    base = _snapshot()
+    logical_volume = VolumeObservation(
+        volume_id="linux:253:0", native_identity="253:0",
+        identity_stability="SESSION_ONLY", access_points=("/logical",),
+        filesystem_type="ext4", source="/dev/mapper/vg-root", role="UNKNOWN",
+        inspection_status="PARTIAL", mount_ids=(8,), parent_mount_ids=(1,),
+        is_pseudo_filesystem=False,
+    )
+    logical_mount = MountObservation(
+        mount_id=8, parent_id=1, major=253, minor=0, root="/",
+        mount_point="/logical", mount_options=("rw",), optional_fields=(),
+        filesystem_type="ext4", source="/dev/mapper/vg-root",
+        super_options=("rw",),
+    )
+    snapshot = StorageSnapshot(
+        provider_id=base.provider_id, platform=base.platform,
+        architecture=base.architecture,
+        volumes=(logical_volume,),
+        mount_observations=(logical_mount,), complete=True,
+    )
+    result = LinuxBlockTopologyDependencyProvider(sys_dev_block=str(dev_block)).assess(
+        snapshot, RUN, PROFILE,
+    )
+    assert not result.complete
+    assert "BLOCK_SLAVE_VOLUME_UNOBSERVED:linux:253:0:8:1" in result.issues
+    assert not any(
+        item.code == "VOLUME_STORAGE_BACKING_DEPENDENCY_ASSESSED"
+        for item in result.evidences
+    )
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Linux sysfs device IDs use colon path components")
+def test_linux_block_topology_rejects_cyclic_slave_graph(tmp_path):
+    sys_root = tmp_path / "sys"
+    devices = sys_root / "devices"
+    logical = devices / "virtual" / "block" / "dm-0"
+    backing = devices / "block" / "sda1"
+    for node, device_id, size in (
+        (logical, "253:0", "409600"),
+        (backing, "8:1", "204800"),
+    ):
+        node.mkdir(parents=True, exist_ok=True)
+        (node / "dev").write_text(device_id, encoding="ascii")
+        (node / "size").write_text(size, encoding="ascii")
+        (node / "slaves").mkdir()
+        (node / "holders").mkdir()
+    (logical / "slaves" / "sda1").symlink_to(backing, target_is_directory=True)
+    (backing / "slaves" / "dm-0").symlink_to(logical, target_is_directory=True)
+    dev_block = sys_root / "dev" / "block"
+    dev_block.mkdir(parents=True)
+    (dev_block / "253:0").symlink_to(logical, target_is_directory=True)
+    (dev_block / "8:1").symlink_to(backing, target_is_directory=True)
+
+    base = _snapshot()
+    logical_volume = VolumeObservation(
+        volume_id="linux:253:0", native_identity="253:0",
+        identity_stability="SESSION_ONLY", access_points=("/logical",),
+        filesystem_type="ext4", source="/dev/mapper/vg-root", role="UNKNOWN",
+        inspection_status="PARTIAL", mount_ids=(8,), parent_mount_ids=(1,),
+        is_pseudo_filesystem=False,
+    )
+    logical_mount = MountObservation(
+        mount_id=8, parent_id=1, major=253, minor=0, root="/",
+        mount_point="/logical", mount_options=("rw",), optional_fields=(),
+        filesystem_type="ext4", source="/dev/mapper/vg-root",
+        super_options=("rw",),
+    )
+    snapshot = StorageSnapshot(
+        provider_id=base.provider_id, platform=base.platform,
+        architecture=base.architecture,
+        volumes=base.volumes + (logical_volume,),
+        mount_observations=base.mount_observations + (logical_mount,),
+        complete=True,
+    )
+    result = LinuxBlockTopologyDependencyProvider(sys_dev_block=str(dev_block)).assess(
+        snapshot, RUN, PROFILE,
+    )
+    assert not result.complete
+    assert any(
+        issue.startswith("BLOCK_TOPOLOGY_UNRESOLVED:")
+        for issue in result.issues
+    )
+    assert not any(
+        item.code == "VOLUME_STORAGE_BACKING_DEPENDENCY_ASSESSED"
+        and item.details.get("dependent_volume_id") == "linux:253:0"
+        for item in result.evidences
+    )
