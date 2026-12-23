@@ -262,6 +262,17 @@ ASP-X:
 - `--inventory-only --root DIRECTORY` conserva el inventario de solo lectura.
 - `--assure-root DIRECTORY --key-file PATH` descubre archivos regulares bajo un directorio explícito, verifica cuáles ya están asegurados y presenta una previsualización por defecto. `--yes` ejecuta el aseguramiento mediante `fscryptography` y `--suffix` controla el sufijo. Esta capacidad está habilitada antes de PyArmor/licenciamiento por autorización del propietario; no valida licencia. No autoriza por sí misma unidades nativas ni sustituye la clasificación de volúmenes. No usarla sobre la unidad del sistema ni sobre datos de producción sin validar previamente el alcance.
 
+Ejemplo de uso sobre un directorio de pruebas:
+
+```bash
+aspx --assure-root ./asp-test-data --key-file ./recovery.key
+aspx --assure-root ./asp-test-data --key-file ./recovery.key --yes
+aspr --recover-root ./asp-test-data --key-file ./recovery.key
+aspr --recover-root ./asp-test-data --key-file ./recovery.key --yes
+```
+
+La primera ejecución de ASP-X solo previsualiza; la segunda transforma. ASP-R sigue el mismo patrón de previsualización y confirmación.
+
 ASP-R:
 - `--recover-root DIRECTORY --key-file PATH` escanea recursivamente el directorio indicado y autentica candidatos con la clave proporcionada.
 - La ejecución normal es una previsualización. `--yes` autoriza la recuperación de los candidatos autenticados.
