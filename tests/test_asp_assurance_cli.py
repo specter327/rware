@@ -110,7 +110,7 @@ def test_aspx_cli_exposes_assurance_mode_with_preview_default(tmp_path, monkeypa
     root = tmp_path / "data"
     root.mkdir()
     key_file = tmp_path / "recovery.key"
-    key_file.write_text("valid-base64-key\\n", encoding="ascii")
+    key_file.write_text("valid-base64-key\n", encoding="ascii")
     if os.name == "posix":
         key_file.chmod(0o600)
 
