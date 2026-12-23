@@ -6,7 +6,7 @@ import shutil
 import subprocess
 import tempfile
 
-from fscryptography import Manager
+import json
 
 
 def run(executable: str, *arguments: str) -> subprocess.CompletedProcess[str]:
@@ -53,10 +53,30 @@ def main() -> int:
         source = recovery_root / "distribution-fixture.bin"
         original = bytes(range(256)) * 128 + b"ASP distribution installation test"
         source.write_bytes(original)
-        with Manager(key=key, suffix="fscrypt") as manager:
-            encrypted = Path(manager.file.encrypt.replace(source))
+
+        preview = run(
+            aspx,
+            "--assure-root", str(recovery_root),
+            "--key-file", str(key_file),
+        )
+        preview_report = json.loads(preview.stdout)
+        if preview_report["applied"] is not False or preview_report["totals"]["candidates"] != 1:
+            raise AssertionError("installed ASP-X preview did not identify the plaintext fixture")
+        if source.read_bytes() != original or Path(str(source) + ".fscrypt").exists():
+            raise AssertionError("installed ASP-X preview modified the fixture")
+
+        assurance = run(
+            aspx,
+            "--assure-root", str(recovery_root),
+            "--key-file", str(key_file),
+            "--yes",
+        )
+        assurance_report = json.loads(assurance.stdout)
+        encrypted = recovery_root / "distribution-fixture.bin.fscrypt"
+        if assurance_report["applied"] is not True or assurance_report["totals"]["assured"] != 1:
+            raise AssertionError("installed ASP-X did not assure the fixture")
         if not encrypted.is_file() or source.exists():
-            raise AssertionError("cryptographic fixture encryption failed")
+            raise AssertionError("installed ASP-X did not encrypt the fixture")
 
         preview = run(
             aspr,
@@ -81,7 +101,7 @@ def main() -> int:
         if encrypted.exists():
             raise AssertionError("encrypted intermediate file remains after recovery")
 
-    print("Installed wheel: ASP-X key generation OK")
+    print("Installed wheel: ASP-X key generation and assurance preview/apply OK")
     print("Installed wheel: ASP-R authenticated recovery round-trip OK")
     print("Installed console entry points: aspx, aspr")
     return 0
