@@ -275,7 +275,7 @@ def run_assurance_cli(root, key_file, *, suffix="fscrypt", apply=False, skip_pri
         "application": "aspx",
         "mode": "assurance",
         "applied": apply,\n        "scope": {\n            "selection": "mounted-units" if root is None else "explicit-directory",\n            "principal_included": root is None and not skip_principal,\n            "secondary_included": root is None and all_units,\n        },
-        "complete": report.complete,
+        "complete": report.complete,\n        "status": "SUCCESS" if report.complete else "PARTIAL",
         "totals": {
             "scanned": report.scanned,
             "candidates": len(report.candidates),
@@ -289,4 +289,4 @@ def run_assurance_cli(root, key_file, *, suffix="fscrypt", apply=False, skip_pri
         "errors": [{"path": str(path), "reason": reason} for path, reason in report.errors],
     }
     sys.stdout.write(json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
-    return 0 if report.complete else 2
+    # Partial discovery/processing is represented in the JSON report. It is not\n    # a fatal CLI failure once the requested best-effort run has completed.\n    return 0
