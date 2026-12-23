@@ -16,20 +16,44 @@ class LinuxOperationalDependencyProvider:
 
     provider_id = "asp.dependencies.linux.operational"
     SYSTEMD_UNIT_ROOTS = (
+        "/etc/systemd/system.control",
+        "/run/systemd/system.control",
+        "/run/systemd/transient",
+        "/run/systemd/generator.early",
         "/etc/systemd/system",
         "/run/systemd/system",
+        "/run/systemd/generator",
         "/usr/local/lib/systemd/system",
         "/usr/lib/systemd/system",
         "/lib/systemd/system",
+        "/run/systemd/generator.late",
+        "/etc/xdg/systemd/user",
+        "/etc/systemd/user.control",
+        "/run/systemd/user.control",
+        "/run/systemd/transient",
+        "/run/systemd/generator.early",
         "/etc/systemd/user",
         "/run/systemd/user",
+        "/run/systemd/generator",
         "/usr/local/lib/systemd/user",
         "/usr/lib/systemd/user",
         "/usr/share/systemd/user",
         "/lib/systemd/user",
+        "/run/systemd/generator.late",
     )
-    USER_UNIT_RELATIVE_ROOTS = (".config/systemd/user", ".local/share/systemd/user")
-    USER_RUNTIME_UNIT_ROOT = "systemd/user"
+    USER_UNIT_RELATIVE_ROOTS = (
+        ".config/systemd/user.control",
+        ".config/systemd/user",
+        ".local/share/systemd/user",
+    )
+    USER_RUNTIME_UNIT_RELATIVE_ROOTS = (
+        "systemd/user.control",
+        "systemd/transient",
+        "systemd/generator.early",
+        "systemd/user",
+        "systemd/generator",
+        "systemd/generator.late",
+    )
     MAX_USER_ACCOUNTS = 4096
     UNIT_SUFFIXES = (".service", ".mount", ".automount", ".socket", ".target", ".path", ".timer", ".slice")
     UNIT_PATH_KEYS = {
@@ -129,7 +153,7 @@ class LinuxOperationalDependencyProvider:
                     name for name in subdirectories
                     if name not in symlink_directories
                 )
-                is_dropin_directory = os.path.basename(directory).endswith(".d")
+                is_dropin_directory = os.path.basename(directory).endswith((".d", ".control"))
                 for filename in sorted(filenames):
                     is_unit = filename.endswith(self.UNIT_SUFFIXES)
                     is_dropin = is_dropin_directory and filename.endswith(".conf")
@@ -175,11 +199,14 @@ class LinuxOperationalDependencyProvider:
                         os.path.join(home, relative_root), f"HOME:{uid}", anchor=os.path.abspath(os.sep)
                     ):
                         return tuple(found)
-                runtime_root = os.path.join(self._user_runtime_root, str(uid), self.USER_RUNTIME_UNIT_ROOT)
-                if not scan_root(
-                    runtime_root, f"RUNTIME:{uid}", anchor=os.path.abspath(os.sep)
-                ):
-                    return tuple(found)
+                for relative_root in self.USER_RUNTIME_UNIT_RELATIVE_ROOTS:
+                    runtime_root = os.path.join(
+                        self._user_runtime_root, str(uid), relative_root
+                    )
+                    if not scan_root(
+                        runtime_root, f"RUNTIME:{uid}", anchor=os.path.abspath(os.sep)
+                    ):
+                        return tuple(found)
             except (AttributeError, TypeError, ValueError, IndexError) as exc:
                 issues.append(f"SYSTEMD_USER_ACCOUNT_RECORD_INVALID:{type(exc).__name__}")
         return tuple(found)
@@ -318,13 +345,14 @@ class LinuxOperationalDependencyProvider:
                 "primary_volume_count": len(dependencies),
                 "unassessed_categories": [
                     "NON_SYSTEMD_INIT_SYSTEMS", "TRANSITIVE_RUNTIME_SERVICE_DEPENDENCIES",
+                    "CUSTOM_XDG_AND_SYSTEMD_UNIT_PATH_ENVIRONMENT",
                     "NSS_PAM_AND_REMOTE_IDENTITY", "EFI_BOOT_ENTRY_AND_BOOTLOADER_CHAIN",
                     "LUKS_LVM_RAID_AND_FILESYSTEM_LAYER_CORRELATION",
                     "DATA_ONLY_VOLUME_VALIDATION",
                 ],
             },
             limitations=tuple(issues) + (
-                "per-user systemd units are enumerated only in known XDG and runtime unit roots",
+                "custom XDG_CONFIG_HOME, XDG_DATA_HOME, XDG_CONFIG_DIRS, XDG_DATA_DIRS and SYSTEMD_UNIT_PATH overrides are not resolved",
                 "operational GNU/Linux dependency coverage remains incomplete",
             ),
         ))
