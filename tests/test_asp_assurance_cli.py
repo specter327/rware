@@ -96,6 +96,8 @@ def test_assurance_does_not_follow_symlinks_or_cross_mounts(tmp_path, monkeypatc
 
     assert report.scanned == 1
     assert report.candidates == (sample,)
+    assert report.skipped == 1
+    assert not report.complete
     assert link.is_symlink()
 
 
