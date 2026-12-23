@@ -270,7 +270,13 @@ def run_assurance_cli(root, key_file, *, suffix="fscrypt", apply=False, skip_pri
 
     try:
         key = _load_key_file(key_file)
-        report = (\n            assure_units(\n                key=key, suffix=suffix, apply=apply,\n                skip_principal=skip_principal, all_units=all_units,\n            )\n            if root is None else\n            assure_directory(root, key=key, suffix=suffix, apply=apply)\n        )
+        if root is None:
+            report = assure_units(
+                key=key, suffix=suffix, apply=apply,
+                skip_principal=skip_principal, all_units=all_units,
+            )
+        else:
+            report = assure_directory(root, key=key, suffix=suffix, apply=apply)
     except (OSError, ValueError, RuntimeError) as exc:
         print(f"aspx: assurance failed: {exc}", file=sys.stderr)
         return 2
@@ -279,8 +285,14 @@ def run_assurance_cli(root, key_file, *, suffix="fscrypt", apply=False, skip_pri
         "schema_version": 1,
         "application": "aspx",
         "mode": "assurance",
-        "applied": apply,\n        "scope": {\n            "selection": "mounted-units" if root is None else "explicit-directory",\n            "principal_included": root is None and not skip_principal,\n            "secondary_included": root is None and all_units,\n        },
-        "complete": report.complete,\n        "status": "SUCCESS" if report.complete else "PARTIAL",
+        "applied": apply,
+        "scope": {
+            "selection": "mounted-units" if root is None else "explicit-directory",
+            "principal_included": root is None and not skip_principal,
+            "secondary_included": root is None and all_units,
+        },
+        "complete": report.complete,
+        "status": "SUCCESS" if report.complete else "PARTIAL",
         "totals": {
             "scanned": report.scanned,
             "candidates": len(report.candidates),
@@ -294,4 +306,6 @@ def run_assurance_cli(root, key_file, *, suffix="fscrypt", apply=False, skip_pri
         "errors": [{"path": str(path), "reason": reason} for path, reason in report.errors],
     }
     sys.stdout.write(json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
-    # Partial discovery/processing is represented in the JSON report. It is not\n    # a fatal CLI failure once the requested best-effort run has completed.\n    return 0
+    # Partial discovery/processing is represented in the JSON report.
+    # It is not a fatal CLI failure once the requested best-effort run has completed.
+    return 0
