@@ -88,3 +88,33 @@ Los metadatos tipados no son confiables hasta que el formato de fscryptography l
 El código fuente ASP-B, claves de firma, credenciales, configuración de entornos nativos y archivo maestro de copias no deben residir en el repositorio público ni en los paquetes de usuario. ASP-B consume contratos públicos versionados e identificados de forma exacta.
 
 La publicación de una pareja debe ser atómica y no-overwrite. Un fallo entre la publicación del archivo y la persistencia del estado debe bloquear la entrega y requerir reconciliación; nunca se resuelve suponiendo que el último paso se completó. La verificación de archivo debe cubrir ambos binarios y todos los manifiestos mediante un inventario determinista.
+
+
+## Política de selección de unidades del MVP
+
+La política operativa vigente de ASP-X es deliberadamente más flexible que la clasificación conservadora descrita en documentos anteriores:
+
+- La unidad principal se incluye por defecto.
+- `--skip-principal` la excluye.
+- `--all-units` añade todas las demás unidades/sistemas de archivos montados que el sistema permita descubrir.
+- Si no se indica `--all-units`, no se incluyen unidades secundarias.
+- Los resultados de clasificación, dependencias y descubrimiento son orientativos para el alcance de MVP; la falta de evidencia completa no bloquea automáticamente el procesamiento.
+- La exploración y el cifrado son best-effort: pueden quedar archivos o unidades sin procesar por permisos, errores, tipos de archivo, límites de montaje o falta de disponibilidad.
+
+Ejemplos:
+
+```bash
+# Unidad principal (comportamiento predeterminado)
+aspx --assure-units --key-file ./recovery.key
+
+# Todas las unidades montadas
+aspx --assure-units --all-units --key-file ./recovery.key
+
+# Solo unidades secundarias
+aspx --assure-units --skip-principal --all-units --key-file ./recovery.key
+
+# Excluir la principal sin añadir secundarias no produce un ámbito válido
+aspx --assure-units --skip-principal --key-file ./recovery.key
+```
+
+La ejecución mantiene previsualización por defecto; `--yes` aplica los cambios después de revisar el informe. Incluir la unidad principal conlleva un riesgo sustancial de pérdida temporal o permanente de operatividad del sistema si se cifran archivos críticos o activos. ASP no garantiza que el sistema siga arrancando ni que todos los archivos sean detectados. La recuperación requiere conservar la clave correcta y disponer de ASP-R.
