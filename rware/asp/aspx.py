@@ -9,9 +9,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     return run_executor_cli(
         program="aspx",
         description=(
-            "ASP-X assurance executor. This build supports recovery-key generation "
-            "and read-only inventory; file assurance remains disabled pending "
-            "production license and platform-classification controls."
+            "ASP-X assurance executor. Supports recovery-key generation, read-only inventory, "
+            "and explicit-directory file assurance through fscryptography. "
+            "Directory assurance is available without a PyArmor license; native-volume "
+            "assurance remains gated by platform classification."
         ),
         argv=argv,
     )
