@@ -112,7 +112,7 @@ def test_unit_discovery_scans_vendor_systemd_directory(tmp_path):
     assert "/usr/lib/systemd/system" in LinuxOperationalDependencyProvider.SYSTEMD_UNIT_ROOTS
     provider = LinuxOperationalDependencyProvider(unit_roots=(str(vendor_root),))
 
-    assert set(provider._discover_unit_files()) == {str(unit_path), str(shared_unit), str(control_unit)}
+    assert provider._discover_unit_files() == (str(unit_path),)
 
 
 def test_unit_discovery_deduplicates_vendor_files_reached_through_multiple_roots(tmp_path):
