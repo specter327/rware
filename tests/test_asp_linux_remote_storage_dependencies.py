@@ -74,3 +74,26 @@ def test_unavailable_auto_master_and_bad_context_remain_safe():
         provider.assess(replace(snapshot(()), platform="Windows"), "run", "profile", NOW)
     with pytest.raises(ValueError):
         provider.assess(snapshot(()), "run", "profile", datetime.now())
+
+
+def test_remote_autofs_dropin_backend_is_reported_without_remote_lookup():
+    provider = LinuxRemoteStorageDependencyProvider(
+        read_text=lambda path: "+ldap:auto.master\n" if path.endswith(".autofs") else "",
+        path_exists=lambda path: False,
+        auto_master_files_provider=lambda: ("/etc/auto.master.d/remote.autofs",),
+    )
+    result = provider.assess(snapshot(()), "run", "gnu-linux.test.v1", NOW)
+    assert "NSS_AUTOFS_MAP_REFERENCE" in result.issues
+    assert result.evidences[0].details["remote_autofs_map_types"] == ["nss"]
+    assert result.complete is False
+
+
+def test_remote_autofs_dropin_read_failure_is_not_treated_as_absence():
+    provider = LinuxRemoteStorageDependencyProvider(
+        read_text=lambda path: (_ for _ in ()).throw(OSError("unreadable")),
+        path_exists=lambda path: False,
+        auto_master_files_provider=lambda: ("/etc/auto.master.d/remote.autofs",),
+    )
+    result = provider.assess(snapshot(()), "run", "gnu-linux.test.v1", NOW)
+    assert any(issue.startswith("AUTOFS_MASTER_READ_FAILED:OSError") for issue in result.issues)
+    assert result.complete is False
