@@ -179,13 +179,93 @@ def assure_directory(
     )
 
 
-def run_assurance_cli(root, key_file, *, suffix="fscrypt", apply=False) -> int:
+def discover_assurance_roots(*, skip_principal: bool = False, all_units: bool = False) -> tuple[Path, ...]:
+    """Return mounted filesystem roots selected by the ASP-X unit policy.
+
+    The active system volume is selected by default. Secondary mounted
+    filesystems are added only when all_units is true. Discovery is best-effort:
+    inaccessible or unsupported mounts are left to the scanner/report.
+    """
+    if not isinstance(skip_principal, bool) or not isinstance(all_units, bool):
+        raise TypeError("unit selection flags must be bool")
+
+    if os.name == "nt":
+        principal = Path(os.environ.get("SystemDrive", "C:") + "\\")
+    else:
+        principal = Path("/")
+
+    roots: list[Path] = []
+    if not skip_principal:
+        roots.append(principal)
+
+    if all_units:
+        try:
+            import psutil
+            partitions = psutil.disk_partitions(all=False)
+        except Exception as exc:
+            raise AssuranceConfigurationError(
+                f"cannot discover mounted units: {type(exc).__name__}"
+            ) from exc
+        principal_key = os.path.normcase(os.path.abspath(os.fspath(principal)))
+        seen = {principal_key}
+        for partition in partitions:
+            mountpoint = Path(partition.mountpoint)
+            key = os.path.normcase(os.path.abspath(os.fspath(mountpoint)))
+            if key in seen:
+                continue
+            seen.add(key)
+            try:
+                if not mountpoint.is_dir():
+                    continue
+            except OSError:
+                continue
+            roots.append(mountpoint)
+
+    if not roots:
+        raise AssuranceConfigurationError(
+            "unit selection is empty; remove --skip-principal or use --all-units"
+        )
+    return tuple(roots)
+
+
+def assure_units(
+    *,
+    key: str,
+    suffix: str | None = "fscrypt",
+    apply: bool = False,
+    skip_principal: bool = False,
+    all_units: bool = False,
+    manager_factory: Callable[..., object] | None = None,
+) -> AssuranceReport:
+    """Assure the principal mounted filesystem and optionally all other mounts."""
+    roots = discover_assurance_roots(
+        skip_principal=skip_principal, all_units=all_units,
+    )
+    reports = [
+        assure_directory(
+            root, key=key, suffix=suffix, apply=apply,
+            manager_factory=manager_factory,
+        )
+        for root in roots
+    ]
+    return AssuranceReport(
+        scanned=sum(item.scanned for item in reports),
+        candidates=tuple(path for item in reports for path in item.candidates),
+        assured=tuple(path for item in reports for path in item.assured),
+        already_assured=sum(item.already_assured for item in reports),
+        skipped=sum(item.skipped for item in reports),
+        errors=tuple(error for item in reports for error in item.errors),
+        mount_boundaries=sum(item.mount_boundaries for item in reports),
+    )
+
+
+def run_assurance_cli(root, key_file, *, suffix="fscrypt", apply=False, skip_principal=False, all_units=False) -> int:
     import json
     import sys
 
     try:
         key = _load_key_file(key_file)
-        report = assure_directory(root, key=key, suffix=suffix, apply=apply)
+        report = (\n            assure_units(\n                key=key, suffix=suffix, apply=apply,\n                skip_principal=skip_principal, all_units=all_units,\n            )\n            if root is None else\n            assure_directory(root, key=key, suffix=suffix, apply=apply)\n        )
     except (OSError, ValueError, RuntimeError) as exc:
         print(f"aspx: assurance failed: {exc}", file=sys.stderr)
         return 2
@@ -194,7 +274,7 @@ def run_assurance_cli(root, key_file, *, suffix="fscrypt", apply=False) -> int:
         "schema_version": 1,
         "application": "aspx",
         "mode": "assurance",
-        "applied": apply,
+        "applied": apply,\n        "scope": {\n            "selection": "mounted-units" if root is None else "explicit-directory",\n            "principal_included": root is None and not skip_principal,\n            "secondary_included": root is None and all_units,\n        },
         "complete": report.complete,
         "totals": {
             "scanned": report.scanned,
