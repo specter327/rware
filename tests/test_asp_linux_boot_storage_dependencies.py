@@ -105,3 +105,55 @@ def test_provider_rejects_non_linux_snapshot_and_naive_timestamp():
         provider.assess(replace(snapshot(), platform="Windows"), "run", "profile", NOW)
     with pytest.raises(ValueError):
         provider.assess(snapshot(), "run", "profile", datetime.now())
+
+
+def test_kernel_cmdline_uuid_resolves_only_against_an_observed_block_source():
+    contents = {"/proc/cmdline": "root=UUID=abcd ro"}
+    provider = LinuxBootStorageDependencyProvider(
+        read_text=lambda path: contents[path],
+        path_exists=lambda path: path in contents,
+        realpath=lambda path: path,
+        device_identifier_resolver=lambda kind, value: "/dev/sda1" if (kind, value) == ("UUID", "abcd") else None,
+    )
+    result = provider.assess(snapshot(), "run", "gnu-linux.test.v1", NOW)
+
+    assert result.primary_volume_ids == ("linux:8:1",)
+    evidence = next(item for item in result.evidences if item.subject_type == "VOLUME")
+    assert "KERNEL_CMDLINE_ROOT_DEVICE" in evidence.details["dependency_kinds"]
+
+
+def test_fstab_partuuid_resolution_does_not_authorize_an_unobserved_device():
+    contents = {"/etc/fstab": "PARTUUID=abcd / ext4 defaults 0 1\\n"}
+    provider = LinuxBootStorageDependencyProvider(
+        read_text=lambda path: contents[path],
+        path_exists=lambda path: path in contents,
+        realpath=lambda path: path,
+        device_identifier_resolver=lambda kind, value: "/dev/sdc1",
+    )
+    result = provider.assess(snapshot(), "run", "gnu-linux.test.v1", NOW)
+
+    assert result.primary_volume_ids == ()
+    assert any("DEVICE_IDENTIFIER_UNRESOLVED" in issue for issue in result.issues)
+
+
+def test_device_identifier_ambiguity_is_reported_without_selecting_a_volume():
+    ambiguous = replace(
+        snapshot(),
+        mount_observations=snapshot().mount_observations + (
+            MountObservation(13, 10, 8, 3, "/", "/mnt/other", ("rw",), (), "ext4", "/dev/sda1", ("rw",)),
+        ),
+        volumes=snapshot().volumes + (
+            VolumeObservation("linux:8:3", "8:3", "SESSION_ONLY", ("/mnt/other",), "ext4", "/dev/sda1", "UNKNOWN", "PARTIAL", (13,), (10,), False),
+        ),
+    )
+    contents = {"/proc/cmdline": "root=UUID=abcd"}
+    provider = LinuxBootStorageDependencyProvider(
+        read_text=lambda path: contents[path],
+        path_exists=lambda path: path in contents,
+        realpath=lambda path: path,
+        device_identifier_resolver=lambda kind, value: "/dev/sda1",
+    )
+    result = provider.assess(ambiguous, "run", "gnu-linux.test.v1", NOW)
+
+    assert result.primary_volume_ids == ()
+    assert any("DEVICE_IDENTIFIER_AMBIGUOUS" in issue for issue in result.issues)
