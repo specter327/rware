@@ -159,10 +159,12 @@ def assure_directory(
                     if manager.file.status.verify_encrypted(path):
                         already_assured += 1
                         continue
-                    encrypted_path = manager.file.encrypt.replace(
+                    encrypted_path = Path(manager.file.encrypt.replace(
                         path, replace_suffix=True,
-                    )
-                    assured.append(Path(encrypted_path))
+                    ))
+                    if not manager.file.status.verify_encrypted(encrypted_path):
+                        raise RuntimeError("encrypted output failed authentication verification")
+                    assured.append(encrypted_path)
                 except Exception as exc:
                     errors.append((path, type(exc).__name__))
 
