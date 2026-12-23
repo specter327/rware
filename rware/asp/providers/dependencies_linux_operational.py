@@ -63,7 +63,7 @@ class LinuxOperationalDependencyProvider:
         "ExecStop", "ExecStopPost", "EnvironmentFile", "WorkingDirectory",
         "RootDirectory", "RootImage", "StateDirectory", "CacheDirectory",
         "LogsDirectory", "RuntimeDirectory", "ConfigurationDirectory",
-        "RequiresMountsFor",
+        "RequiresMountsFor", "What", "Where",
     }
     PATH_PATTERN = re.compile(r"(?<![A-Za-z0-9_%])(/[A-Za-z0-9_./@:+-]+)")
 
@@ -240,7 +240,7 @@ class LinuxOperationalDependencyProvider:
             if line.startswith("[") and line.endswith("]"):
                 section = line[1:-1].strip()
                 continue
-            if section not in {"Service", "Mount", "Automount", "Socket", "Path"} or "=" not in line:
+            if section not in {"Service", "Mount", "Automount", "Socket", "Path", "Swap"} or "=" not in line:
                 continue
             key, value = line.split("=", 1)
             if key.strip() not in cls.UNIT_PATH_KEYS:
