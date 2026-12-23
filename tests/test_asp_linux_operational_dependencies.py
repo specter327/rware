@@ -194,7 +194,7 @@ def test_unit_discovery_scans_global_systemd_user_directory(tmp_path):
     user_root = tmp_path / "usr" / "lib" / "systemd" / "user"
     user_root.mkdir(parents=True)
     unit_path = user_root / "example.service"
-    unit_path.write_text("[Service]\\nExecStart=/usr/bin/example\\n", encoding="utf-8")
+    unit_path.write_text("[Service]\nExecStart=/usr/bin/example\n", encoding="utf-8")
 
     assert "/usr/lib/systemd/user" in LinuxOperationalDependencyProvider.SYSTEMD_UNIT_ROOTS
     provider = LinuxOperationalDependencyProvider(unit_roots=(str(user_root),))
@@ -205,7 +205,7 @@ def test_unit_discovery_scans_systemd_user_vendor_directory(tmp_path):
     user_root = tmp_path / "usr" / "share" / "systemd" / "user"
     user_root.mkdir(parents=True)
     unit_path = user_root / "example.service"
-    unit_path.write_text("[Service]\\nExecStart=/usr/bin/example\\n", encoding="utf-8")
+    unit_path.write_text("[Service]\nExecStart=/usr/bin/example\n", encoding="utf-8")
 
     assert "/usr/share/systemd/user" in LinuxOperationalDependencyProvider.SYSTEMD_UNIT_ROOTS
     provider = LinuxOperationalDependencyProvider(unit_roots=(str(user_root),))
@@ -217,7 +217,7 @@ def test_unit_discovery_scans_per_user_xdg_unit_directories(tmp_path):
     user_root = home / ".config" / "systemd" / "user"
     user_root.mkdir(parents=True)
     unit_path = user_root / "custom.service"
-    unit_path.write_text("[Service]\\nExecStart=/usr/bin/custom\\n", encoding="utf-8")
+    unit_path.write_text("[Service]\nExecStart=/usr/bin/custom\n", encoding="utf-8")
     provider = LinuxOperationalDependencyProvider(
         unit_roots=(),
         user_accounts_provider=lambda: ((1000, str(home)),),
@@ -232,7 +232,7 @@ def test_unit_discovery_scans_per_user_runtime_unit_directory(tmp_path):
     runtime_root = tmp_path / "run" / "user" / "1000" / "systemd" / "user"
     runtime_root.mkdir(parents=True)
     unit_path = runtime_root / "session.service"
-    unit_path.write_text("[Service]\\nExecStart=/usr/bin/session\\n", encoding="utf-8")
+    unit_path.write_text("[Service]\nExecStart=/usr/bin/session\n", encoding="utf-8")
     provider = LinuxOperationalDependencyProvider(
         unit_roots=(),
         user_accounts_provider=lambda: ((1000, str(home)),),
@@ -248,7 +248,7 @@ def test_unit_discovery_does_not_follow_symlinked_user_config_component(tmp_path
     external = tmp_path / "external"
     user_root = external / "systemd" / "user"
     user_root.mkdir(parents=True)
-    (user_root / "outside.service").write_text("[Service]\\n", encoding="utf-8")
+    (user_root / "outside.service").write_text("[Service]\n", encoding="utf-8")
     (home / ".config").symlink_to(external, target_is_directory=True)
     provider = LinuxOperationalDependencyProvider(
         unit_roots=(),
