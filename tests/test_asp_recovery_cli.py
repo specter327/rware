@@ -469,3 +469,55 @@ def test_recovery_progress_callback_reports_verification_and_recovery(tmp_path):
         ("verify", 1, 1, encrypted),
         ("recover", 1, 1, encrypted),
     ]
+
+
+def test_aspx_assure_cli_round_trips_through_aspr_cli(tmp_path, capsys):
+    import fscryptography
+
+    from rware.asp.aspx import main as aspx_main
+    from rware.asp.aspr import main as aspr_main
+
+    root = tmp_path / "assurance"
+    root.mkdir()
+    original = root / "payload.bin"
+    expected = bytes(range(256)) * 16 + b"ASP-X CLI to ASP-R CLI"
+    original.write_bytes(expected)
+
+    key_file = tmp_path / "recovery.key"
+    assert aspx_main(["--generate-key-file", str(key_file)]) == 0
+    capsys.readouterr()
+    key = key_file.read_text(encoding="ascii").strip()
+    assert len(fscryptography.key.decode(key)) == 32
+
+    preview = aspx_main([
+        "--assure-root", str(root),
+        "--key-file", str(key_file),
+    ])
+    preview_output = capsys.readouterr()
+    assert preview == 0
+    assert '"applied": false' in preview_output.out
+    assert original.read_bytes() == expected
+    assert not (root / "payload.bin.fscrypt").exists()
+
+    applied = aspx_main([
+        "--assure-root", str(root),
+        "--key-file", str(key_file),
+        "--yes",
+    ])
+    apply_output = capsys.readouterr()
+    encrypted = root / "payload.bin.fscrypt"
+    assert applied == 0
+    assert '"assured": 1' in apply_output.out
+    assert encrypted.is_file()
+    assert not original.exists()
+
+    recovered = aspr_main([
+        "--recover-root", str(root),
+        "--key-file", str(key_file),
+        "--yes",
+    ])
+    recovery_output = capsys.readouterr()
+    assert recovered == 0
+    assert "Archivos recuperados: 1" in recovery_output.out
+    assert original.read_bytes() == expected
+    assert not encrypted.exists()
