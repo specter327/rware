@@ -120,3 +120,42 @@ def test_provider_rejects_non_linux_snapshot_and_naive_timestamp():
         provider.assess(replace(snapshot(), platform="Windows"), "run", "profile", NOW)
     with pytest.raises(ValueError):
         provider.assess(snapshot(), "run", "profile", datetime.now())
+
+
+
+def test_autofs_master_dropin_directory_is_discovered(tmp_path):
+    dropin_root = tmp_path / "auto.master.d"
+    dropin_root.mkdir()
+    dropin = dropin_root / "remote.autofs"
+    dropin.write_text("/remote ldap:directory.example:/exports\\n", encoding="utf-8")
+
+    provider = LinuxIdentityDependencyProvider(
+        path_exists=lambda path: path == str(dropin_root),
+    )
+    provider.AUTOFS_MASTER_DROPIN_ROOT = str(dropin_root)
+
+    assert provider._discover_config_files() == (str(dropin),)
+
+
+def test_remote_autofs_backend_in_master_dropin_is_reported():
+    dropin = "/etc/auto.master.d/remote.autofs"
+    contents = {
+        "/etc/nsswitch.conf": "passwd: files\\n",
+        dropin: "/remote ldap:directory.example:/exports\\n",
+    }
+    provider = make_provider(
+        contents,
+        config_files=(dropin,),
+        exists=lambda path: path in contents or path == "/etc/pam.d",
+        directory_entries=lambda path: (),
+    )
+
+    result = provider.assess(snapshot(), "run", "gnu-linux.test.v1", NOW)
+
+    assert any(
+        issue.startswith("REMOTE_IDENTITY_OR_AUTHENTICATION_BACKEND_PRESENT:")
+        and "autofs:ldap" in issue
+        for issue in result.issues
+    )
+    run_evidence = next(item for item in result.evidences if item.subject_type == "RUN")
+    assert "autofs:ldap" in run_evidence.details["remote_identity_backends"]
