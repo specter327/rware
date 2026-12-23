@@ -97,3 +97,37 @@ def test_assurance_does_not_follow_symlinks_or_cross_mounts(tmp_path, monkeypatc
     assert report.scanned == 1
     assert report.candidates == (sample,)
     assert link.is_symlink()
+
+
+def test_aspx_cli_exposes_assurance_mode_with_preview_default(tmp_path, monkeypatch, capsys):
+    import json
+    import os
+    from rware.asp import assurance_cli
+    from rware.asp.aspx import main
+
+    root = tmp_path / "data"
+    root.mkdir()
+    key_file = tmp_path / "recovery.key"
+    key_file.write_text("valid-base64-key\\n", encoding="ascii")
+    if os.name == "posix":
+        key_file.chmod(0o600)
+
+    observed = {}
+
+    def fake_assure(directory, *, key, suffix, apply):
+        observed.update(directory=directory, key=key, suffix=suffix, apply=apply)
+        return assurance_cli.AssuranceReport(
+            scanned=1, candidates=(root / "sample.bin",), assured=(),
+            already_assured=0, skipped=0, errors=(), mount_boundaries=0,
+        )
+
+    monkeypatch.setattr(assurance_cli, "assure_directory", fake_assure)
+    assert main(["--assure-root", str(root), "--key-file", str(key_file)]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["application"] == "aspx"
+    assert payload["applied"] is False
+    assert payload["totals"]["candidates"] == 1
+    assert observed == {
+        "directory": str(root), "key": "valid-base64-key",
+        "suffix": "fscrypt", "apply": False,
+    }
