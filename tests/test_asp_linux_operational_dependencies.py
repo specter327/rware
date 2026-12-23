@@ -189,3 +189,14 @@ def test_systemd_dropin_resource_reference_is_correlated_to_data_volume(tmp_path
         if item.subject_type == "VOLUME" and item.subject_id == "linux:8:2"
     )
     assert "SYSTEMD_UNIT_RESOURCE_REFERENCE" in data_evidence.details["dependency_kinds"]
+
+def test_unit_discovery_scans_global_systemd_user_directory(tmp_path):
+    user_root = tmp_path / "usr" / "lib" / "systemd" / "user"
+    user_root.mkdir(parents=True)
+    unit_path = user_root / "example.service"
+    unit_path.write_text("[Service]\\nExecStart=/usr/bin/example\\n", encoding="utf-8")
+
+    assert "/usr/lib/systemd/user" in LinuxOperationalDependencyProvider.SYSTEMD_UNIT_ROOTS
+    provider = LinuxOperationalDependencyProvider(unit_roots=(str(user_root),))
+
+    assert provider._discover_unit_files() == (str(unit_path),)
