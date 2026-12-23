@@ -214,6 +214,7 @@ def test_unit_discovery_scans_systemd_user_vendor_directory(tmp_path):
 
     assert provider._discover_unit_files() == (str(unit_path),)
 
+@pytest.mark.skipif(os.name == "nt", reason="systemd per-user unit discovery is GNU/Linux-specific")
 def test_unit_discovery_scans_per_user_xdg_unit_directories(tmp_path):
     home = tmp_path / "home" / "alice"
     user_root = home / ".config" / "systemd" / "user"
@@ -248,6 +249,7 @@ def test_unit_discovery_scans_per_user_xdg_unit_directories(tmp_path):
         "systemd/generator.late",
     ),
 )
+@pytest.mark.skipif(os.name == "nt", reason="systemd per-user unit discovery is GNU/Linux-specific")
 def test_unit_discovery_scans_per_user_runtime_unit_directory(tmp_path, relative_root):
     home = tmp_path / "home" / "alice"
     runtime_root = tmp_path / "run" / "user" / "1000" / relative_root
@@ -263,6 +265,7 @@ def test_unit_discovery_scans_per_user_runtime_unit_directory(tmp_path, relative
     assert provider._discover_unit_files() == (str(unit_path),)
 
 
+@pytest.mark.skipif(os.name == "nt", reason="systemd per-user unit discovery is GNU/Linux-specific")
 def test_unit_discovery_does_not_follow_symlinked_user_config_component(tmp_path):
     home = tmp_path / "home" / "alice"
     home.mkdir(parents=True)
@@ -282,6 +285,7 @@ def test_unit_discovery_does_not_follow_symlinked_user_config_component(tmp_path
     assert any(item.startswith("SYSTEMD_USER_UNIT_ROOT_HAS_SYMLINK_COMPONENT") for item in issues)
 
 
+@pytest.mark.skipif(os.name == "nt", reason="systemd per-user unit discovery is GNU/Linux-specific")
 def test_unit_discovery_reports_inaccessible_per_user_directory(tmp_path, monkeypatch):
     home = tmp_path / "home" / "alice"
     user_root = home / ".config" / "systemd" / "user"
