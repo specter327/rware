@@ -14,6 +14,7 @@ from ..core.manifests import ArtifactRole, CompatibilityContract
 from .coordinator import BuildCoordinator
 from .pyinstaller import PyInstallerPairBuilder
 from .runtime import BuildTarget
+from .recovery import deliver_archived_copy, reconcile_builds, verify_archived_copy
 from .signing import Ed25519ManifestSigner
 from .trust_store import Ed25519TrustStoreVerifier
 
@@ -82,6 +83,21 @@ def _parser() -> argparse.ArgumentParser:
     )
     build.add_argument("--python-executable", type=Path, default=Path(sys.executable))
     build.add_argument("--timeout", type=float, default=3600.0)
+
+    for name, help_text in (
+        ("verify", "verificar una pareja archivada"),
+        ("deliver", "reentregar una pareja archivada verificada"),
+        ("reconcile", "reconciliar el registro y el archivo de fabricación"),
+    ):
+        command = commands.add_parser(name, help=help_text)
+        command.add_argument("--archive-root", type=Path, required=True)
+        command.add_argument("--registry", type=Path, required=True)
+        command.add_argument("--trust-store", type=Path, required=True)
+        command.add_argument("--trust-store-sha256", required=True)
+        if name in {"verify", "deliver"}:
+            command.add_argument("--build-id", required=True)
+        if name == "deliver":
+            command.add_argument("--destination", type=Path, required=True)
     return parser
 
 
@@ -145,12 +161,72 @@ def _build(args: argparse.Namespace) -> int:
     return 0
 
 
+def _load_verifier(args: argparse.Namespace) -> Ed25519TrustStoreVerifier:
+    return Ed25519TrustStoreVerifier.from_json_file(
+        args.trust_store,
+        expected_sha256=args.trust_store_sha256,
+    )
+
+
+def _registered_build(args: argparse.Namespace):
+    registry = ProcessSafeJsonlBuildRegistry(args.registry.expanduser())
+    record = registry.get(args.build_id)
+    if record is None:
+        raise ValueError("build_id is not present in the private registry")
+    return registry, record
+
+
+def _operate(args: argparse.Namespace) -> int:
+    verifier = _load_verifier(args)
+    archive_root = args.archive_root.expanduser().absolute()
+    registry = ProcessSafeJsonlBuildRegistry(args.registry.expanduser())
+    if args.command == "reconcile":
+        result = reconcile_builds(registry, archive_root, verifier=verifier)
+        print(json.dumps({
+            "updated": len(result.records),
+            "issues": list(result.issues),
+            "records": [
+                {"build_id": item.build_id, "copy_id": item.copy_id, "state": item.state.value}
+                for item in result.records
+            ],
+        }, ensure_ascii=False, sort_keys=True, indent=2))
+        return 2 if result.issues else 0
+
+    record = registry.get(args.build_id)
+    if record is None:
+        raise ValueError("build_id is not present in the private registry")
+    source = archive_root / record.copy_id
+    if args.command == "verify":
+        manifest = verify_archived_copy(record, source, verifier=verifier)
+        print(json.dumps({
+            "build_id": record.build_id,
+            "copy_id": record.copy_id,
+            "state": record.state.value,
+            "archive_manifest_sha256": manifest.sha256(),
+            "verified": True,
+        }, ensure_ascii=False, sort_keys=True, indent=2))
+        return 0
+    if args.command == "deliver":
+        destination = deliver_archived_copy(
+            record, source, args.destination.expanduser(), verifier=verifier,
+        )
+        print(json.dumps({
+            "build_id": record.build_id,
+            "copy_id": record.copy_id,
+            "destination": str(destination),
+            "delivered": True,
+        }, ensure_ascii=False, sort_keys=True, indent=2))
+        return 0
+    raise ValueError("unsupported ASP-B command")
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = _parser()
     args = parser.parse_args(argv)
     try:
         if args.command == "build":
             return _build(args)
+        return _operate(args)
     except Exception as exc:
         print(
             f"asp-build: fabricación detenida ({type(exc).__name__}); "
