@@ -272,8 +272,15 @@ class LinuxBlockTopologyDependencyProvider:
                 raise OSError("block slave device identities changed during inspection")
             if relation_device_ids(node, record["holders"], "holders") != record["holder_device_ids"]:
                 raise OSError("block holder device identities changed during inspection")
-        graph_by_device = {
-            item["device_id"]: item for item in visited.values()
+        graph_by_device = {}
+        for node_path, record in visited.items():
+            existing = graph_by_device.get(record["device_id"])
+            if existing is not None and existing != node_path:
+                raise OSError("multiple sysfs nodes claim the same block device identity")
+            graph_by_device[record["device_id"]] = node_path
+        graph_records_by_device = {
+            device_id: visited[node_path]
+            for device_id, node_path in graph_by_device.items()
         }
         visiting = set()
         verified = set()
@@ -284,8 +291,8 @@ class LinuxBlockTopologyDependencyProvider:
             if device_id in verified:
                 return
             visiting.add(device_id)
-            for slave_device_id in graph_by_device[device_id]["slave_device_ids"]:
-                if slave_device_id in graph_by_device:
+            for slave_device_id in graph_records_by_device[device_id]["slave_device_ids"]:
+                if slave_device_id in graph_records_by_device:
                     verify_acyclic(slave_device_id)
             visiting.remove(device_id)
             verified.add(device_id)
