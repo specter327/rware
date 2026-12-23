@@ -318,3 +318,24 @@ def test_global_systemd_search_roots_include_generated_and_transient_units():
         "/etc/xdg/systemd/user",
         "/usr/local/share/systemd/user",
     } <= roots
+
+@pytest.mark.parametrize("suffix", (".device", ".swap", ".scope"))
+def test_unit_discovery_includes_additional_systemd_unit_types(tmp_path, suffix):
+    unit_root = tmp_path / "etc" / "systemd" / "system"
+    unit_root.mkdir(parents=True)
+    unit_path = unit_root / ("custom" + suffix)
+    unit_path.write_text("[Unit]\\nDescription=fixture\\n", encoding="utf-8")
+    provider = LinuxOperationalDependencyProvider(unit_roots=(str(unit_root),))
+
+    assert provider._discover_unit_files() == (str(unit_path),)
+
+
+def test_global_systemd_roots_include_attached_and_user_control_paths():
+    roots = set(LinuxOperationalDependencyProvider.SYSTEMD_UNIT_ROOTS)
+
+    assert {
+        "/etc/systemd/system.attached",
+        "/run/systemd/system.attached",
+        "/etc/systemd/user.control",
+        "/run/systemd/user.control",
+    } <= roots
