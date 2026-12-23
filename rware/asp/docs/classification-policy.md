@@ -256,3 +256,18 @@ La política define las garantías y categorías, pero no autoriza a inventar li
 - Criterios de aceptación para declarar que el sistema operativo conserva su funcionalidad.
 
 Hasta completar y probar los perfiles de plataforma, ASP-X debe operar en modo conservador: clasificar como UNKNOWN y omitir cualquier archivo cuya elegibilidad no pueda justificarse.
+
+
+## Política operativa MVP — selección flexible de unidades
+
+Esta sección sustituye, para el MVP, cualquier requisito anterior que condicione el inicio del aseguramiento a una clasificación exhaustiva PRIMARY/SECONDARY o a la cobertura completa de todos los proveedores de dependencias.
+
+- ASP-X incluye la unidad principal del sistema por defecto.
+- `--skip-principal` excluye la unidad principal.
+- `--all-units` añade las demás unidades/sistemas de archivos montados que el descubrimiento del sistema operativo exponga.
+- Sin `--all-units`, las unidades secundarias no se incluyen.
+- La clasificación y las evidencias de dependencias se conservan como información y diagnóstico; una clasificación UNKNOWN o un proveedor incompleto no bloquea por sí solo el inicio del aseguramiento.
+- El escaneo es best-effort. Los errores de acceso, archivos omitidos, límites de montaje y unidades no descubiertas se reflejan en el informe; no se promete cobertura exhaustiva.
+- Se mantiene el procesamiento a nivel de archivos mediante fscryptography. No se escriben sectores ni dispositivos de bloques.
+
+La inclusión de la unidad principal puede cifrar componentes necesarios para iniciar o mantener el sistema operativo y dejarlo inoperable hasta su recuperación. El usuario debe revisar el alcance y conservar una clave válida antes de confirmar. El comportamiento de selección no equivale a una garantía de compatibilidad o continuidad del sistema.
