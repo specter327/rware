@@ -12,9 +12,6 @@ from rware.asp.assurance_cli import (
 
 
 def test_default_unit_selection_includes_only_principal(monkeypatch):
-    monkeypatch.setattr(
-        "rware.asp.assurance_cli.os.name", os.name,
-    )
     roots = discover_assurance_roots()
     expected = Path(os.environ.get("SystemDrive", "C:") + "\\") if os.name == "nt" else Path("/")
     assert roots == (expected,)
@@ -57,3 +54,28 @@ def test_skip_principal_excludes_it_and_keeps_secondary(monkeypatch, tmp_path):
 def test_skip_principal_without_all_units_rejects_empty_scope():
     with pytest.raises(AssuranceConfigurationError, match="selection is empty"):
         discover_assurance_roots(skip_principal=True)
+
+
+def test_cli_accepts_unit_selection_flags(monkeypatch):
+    from rware.asp import assurance_cli
+    from rware.asp.aspx import main
+
+    observed = {}
+
+    def fake_run(root, key_file, **kwargs):
+        observed.update(root=root, key_file=key_file, **kwargs)
+        return 0
+
+    monkeypatch.setattr(assurance_cli, "run_assurance_cli", fake_run)
+    assert main([
+        "--assure-units", "--key-file", "recovery.key",
+        "--skip-principal", "--all-units",
+    ]) == 0
+    assert observed == {
+        "root": None,
+        "key_file": "recovery.key",
+        "suffix": "fscrypt",
+        "apply": False,
+        "skip_principal": True,
+        "all_units": True,
+    }
