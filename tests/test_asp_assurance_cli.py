@@ -131,3 +131,22 @@ def test_aspx_cli_exposes_assurance_mode_with_preview_default(tmp_path, monkeypa
         "directory": str(root), "key": "valid-base64-key",
         "suffix": "fscrypt", "apply": False,
     }
+
+
+def test_assurance_round_trip_uses_fscryptography(tmp_path):
+    import fscryptography
+
+    sample = tmp_path / "roundtrip.dat"
+    original = b"ASP-X real cryptographic round-trip"
+    sample.write_bytes(original)
+    key = fscryptography.key.generate()
+
+    report = assure_directory(tmp_path, key=key, apply=True)
+
+    encrypted = tmp_path / "roundtrip.dat.fscrypt"
+    assert report.assured == (encrypted,)
+    with fscryptography.Manager(key=key) as manager:
+        assert manager.file.status.verify_encrypted(encrypted)
+        restored = manager.file.decrypt.replace(encrypted, replace_suffix=True)
+
+    assert Path(restored).read_bytes() == original
