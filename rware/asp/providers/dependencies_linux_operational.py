@@ -18,6 +18,8 @@ class LinuxOperationalDependencyProvider:
     SYSTEMD_UNIT_ROOTS = (
         "/etc/systemd/system.control",
         "/run/systemd/system.control",
+        "/etc/systemd/system.attached",
+        "/run/systemd/system.attached",
         "/run/systemd/transient",
         "/run/systemd/generator.early",
         "/etc/systemd/system",
@@ -28,6 +30,8 @@ class LinuxOperationalDependencyProvider:
         "/lib/systemd/system",
         "/run/systemd/generator.late",
         "/etc/xdg/systemd/user",
+        "/etc/systemd/user.control",
+        "/run/systemd/user.control",
         "/etc/systemd/user",
         "/run/systemd/user",
         "/usr/local/share/systemd/user",
@@ -50,7 +54,10 @@ class LinuxOperationalDependencyProvider:
         "systemd/generator.late",
     )
     MAX_USER_ACCOUNTS = 4096
-    UNIT_SUFFIXES = (".service", ".mount", ".automount", ".socket", ".target", ".path", ".timer", ".slice")
+    UNIT_SUFFIXES = (
+        ".service", ".socket", ".target", ".device", ".mount", ".automount",
+        ".swap", ".path", ".timer", ".slice", ".scope",
+    )
     UNIT_PATH_KEYS = {
         "ExecStart", "ExecStartPre", "ExecStartPost", "ExecReload",
         "ExecStop", "ExecStopPost", "EnvironmentFile", "WorkingDirectory",
