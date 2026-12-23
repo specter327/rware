@@ -88,7 +88,11 @@ def test_builder_cli_help(capsys):
     with pytest.raises(SystemExit) as result:
         cli.main(["--help"])
     assert result.value.code == 0
-    assert "build" in capsys.readouterr().out
+    output = capsys.readouterr().out
+    assert "build" in output
+    assert "verify" in output
+    assert "deliver" in output
+    assert "reconcile" in output
 
 
 def test_builder_cli_rejects_mismatched_contract_version(tmp_path, capsys):
