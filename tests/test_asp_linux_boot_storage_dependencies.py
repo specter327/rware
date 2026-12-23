@@ -77,6 +77,18 @@ def test_crypttab_correlates_known_backing_device_and_keyfile_without_reading_ke
     }
 
 
+def test_missing_kernel_cmdline_is_reported_as_unavailable():
+    contents = {"/etc/fstab": ""}
+    result = run_provider(
+        contents, exists=lambda path: path in contents and path != "/proc/cmdline",
+    ).assess(snapshot(), "run", "gnu-linux.test.v1", NOW)
+
+    assert result.complete is False
+    assert "KERNEL_CMDLINE_UNAVAILABLE" in result.issues
+    run_evidence = next(item for item in result.evidences if item.subject_type == "RUN")
+    assert run_evidence.outcome is EvidenceOutcome.INCONCLUSIVE
+
+
 def test_missing_crypttab_does_not_prove_absence_of_dependencies():
     contents = {"/etc/fstab": ""}
     result = run_provider(contents, exists=lambda path: path == "/etc/fstab").assess(
