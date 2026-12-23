@@ -15,7 +15,13 @@ class LinuxOperationalDependencyProvider:
     """Read-only evidence from systemd unit configuration and active swap files."""
 
     provider_id = "asp.dependencies.linux.operational"
-    SYSTEMD_UNIT_ROOTS = ("/etc/systemd/system", "/run/systemd/system")
+    SYSTEMD_UNIT_ROOTS = (
+        "/etc/systemd/system",
+        "/run/systemd/system",
+        "/usr/local/lib/systemd/system",
+        "/usr/lib/systemd/system",
+        "/lib/systemd/system",
+    )
     UNIT_SUFFIXES = (".service", ".mount", ".automount", ".socket", ".target", ".path", ".timer", ".slice")
     UNIT_PATH_KEYS = {
         "ExecStart", "ExecStartPre", "ExecStartPost", "ExecReload",
@@ -62,16 +68,23 @@ class LinuxOperationalDependencyProvider:
 
     def _discover_unit_files(self):
         found = []
+        seen = set()
         for root in self._unit_roots:
             if not os.path.isdir(root):
                 continue
             for directory, subdirectories, filenames in os.walk(root, followlinks=False):
                 subdirectories.sort()
                 for filename in sorted(filenames):
-                    if filename.endswith(self.UNIT_SUFFIXES):
-                        found.append(os.path.join(directory, filename))
-                        if len(found) >= 4096:
-                            return tuple(found)
+                    if not filename.endswith(self.UNIT_SUFFIXES):
+                        continue
+                    path = os.path.join(directory, filename)
+                    resolved = os.path.realpath(path)
+                    if resolved in seen:
+                        continue
+                    seen.add(resolved)
+                    found.append(path)
+                    if len(found) >= 4096:
+                        return tuple(found)
         return tuple(found)
 
     @staticmethod
