@@ -161,8 +161,10 @@ def test_unit_discovery_does_not_follow_symlinked_dropin_directories(tmp_path):
         pytest.skip("directory symlinks are unavailable")
 
     provider = LinuxOperationalDependencyProvider(unit_roots=(str(unit_root),))
+    issues = []
 
-    assert provider._discover_unit_files() == ()
+    assert provider._discover_unit_files(issues) == ()
+    assert any(item.startswith("SYSTEMD_UNIT_SYMLINK_DIRECTORY_SKIPPED") for item in issues)
 
 
 def test_systemd_dropin_resource_reference_is_correlated_to_data_volume(tmp_path):
