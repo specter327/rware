@@ -495,7 +495,7 @@ def test_linux_block_topology_accepts_canonical_dev_block_symlink_targets(tmp_pa
 @pytest.mark.skipif(os.name == "nt", reason="Linux sysfs device IDs use colon path components")
 def test_linux_block_topology_correlates_loop_backing_file_to_storage_volume(tmp_path):
     devices = tmp_path / "sys" / "devices" / "virtual" / "block"
-    for device_id, size in (("7:0", "4096"), ("8:1", "8192")):
+    for device_id, size in (("7:0", "4096"), ("8:1", "8192"), ("8:2", "16384")):
         node = devices / device_id
         node.mkdir(parents=True)
         (node / "dev").write_text(device_id, encoding="ascii")
@@ -509,6 +509,14 @@ def test_linux_block_topology_correlates_loop_backing_file_to_storage_volume(tmp
     backing_file.write_bytes(b"loop backing fixture")
     (loop / "loop" / "backing_file").write_text(
         str(backing_file), encoding="ascii",
+    )
+    second_loop = devices / "8:1"
+    (second_loop / "loop").mkdir()
+    second_backing_file = tmp_path / "srv" / "images" / "outer.img"
+    second_backing_file.parent.mkdir(parents=True)
+    second_backing_file.write_bytes(b"second loop backing fixture")
+    (second_loop / "loop" / "backing_file").write_text(
+        str(second_backing_file), encoding="ascii",
     )
 
     loop_volume = VolumeObservation(
@@ -525,6 +533,13 @@ def test_linux_block_topology_correlates_loop_backing_file_to_storage_volume(tmp
         inspection_status="PARTIAL", mount_ids=(10,), parent_mount_ids=(1,),
         is_pseudo_filesystem=False,
     )
+    second_backing_volume = VolumeObservation(
+        volume_id="linux:8:2", native_identity="8:2",
+        identity_stability="SESSION_ONLY", access_points=("/srv",),
+        filesystem_type="ext4", source="/dev/test2", role="UNKNOWN",
+        inspection_status="PARTIAL", mount_ids=(11,), parent_mount_ids=(1,),
+        is_pseudo_filesystem=False,
+    )
     mounts = (
         MountObservation(
             mount_id=9, parent_id=1, major=7, minor=0, root="/",
@@ -536,10 +551,16 @@ def test_linux_block_topology_correlates_loop_backing_file_to_storage_volume(tmp
             mount_point=str(tmp_path / "var"), mount_options=("rw",), optional_fields=(),
             filesystem_type="ext4", source="/dev/test", super_options=("rw",),
         ),
+        MountObservation(
+            mount_id=11, parent_id=1, major=8, minor=2, root="/",
+            mount_point=str(tmp_path / "srv"), mount_options=("rw",), optional_fields=(),
+            filesystem_type="ext4", source="/dev/test2", super_options=("rw",),
+        ),
     )
     snapshot = StorageSnapshot(
         provider_id="asp.storage.fixture", platform="Linux",
-        architecture="x86_64", volumes=(loop_volume, backing_volume),
+        architecture="x86_64",
+        volumes=(loop_volume, backing_volume, second_backing_volume),
         mount_observations=mounts, complete=True,
     )
 
@@ -548,13 +569,15 @@ def test_linux_block_topology_correlates_loop_backing_file_to_storage_volume(tmp
     ).assess(snapshot, RUN, PROFILE)
 
     assert result.complete
-    backing_evidence = next(
-        item for item in result.evidences
+    backing_evidences = {
+        item.subject_id: item for item in result.evidences
         if item.code == "VOLUME_STORAGE_BACKING_DEPENDENCY_ASSESSED"
-    )
-    assert backing_evidence.subject_id == "linux:8:1"
-    assert backing_evidence.details["dependent_volume_id"] == "linux:7:0"
-    assert backing_evidence.details["loop_device_id"] == "7:0"
+    }
+    assert set(backing_evidences) == {"linux:8:1", "linux:8:2"}
+    assert backing_evidences["linux:8:1"].details["dependent_volume_id"] == "linux:7:0"
+    assert backing_evidences["linux:8:1"].details["loop_device_id"] == "7:0"
+    assert backing_evidences["linux:8:2"].details["dependent_volume_id"] == "linux:8:1"
+    assert backing_evidences["linux:8:2"].details["loop_device_id"] == "8:1"
     topology = next(
         item for item in result.evidences
         if item.subject_id == "linux:7:0"
@@ -569,7 +592,7 @@ def test_linux_block_topology_correlates_loop_backing_file_to_storage_volume(tmp
 
     assert not any(
         item.code == "VOLUME_PRIMARY_DEPENDENCY_ASSESSED"
-        and item.subject_id == "linux:8:1"
+        and item.subject_id in {"linux:8:1", "linux:8:2"}
         for item in result.evidences
     )
 
@@ -593,12 +616,16 @@ def test_linux_block_topology_correlates_loop_backing_file_to_storage_volume(tmp
     ).assess(
         snapshot, RUN, PROFILE, overlay_evidences=(primary,),
     )
-    backing_primary = next(
-        item for item in propagated.evidences
+    propagated_primary = {
+        item.subject_id: item for item in propagated.evidences
         if item.code == "VOLUME_PRIMARY_DEPENDENCY_ASSESSED"
-        and item.subject_id == "linux:8:1"
-    )
-    assert backing_primary.outcome is EvidenceOutcome.CONFIRMED
-    assert backing_primary.confidence is EvidenceConfidence.HIGH
-    assert backing_primary.details["primary_dependency"] is True
-    assert backing_primary.details["dependency_kind"] == "INDIRECT_LOOP_BACKING_FILE"
+        and item.subject_id in {"linux:8:1", "linux:8:2"}
+    }
+    assert set(propagated_primary) == {"linux:8:1", "linux:8:2"}
+    for evidence in propagated_primary.values():
+        assert evidence.outcome is EvidenceOutcome.CONFIRMED
+        assert evidence.confidence is EvidenceConfidence.HIGH
+        assert evidence.details["primary_dependency"] is True
+        assert evidence.details["dependency_kind"] == "INDIRECT_LOOP_BACKING_FILE"
+    assert propagated_primary["linux:8:1"].details["dependent_volume_id"] == "linux:7:0"
+    assert propagated_primary["linux:8:2"].details["dependent_volume_id"] == "linux:8:1"
