@@ -107,7 +107,7 @@ def test_unit_discovery_scans_vendor_systemd_directory(tmp_path):
     vendor_root = tmp_path / "usr" / "lib" / "systemd" / "system"
     vendor_root.mkdir(parents=True)
     unit_path = vendor_root / "example.service"
-    unit_path.write_text("[Service]\\nExecStart=/usr/bin/example\\n", encoding="utf-8")
+    unit_path.write_text("[Service]\nExecStart=/usr/bin/example\n", encoding="utf-8")
 
     assert "/usr/lib/systemd/system" in LinuxOperationalDependencyProvider.SYSTEMD_UNIT_ROOTS
     provider = LinuxOperationalDependencyProvider(unit_roots=(str(vendor_root),))
@@ -119,7 +119,7 @@ def test_unit_discovery_deduplicates_vendor_files_reached_through_multiple_roots
     vendor_root = tmp_path / "usr" / "lib" / "systemd" / "system"
     vendor_root.mkdir(parents=True)
     unit_path = vendor_root / "example.service"
-    unit_path.write_text("[Service]\\nExecStart=/usr/bin/example\\n", encoding="utf-8")
+    unit_path.write_text("[Service]\nExecStart=/usr/bin/example\n", encoding="utf-8")
     alias_root = tmp_path / "lib" / "systemd" / "system"
     alias_root.parent.mkdir(parents=True)
     try:
