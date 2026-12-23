@@ -25,6 +25,7 @@ class LinuxOperationalDependencyProvider:
         "/run/systemd/user",
         "/usr/local/lib/systemd/user",
         "/usr/lib/systemd/user",
+        "/usr/share/systemd/user",
         "/lib/systemd/user",
     )
     UNIT_SUFFIXES = (".service", ".mount", ".automount", ".socket", ".target", ".path", ".timer", ".slice")
