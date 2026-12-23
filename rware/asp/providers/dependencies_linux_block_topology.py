@@ -113,6 +113,53 @@ class LinuxBlockTopologyDependencyProvider:
             raise OSError(f"invalid sysfs {relation} entry")
         return names
 
+    def _resolve_loop_backing(self, backing_file, snapshot):
+        if (
+            not isinstance(backing_file, str)
+            or not backing_file.startswith("/")
+            or "\\x00" in backing_file
+            or backing_file.endswith(" (deleted)")
+        ):
+            raise OSError("loop backing-file path is not resolvable")
+        if not self._path_exists(backing_file):
+            raise OSError("loop backing file is not accessible in the current namespace")
+        resolved = os.path.normpath(self._realpath(backing_file))
+        mount_matches = []
+        for mount in snapshot.mount_observations:
+            mount_point = os.path.normpath(mount.mount_point)
+            if not mount_point.startswith("/") or mount_point == ".":
+                continue
+            try:
+                if os.path.commonpath((resolved, mount_point)) == mount_point:
+                    mount_matches.append((len(mount_point), mount, mount_point))
+            except ValueError:
+                continue
+        if not mount_matches:
+            raise OSError("loop backing file does not map to an observed mount")
+        longest = max(item[0] for item in mount_matches)
+        selected = [item[1] for item in mount_matches if item[0] == longest]
+        mount_to_volume = {
+            mount_id: volume.volume_id
+            for volume in snapshot.volumes
+            for mount_id in volume.mount_ids
+        }
+        volume_ids = {
+            mount_to_volume[item.mount_id]
+            for item in selected
+            if item.mount_id in mount_to_volume
+        }
+        if len(volume_ids) != 1:
+            raise OSError("loop backing file mount-to-volume mapping is ambiguous")
+        backing_volume_id = next(iter(volume_ids))
+        return {
+            "backing_file": resolved,
+            "backing_volume_id": backing_volume_id,
+            "mount_ids": sorted(
+                item.mount_id for item in selected
+                if mount_to_volume.get(item.mount_id) == backing_volume_id
+            ),
+        }
+
     def _inspect_graph(self, device_id):
         entry = os.path.join(self.sys_dev_block, device_id)
         if not self._path_exists(entry):
@@ -168,8 +215,6 @@ class LinuxBlockTopologyDependencyProvider:
                 ("loop_backing_file", "loop/backing_file"),
             ):
                 record[attribute] = self._attribute(node, relative)
-            if record["loop_backing_file"]:
-                raise OSError("loop backing-file dependency requires filesystem correlation")
             slaves = self._relation_names(node, "slaves")
             holders = self._relation_names(node, "holders")
             record["slaves"] = slaves
@@ -607,6 +652,16 @@ class LinuxBlockTopologyDependencyProvider:
                 ):
                     raise ValueError("invalid native block device identity")
                 graph = self._inspect_graph(volume.native_identity)
+                loop_backing_relations = []
+                for node in graph:
+                    if node["loop_backing_file"]:
+                        relation = self._resolve_loop_backing(
+                            node["loop_backing_file"], snapshot,
+                        )
+                        loop_backing_relations.append({
+                            "loop_device_id": node["device_id"],
+                            **relation,
+                        })
             except (OSError, UnicodeError, TypeError, ValueError) as exc:
                 issues.append(f"BLOCK_TOPOLOGY_UNRESOLVED:{volume.volume_id}:{type(exc).__name__}")
                 evidences.append(EvidenceRecord(
@@ -620,6 +675,27 @@ class LinuxBlockTopologyDependencyProvider:
                     limitations=("block-device graph could not be fully resolved",),
                 ))
                 continue
+            for relation in loop_backing_relations:
+                evidences.append(EvidenceRecord(
+                    run_id=run_id, evidence_id=uuid4().hex,
+                    subject_type="VOLUME",
+                    subject_id=relation["backing_volume_id"],
+                    code="VOLUME_STORAGE_BACKING_DEPENDENCY_ASSESSED",
+                    outcome=EvidenceOutcome.CONFIRMED,
+                    confidence=EvidenceConfidence.HIGH, source=source,
+                    observed_at=observed_at, profile_id=profile_id,
+                    details={
+                        "dependency_kind": "LOOP_BACKING_FILE",
+                        "dependent_volume_id": volume.volume_id,
+                        "loop_device_id": relation["loop_device_id"],
+                        "backing_file": relation["backing_file"],
+                        "mount_ids": relation["mount_ids"],
+                    },
+                    limitations=(
+                        "loop backing-file dependency is resolved only within the current mount namespace",
+                        "the relationship does not by itself establish primary or data-only volume status",
+                    ),
+                ))
             evidences.append(EvidenceRecord(
                 run_id=run_id, evidence_id=uuid4().hex,
                 subject_type="VOLUME", subject_id=volume.volume_id,
@@ -631,6 +707,7 @@ class LinuxBlockTopologyDependencyProvider:
                     "device_id": volume.native_identity,
                     "nodes": list(graph),
                     "node_count": len(graph),
+                    "loop_backing_relations": loop_backing_relations,
                     "relations": {
                         "slaves": sum(len(item["slaves"]) for item in graph),
                         "holders": sum(len(item["holders"]) for item in graph),
