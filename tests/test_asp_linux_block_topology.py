@@ -629,3 +629,58 @@ def test_linux_block_topology_correlates_loop_backing_file_to_storage_volume(tmp
         assert evidence.details["dependency_kind"] == "INDIRECT_LOOP_BACKING_FILE"
     assert propagated_primary["linux:8:1"].details["dependent_volume_id"] == "linux:7:0"
     assert propagated_primary["linux:8:2"].details["dependent_volume_id"] == "linux:8:1"
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Linux sysfs device IDs use colon path components")
+def test_linux_block_topology_correlates_device_mapper_slave_to_mounted_backing_volume(tmp_path):
+    sys_root = tmp_path / "sys" / "devices" / "virtual" / "block"
+    dm = sys_root / "dm-0"
+    slave = tmp_path / "sys" / "devices" / "pci0000:00" / "block" / "sda" / "8:1"
+    for node, device_id, size in ((dm, "253:0", "409600"), (slave, "8:1", "204800")):
+        node.mkdir(parents=True, exist_ok=True)
+        (node / "dev").write_text(device_id, encoding="ascii")
+        (node / "size").write_text(size, encoding="ascii")
+        (node / "slaves").mkdir()
+        (node / "holders").mkdir()
+    (dm / "dm").mkdir()
+    (dm / "dm" / "uuid").write_text("LVM-test-vg-root", encoding="ascii")
+    (dm / "dm" / "name").write_text("vg-root", encoding="ascii")
+    (dm / "slaves" / "sda1").symlink_to(slave, target_is_directory=True)
+    snapshot = _snapshot()
+    logical = VolumeObservation(
+        volume_id="linux:253:0", native_identity="253:0",
+        identity_stability="SESSION_ONLY", access_points=("/logical",),
+        filesystem_type="ext4", source="/dev/mapper/vg-root", role="UNKNOWN",
+        inspection_status="PARTIAL", mount_ids=(8,), parent_mount_ids=(1,),
+        is_pseudo_filesystem=False,
+    )
+    logical_mount = MountObservation(
+        mount_id=8, parent_id=1, major=253, minor=0, root="/",
+        mount_point="/logical", mount_options=("rw",), optional_fields=(),
+        filesystem_type="ext4", source="/dev/mapper/vg-root", super_options=("rw",),
+    )
+    snapshot = StorageSnapshot(
+        provider_id=snapshot.provider_id, platform=snapshot.platform,
+        architecture=snapshot.architecture,
+        volumes=snapshot.volumes + (logical,),
+        mount_observations=snapshot.mount_observations + (logical_mount,),
+        complete=True,
+    )
+    result = LinuxBlockTopologyDependencyProvider(
+        sys_dev_block=str(tmp_path / "sys" / "dev" / "block"),
+        realpath=os.path.realpath,
+    ).assess(snapshot, RUN, PROFILE)
+
+    edges = [item for item in result.evidences if item.code == "VOLUME_STORAGE_BACKING_DEPENDENCY_ASSESSED"]
+    assert any(
+        item.subject_id == "linux:8:1"
+        and item.details["dependent_volume_id"] == "linux:253:0"
+        and item.details["dependency_kind"] == "SYSFS_BLOCK_SLAVE"
+        for item in edges
+    )
+    logical_evidence = next(
+        item for item in result.evidences
+        if item.subject_id == "linux:253:0" and item.code == "VOLUME_BLOCK_TOPOLOGY_ASSESSED"
+    )
+    assert logical_evidence.details["nodes"][0]["dm_uuid"] == "LVM-test-vg-root"
+
