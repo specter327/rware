@@ -718,10 +718,12 @@ class LinuxBlockTopologyDependencyProvider:
                             f"BLOCK_SLAVE_DEPENDENT_VOLUME_AMBIGUOUS:{volume.volume_id}:{node['device_id']}"
                         )
                         continue
-                    dependent_volume_id = (
-                        dependent_volume_ids[0]
-                        if dependent_volume_ids else volume.volume_id
-                    )
+                    if not dependent_volume_ids:
+                        issues.append(
+                            f"BLOCK_SLAVE_DEPENDENT_VOLUME_UNOBSERVED:{volume.volume_id}:{node['device_id']}"
+                        )
+                        continue
+                    dependent_volume_id = dependent_volume_ids[0]
                     for slave_device_id in node["slave_device_ids"]:
                         backing_volume_ids = volume_ids_by_device.get(slave_device_id, ())
                         if len(backing_volume_ids) > 1:
