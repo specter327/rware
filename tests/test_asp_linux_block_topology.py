@@ -174,7 +174,7 @@ def test_linux_block_topology_does_not_treat_overlay_as_non_block_data():
 
 
 @pytest.mark.skipif(os.name == "nt", reason="Linux sysfs device IDs use colon path components")
-def test_linux_block_topology_keeps_loop_backing_file_unresolved(tmp_path):
+def test_linux_block_topology_fails_closed_when_loop_backing_file_is_unavailable(tmp_path):
     devices = tmp_path / "sys" / "devices" / "virtual" / "block"
     loop = devices / "7:0"
     loop.mkdir(parents=True)
@@ -485,3 +485,78 @@ def test_linux_block_topology_accepts_canonical_dev_block_symlink_targets(tmp_pa
 
     assert result.complete
     assert not result.issues
+
+@pytest.mark.skipif(os.name == "nt", reason="Linux sysfs device IDs use colon path components")
+def test_linux_block_topology_correlates_loop_backing_file_to_storage_volume(tmp_path):
+    devices = tmp_path / "sys" / "devices" / "virtual" / "block"
+    for device_id, size in (("7:0", "4096"), ("8:1", "8192")):
+        node = devices / device_id
+        node.mkdir(parents=True)
+        (node / "dev").write_text(device_id, encoding="ascii")
+        (node / "size").write_text(size, encoding="ascii")
+        (node / "slaves").mkdir()
+        (node / "holders").mkdir()
+    loop = devices / "7:0"
+    (loop / "loop").mkdir()
+    backing_file = tmp_path / "var" / "lib" / "images" / "disk.img"
+    backing_file.parent.mkdir(parents=True)
+    backing_file.write_bytes(b"loop backing fixture")
+    (loop / "loop" / "backing_file").write_text(
+        str(backing_file), encoding="ascii",
+    )
+
+    loop_volume = VolumeObservation(
+        volume_id="linux:7:0", native_identity="7:0",
+        identity_stability="SESSION_ONLY", access_points=("/mnt/image",),
+        filesystem_type="ext4", source="/dev/loop0", role="UNKNOWN",
+        inspection_status="PARTIAL", mount_ids=(9,), parent_mount_ids=(1,),
+        is_pseudo_filesystem=False,
+    )
+    backing_volume = VolumeObservation(
+        volume_id="linux:8:1", native_identity="8:1",
+        identity_stability="SESSION_ONLY", access_points=("/var",),
+        filesystem_type="ext4", source="/dev/test", role="UNKNOWN",
+        inspection_status="PARTIAL", mount_ids=(10,), parent_mount_ids=(1,),
+        is_pseudo_filesystem=False,
+    )
+    mounts = (
+        MountObservation(
+            mount_id=9, parent_id=1, major=7, minor=0, root="/",
+            mount_point="/mnt/image", mount_options=("rw",), optional_fields=(),
+            filesystem_type="ext4", source="/dev/loop0", super_options=("rw",),
+        ),
+        MountObservation(
+            mount_id=10, parent_id=1, major=8, minor=1, root="/",
+            mount_point="/var", mount_options=("rw",), optional_fields=(),
+            filesystem_type="ext4", source="/dev/test", super_options=("rw",),
+        ),
+    )
+    snapshot = StorageSnapshot(
+        provider_id="asp.storage.fixture", platform="Linux",
+        architecture="x86_64", volumes=(loop_volume, backing_volume),
+        mount_observations=mounts, complete=True,
+    )
+
+    result = LinuxBlockTopologyDependencyProvider(
+        sys_dev_block=str(devices),
+    ).assess(snapshot, RUN, PROFILE)
+
+    assert result.complete
+    backing_evidence = next(
+        item for item in result.evidences
+        if item.code == "VOLUME_STORAGE_BACKING_DEPENDENCY_ASSESSED"
+    )
+    assert backing_evidence.subject_id == "linux:8:1"
+    assert backing_evidence.details["dependent_volume_id"] == "linux:7:0"
+    assert backing_evidence.details["loop_device_id"] == "7:0"
+    topology = next(
+        item for item in result.evidences
+        if item.subject_id == "linux:7:0"
+        and item.code == "VOLUME_BLOCK_TOPOLOGY_ASSESSED"
+    )
+    assert topology.details["loop_backing_relations"] == [{
+        "loop_device_id": "7:0",
+        "backing_file": str(backing_file),
+        "backing_volume_id": "linux:8:1",
+        "mount_ids": [10],
+    }]
