@@ -72,6 +72,11 @@ def run_executor_cli(
         help="assure files under one explicit directory using fscryptography; preview unless --yes",
     )
     mode.add_argument(
+        "--assure-units",
+        action="store_true",
+        help="assure the principal mounted unit by default; add secondary units with --all-units",
+    )
+    mode.add_argument(
         "--inventory-only",
         action="store_true",
         help="inventory an explicit directory without modifying its contents",
@@ -86,16 +91,29 @@ def run_executor_cli(
     parser.add_argument("--key-file", metavar="BASE64_KEY_FILE")
     parser.add_argument("--suffix", default="fscrypt", metavar="SUFFIX")
     parser.add_argument("--yes", action="store_true", help="perform assurance after preview checks")
+    parser.add_argument(
+        "--skip-principal", action="store_true",
+        help="exclude the principal system unit (only with --assure-units)",
+    )
+    parser.add_argument(
+        "--all-units", action="store_true",
+        help="include secondary mounted units in addition to the principal unit (only with --assure-units)",
+    )
     args = parser.parse_args(argv)
 
     try:
-        if args.assure_root:
+        if args.assure_root or args.assure_units:
             if args.root or args.output or not args.key_file:
-                parser.error("--assure-root requires --key-file and cannot be combined with --root/--output")
+                parser.error("assurance requires --key-file and cannot be combined with --root/--output")
+            if args.assure_root and (args.skip_principal or args.all_units):
+                parser.error("--skip-principal and --all-units require --assure-units")
             from .assurance_cli import run_assurance_cli
             return run_assurance_cli(
                 args.assure_root, args.key_file, suffix=args.suffix, apply=args.yes,
+                skip_principal=args.skip_principal, all_units=args.all_units,
             )
+        if args.skip_principal or args.all_units:
+            parser.error("--skip-principal and --all-units require --assure-units")
 
         if args.generate_key_file:
             try:
