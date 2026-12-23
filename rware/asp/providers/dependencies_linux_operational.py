@@ -91,7 +91,8 @@ class LinuxOperationalDependencyProvider:
 
         def has_symlink_component(root, anchor):
             current = os.path.abspath(root)
-            anchor = os.path.abspath(anchor)
+            drive, _ = os.path.splitdrive(current)
+            anchor = drive + os.path.sep
             while True:
                 if os.path.islink(current):
                     return True
