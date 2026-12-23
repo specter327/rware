@@ -662,6 +662,36 @@ class LinuxBlockTopologyDependencyProvider:
                             "loop_device_id": node["device_id"],
                             **relation,
                         })
+                graph_nodes_by_name = {}
+                for node in graph:
+                    graph_nodes_by_name.setdefault(node["name"], []).append(node)
+                block_backing_relations = []
+                volume_ids_by_device = {}
+                for candidate in snapshot.volumes:
+                    volume_ids_by_device.setdefault(candidate.native_identity, []).append(candidate.volume_id)
+                for node in graph:
+                    for slave_name in node["slaves"]:
+                        slave_nodes = graph_nodes_by_name.get(slave_name, ())
+                        if len(slave_nodes) != 1:
+                            if len(slave_nodes) > 1:
+                                issues.append(
+                                    f"BLOCK_SLAVE_IDENTITY_AMBIGUOUS:{volume.volume_id}:{node['device_id']}:{slave_name}"
+                                )
+                            continue
+                        slave_device_id = slave_nodes[0]["device_id"]
+                        backing_volume_ids = volume_ids_by_device.get(slave_device_id, ())
+                        if len(backing_volume_ids) > 1:
+                            issues.append(
+                                f"BLOCK_SLAVE_VOLUME_AMBIGUOUS:{volume.volume_id}:{slave_device_id}"
+                            )
+                            continue
+                        if len(backing_volume_ids) == 1 and backing_volume_ids[0] != volume.volume_id:
+                            block_backing_relations.append({
+                                "dependent_device_id": node["device_id"],
+                                "backing_device_id": slave_device_id,
+                                "backing_volume_id": backing_volume_ids[0],
+                                "relation": "slaves",
+                            })
             except (OSError, UnicodeError, TypeError, ValueError) as exc:
                 issues.append(f"BLOCK_TOPOLOGY_UNRESOLVED:{volume.volume_id}:{type(exc).__name__}")
                 evidences.append(EvidenceRecord(
@@ -675,6 +705,26 @@ class LinuxBlockTopologyDependencyProvider:
                     limitations=("block-device graph could not be fully resolved",),
                 ))
                 continue
+            for relation in block_backing_relations:
+                evidences.append(EvidenceRecord(
+                    run_id=run_id, evidence_id=uuid4().hex,
+                    subject_type="VOLUME", subject_id=relation["backing_volume_id"],
+                    code="VOLUME_STORAGE_BACKING_DEPENDENCY_ASSESSED",
+                    outcome=EvidenceOutcome.CONFIRMED,
+                    confidence=EvidenceConfidence.HIGH, source=source,
+                    observed_at=observed_at, profile_id=profile_id,
+                    details={
+                        "dependency_kind": "SYSFS_BLOCK_SLAVE",
+                        "dependent_volume_id": volume.volume_id,
+                        "dependent_device_id": relation["dependent_device_id"],
+                        "backing_device_id": relation["backing_device_id"],
+                        "relation": relation["relation"],
+                    },
+                    limitations=(
+                        "sysfs slave relationship identifies a block-layer backing dependency",
+                        "the relationship does not by itself establish primary or data-only volume status",
+                    ),
+                ))
             for relation in loop_backing_relations:
                 evidences.append(EvidenceRecord(
                     run_id=run_id, evidence_id=uuid4().hex,
@@ -708,6 +758,7 @@ class LinuxBlockTopologyDependencyProvider:
                     "nodes": list(graph),
                     "node_count": len(graph),
                     "loop_backing_relations": loop_backing_relations,
+                    "block_backing_relations": block_backing_relations,
                     "relations": {
                         "slaves": sum(len(item["slaves"]) for item in graph),
                         "holders": sum(len(item["holders"]) for item in graph),
@@ -720,8 +771,8 @@ class LinuxBlockTopologyDependencyProvider:
                 ),
             ))
 
-        # Propagate an already-confirmed primary dependency through loop
-        # backing files. A storage edge alone never establishes primary status.
+        # Propagate confirmed primary dependencies through verified block
+        # backing edges. A storage edge alone never establishes primary status. A storage edge alone never establishes primary status.
         known_volume_ids = {item.volume_id for item in snapshot.volumes}
         primary_volume_ids = set()
         for item in tuple(overlay_evidences) + tuple(btrfs_evidences):
@@ -746,7 +797,7 @@ class LinuxBlockTopologyDependencyProvider:
                 or item.code != "VOLUME_STORAGE_BACKING_DEPENDENCY_ASSESSED"
                 or item.outcome is not EvidenceOutcome.CONFIRMED
                 or item.confidence is not EvidenceConfidence.HIGH
-                or item.details.get("dependency_kind") != "LOOP_BACKING_FILE"
+                or item.details.get("dependency_kind") not in {"LOOP_BACKING_FILE", "SYSFS_BLOCK_SLAVE"}
                 or item.subject_id not in known_volume_ids
             ):
                 continue
@@ -775,14 +826,22 @@ class LinuxBlockTopologyDependencyProvider:
                     observed_at=observed_at, profile_id=profile_id,
                     details={
                         "primary_dependency": True,
-                        "dependency_kinds": ["INDIRECT_LOOP_BACKING_FILE"],
-                        "dependency_kind": "INDIRECT_LOOP_BACKING_FILE",
+                        "dependency_kinds": [
+                            "INDIRECT_LOOP_BACKING_FILE"
+                            if edge.details.get("dependency_kind") == "LOOP_BACKING_FILE"
+                            else "INDIRECT_SYSFS_BLOCK_SLAVE"
+                        ],
+                        "dependency_kind": (
+                            "INDIRECT_LOOP_BACKING_FILE"
+                            if edge.details.get("dependency_kind") == "LOOP_BACKING_FILE"
+                            else "INDIRECT_SYSFS_BLOCK_SLAVE"
+                        ),
                         "dependent_volume_id": dependent_id,
                         "backing_dependency_evidence_id": edge.evidence_id,
                     },
                     limitations=(
                         "primary dependency is propagated only from confirmed high-confidence evidence in this assessment",
-                        "loop backing-file correlation is limited to the current mount namespace",
+                        "backing relationships are limited to verified loop-file and sysfs block-slave edges",
                     ),
                 ))
                 pending_primary.append(backing_id)
