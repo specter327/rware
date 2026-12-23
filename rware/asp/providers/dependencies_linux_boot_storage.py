@@ -257,13 +257,24 @@ class LinuxBootStorageDependencyProvider:
                     continue
                 fstab_entries += 1
                 observed = [item for item in mounts if item[0] == mountpoint]
-                if source.startswith("/dev/") or any(source.startswith(item) for item in self.DEVICE_IDENTIFIERS):
-                    resolve_device_source(source, "FSTAB_CRITICAL_MOUNT_SOURCE", line_number)
                 matching_sources = source_to_volumes.get(source, set())
-                if not matching_sources and source.startswith(("UUID=", "PARTUUID=", "LABEL=", "PARTLABEL=")):
-                    resolved = self._device_identifier_resolver(*source.split("=", 1))
-                    if isinstance(resolved, str) and resolved.startswith("/"):
-                        matching_sources = resolved_source_to_volumes.get(self._realpath(resolved), set())
+                if not matching_sources and (
+                    source.startswith("/dev/")
+                    or any(source.startswith(item) for item in self.DEVICE_IDENTIFIERS)
+                ):
+                    if source.startswith("/dev/"):
+                        try:
+                            canonical_source = self._realpath(source)
+                        except OSError:
+                            canonical_source = None
+                    else:
+                        prefix, _separator, identifier = source.partition("=")
+                        try:
+                            resolved = self._device_identifier_resolver(prefix, identifier)
+                            canonical_source = self._realpath(resolved) if isinstance(resolved, str) and resolved.startswith("/") else None
+                        except (OSError, TypeError, ValueError):
+                            canonical_source = None
+                    matching_sources = resolved_source_to_volumes.get(canonical_source, set()) if canonical_source else set()
                 observed_volume_ids = {item[1] for item in observed}
                 matched_volumes = matching_sources.intersection(observed_volume_ids)
                 if len(matched_volumes) == 1:
