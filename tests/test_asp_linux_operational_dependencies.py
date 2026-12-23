@@ -132,3 +132,34 @@ def test_unit_discovery_deduplicates_vendor_files_reached_through_multiple_roots
     )
 
     assert len(provider._discover_unit_files()) == 1
+
+
+def test_unit_discovery_includes_unit_dropin_configuration(tmp_path):
+    unit_root = tmp_path / "etc" / "systemd" / "system"
+    dropin_root = unit_root / "example.service.d"
+    dropin_root.mkdir(parents=True)
+    dropin = dropin_root / "override.conf"
+    dropin.write_text("[Service]\nExecStart=/mnt/data/custom-daemon\n", encoding="utf-8")
+    ignored = dropin_root / "README.txt"
+    ignored.write_text("not a systemd drop-in", encoding="utf-8")
+
+    provider = LinuxOperationalDependencyProvider(unit_roots=(str(unit_root),))
+
+    assert provider._discover_unit_files() == (str(dropin),)
+
+
+def test_unit_discovery_does_not_follow_symlinked_dropin_directories(tmp_path):
+    unit_root = tmp_path / "etc" / "systemd" / "system"
+    unit_root.mkdir(parents=True)
+    external = tmp_path / "external"
+    external.mkdir()
+    (external / "override.conf").write_text("[Service]\nExecStart=/mnt/data/x\n", encoding="utf-8")
+    link = unit_root / "example.service.d"
+    try:
+        link.symlink_to(external, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip("directory symlinks are unavailable")
+
+    provider = LinuxOperationalDependencyProvider(unit_roots=(str(unit_root),))
+
+    assert provider._discover_unit_files() == ()
