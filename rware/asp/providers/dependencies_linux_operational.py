@@ -28,6 +28,9 @@ class LinuxOperationalDependencyProvider:
         "/usr/share/systemd/user",
         "/lib/systemd/user",
     )
+    USER_UNIT_RELATIVE_ROOTS = (".config/systemd/user", ".local/share/systemd/user")
+    USER_RUNTIME_UNIT_ROOT = "systemd/user"
+    MAX_USER_ACCOUNTS = 4096
     UNIT_SUFFIXES = (".service", ".mount", ".automount", ".socket", ".target", ".path", ".timer", ".slice")
     UNIT_PATH_KEYS = {
         "ExecStart", "ExecStartPre", "ExecStartPost", "ExecReload",
@@ -41,9 +44,13 @@ class LinuxOperationalDependencyProvider:
     def __init__(
         self, *, unit_roots=None, unit_files_provider=None, read_text=None,
         realpath=None, path_exists=None, swaps_provider=None,
+        user_accounts_provider=None, user_runtime_root="/run/user",
     ):
         self._unit_roots = tuple(unit_roots or self.SYSTEMD_UNIT_ROOTS)
+        self._custom_unit_files_provider = unit_files_provider
         self._unit_files_provider = unit_files_provider or self._discover_unit_files
+        self._user_accounts_provider = user_accounts_provider or self._system_user_accounts
+        self._user_runtime_root = user_runtime_root
         self._read_text = read_text or self._read_bounded_text
         self._realpath = realpath or os.path.realpath
         self._path_exists = path_exists or os.path.exists
@@ -72,17 +79,29 @@ class LinuxOperationalDependencyProvider:
         finally:
             os.close(descriptor)
 
-    def _discover_unit_files(self):
+    @staticmethod
+    def _system_user_accounts():
+        import pwd
+        return tuple((item.pw_uid, item.pw_dir) for item in pwd.getpwall())
+
+    def _discover_unit_files(self, issues=None):
+        issues = issues if issues is not None else []
         found = []
         seen = set()
-        for root in self._unit_roots:
+
+        def scan_root(root, label):
+            if not os.path.lexists(root):
+                return True
+            if os.path.islink(root):
+                issues.append(f"SYSTEMD_UNIT_ROOT_IS_SYMLINK:{label}")
+                return True
             if not os.path.isdir(root):
-                continue
-            for directory, subdirectories, filenames in os.walk(root, followlinks=False):
-                subdirectories[:] = sorted(
-                    name for name in subdirectories
-                    if not os.path.islink(os.path.join(directory, name))
-                )
+                issues.append(f"SYSTEMD_UNIT_ROOT_NOT_DIRECTORY:{label}")
+                return True
+            def walk_error(error):
+                issues.append(f"SYSTEMD_UNIT_DIRECTORY_UNAVAILABLE:{label}:{type(error).__name__}")
+            for directory, subdirectories, filenames in os.walk(root, followlinks=False, onerror=walk_error):
+                subdirectories[:] = sorted(name for name in subdirectories if not os.path.islink(os.path.join(directory, name)))
                 is_dropin_directory = os.path.basename(directory).endswith(".d")
                 for filename in sorted(filenames):
                     is_unit = filename.endswith(self.UNIT_SUFFIXES)
@@ -98,9 +117,38 @@ class LinuxOperationalDependencyProvider:
                     seen.add(resolved)
                     found.append(path)
                     if len(found) >= 4096:
-                        return tuple(found)
-        return tuple(found)
+                        issues.append("SYSTEMD_UNIT_ENUMERATION_LIMIT_REACHED")
+                        return False
+            return True
 
+        for root in self._unit_roots:
+            if not scan_root(root, "GLOBAL"):
+                return tuple(found)
+        try:
+            accounts = tuple(self._user_accounts_provider())
+        except (OSError, ImportError, KeyError) as exc:
+            issues.append(f"SYSTEMD_USER_ACCOUNT_ENUMERATION_UNAVAILABLE:{type(exc).__name__}")
+            accounts = ()
+        if len(accounts) > self.MAX_USER_ACCOUNTS:
+            issues.append("SYSTEMD_USER_ACCOUNT_ENUMERATION_LIMIT_REACHED")
+            accounts = accounts[:self.MAX_USER_ACCOUNTS]
+        for account in accounts:
+            try:
+                if isinstance(account, tuple):
+                    uid, home = account[:2]
+                else:
+                    uid, home = account.pw_uid, account.pw_dir
+                if not isinstance(home, str) or not home.startswith("/") or home == "/":
+                    continue
+                for relative_root in self.USER_UNIT_RELATIVE_ROOTS:
+                    if not scan_root(os.path.join(home, relative_root), f"HOME:{uid}"):
+                        return tuple(found)
+                runtime_root = os.path.join(self._user_runtime_root, str(uid), self.USER_RUNTIME_UNIT_ROOT)
+                if not scan_root(runtime_root, f"RUNTIME:{uid}"):
+                    return tuple(found)
+            except (AttributeError, TypeError, ValueError, IndexError) as exc:
+                issues.append(f"SYSTEMD_USER_ACCOUNT_RECORD_INVALID:{type(exc).__name__}")
+        return tuple(found)
     @staticmethod
     def _read_swaps():
         with open("/proc/swaps", "r", encoding="utf-8") as stream:
@@ -174,8 +222,8 @@ class LinuxOperationalDependencyProvider:
         if not snapshot.complete:
             issues.append("STORAGE_SNAPSHOT_INCOMPLETE")
         try:
-            unit_files = tuple(self._unit_files_provider())
-            if len(unit_files) >= 4096:
+            unit_files = tuple(self._unit_files_provider() if self._custom_unit_files_provider is not None else self._discover_unit_files(issues))
+            if len(unit_files) >= 4096 and "SYSTEMD_UNIT_ENUMERATION_LIMIT_REACHED" not in issues:
                 issues.append("SYSTEMD_UNIT_ENUMERATION_LIMIT_REACHED")
         except OSError as exc:
             unit_files = ()
@@ -234,7 +282,6 @@ class LinuxOperationalDependencyProvider:
                 "swap_file_count": len(swaps),
                 "primary_volume_count": len(dependencies),
                 "unassessed_categories": [
-                    "PER_USER_SYSTEMD_UNITS_IN_HOME_AND_RUNTIME_DIRECTORIES",
                     "NON_SYSTEMD_INIT_SYSTEMS", "TRANSITIVE_RUNTIME_SERVICE_DEPENDENCIES",
                     "NSS_PAM_AND_REMOTE_IDENTITY", "EFI_BOOT_ENTRY_AND_BOOTLOADER_CHAIN",
                     "LUKS_LVM_RAID_AND_FILESYSTEM_LAYER_CORRELATION",
@@ -242,7 +289,7 @@ class LinuxOperationalDependencyProvider:
                 ],
             },
             limitations=tuple(issues) + (
-                "per-user systemd units outside the global unit roots are not enumerated",
+                "per-user systemd units are enumerated only in known XDG and runtime unit roots",
                 "operational GNU/Linux dependency coverage remains incomplete",
             ),
         ))
