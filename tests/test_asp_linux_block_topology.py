@@ -922,3 +922,146 @@ def test_linux_block_topology_correlates_multilevel_lvm_slave_chain(tmp_path):
     assert propagated_by_volume["linux:253:1"].details["dependency_kind"] == "INDIRECT_SYSFS_BLOCK_SLAVE"
     assert propagated_by_volume["linux:8:1"].details["dependency_kind"] == "INDIRECT_SYSFS_BLOCK_SLAVE"
     assert propagated_by_volume["linux:8:1"].details["dependent_volume_id"] == "linux:253:1"
+
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Linux sysfs device IDs use colon path components")
+def test_linux_block_topology_rejects_ambiguous_slave_volume_mapping(tmp_path):
+    sys_root = tmp_path / "sys"
+    devices = sys_root / "devices"
+    logical = devices / "virtual" / "block" / "dm-0"
+    backing = devices / "block" / "sda1"
+    for node, device_id, size in (
+        (logical, "253:0", "409600"),
+        (backing, "8:1", "204800"),
+    ):
+        node.mkdir(parents=True, exist_ok=True)
+        (node / "dev").write_text(device_id, encoding="ascii")
+        (node / "size").write_text(size, encoding="ascii")
+        (node / "slaves").mkdir()
+        (node / "holders").mkdir()
+    (logical / "slaves" / "sda1").symlink_to(backing, target_is_directory=True)
+    dev_block = sys_root / "dev" / "block"
+    dev_block.mkdir(parents=True)
+    (dev_block / "253:0").symlink_to(logical, target_is_directory=True)
+    (dev_block / "8:1").symlink_to(backing, target_is_directory=True)
+
+    base = _snapshot()
+    duplicate = VolumeObservation(
+        volume_id="linux:8:1-alias", native_identity="8:1",
+        identity_stability="SESSION_ONLY", access_points=("/data-alias",),
+        filesystem_type="ext4", source="/dev/sda1", role="UNKNOWN",
+        inspection_status="PARTIAL", mount_ids=(8,), parent_mount_ids=(1,),
+        is_pseudo_filesystem=False,
+    )
+    logical_volume = VolumeObservation(
+        volume_id="linux:253:0", native_identity="253:0",
+        identity_stability="SESSION_ONLY", access_points=("/logical",),
+        filesystem_type="ext4", source="/dev/mapper/vg-root", role="UNKNOWN",
+        inspection_status="PARTIAL", mount_ids=(9,), parent_mount_ids=(1,),
+        is_pseudo_filesystem=False,
+    )
+    mounts = base.mount_observations + (
+        MountObservation(
+            mount_id=8, parent_id=1, major=8, minor=1, root="/",
+            mount_point="/data-alias", mount_options=("rw",), optional_fields=(),
+            filesystem_type="ext4", source="/dev/sda1", super_options=("rw",),
+        ),
+        MountObservation(
+            mount_id=9, parent_id=1, major=253, minor=0, root="/",
+            mount_point="/logical", mount_options=("rw",), optional_fields=(),
+            filesystem_type="ext4", source="/dev/mapper/vg-root",
+            super_options=("rw",),
+        ),
+    )
+    snapshot = StorageSnapshot(
+        provider_id=base.provider_id, platform=base.platform,
+        architecture=base.architecture,
+        volumes=base.volumes + (duplicate, logical_volume),
+        mount_observations=mounts, complete=True,
+    )
+
+    result = LinuxBlockTopologyDependencyProvider(sys_dev_block=str(dev_block)).assess(
+        snapshot, RUN, PROFILE,
+    )
+    assert not result.complete
+    assert any(
+        issue == "BLOCK_SLAVE_VOLUME_AMBIGUOUS:linux:253:0:8:1"
+        for issue in result.issues
+    )
+    assert not any(
+        item.code == "VOLUME_STORAGE_BACKING_DEPENDENCY_ASSESSED"
+        and item.details.get("dependent_volume_id") == "linux:253:0"
+        for item in result.evidences
+    ), "ambiguous device identity must not produce a backing edge"
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Linux sysfs device IDs use colon path components")
+def test_linux_block_topology_detects_slave_identity_change_during_verification(tmp_path):
+    sys_root = tmp_path / "sys"
+    devices = sys_root / "devices"
+    logical = devices / "virtual" / "block" / "dm-0"
+    backing = devices / "block" / "sda1"
+    for node, device_id, size in (
+        (logical, "253:0", "409600"),
+        (backing, "8:1", "204800"),
+    ):
+        node.mkdir(parents=True, exist_ok=True)
+        (node / "dev").write_text(device_id, encoding="ascii")
+        (node / "size").write_text(size, encoding="ascii")
+        (node / "slaves").mkdir()
+        (node / "holders").mkdir()
+    (logical / "slaves" / "sda1").symlink_to(backing, target_is_directory=True)
+    dev_block = sys_root / "dev" / "block"
+    dev_block.mkdir(parents=True)
+    (dev_block / "253:0").symlink_to(logical, target_is_directory=True)
+    (dev_block / "8:1").symlink_to(backing, target_is_directory=True)
+
+    base = _snapshot()
+    logical_volume = VolumeObservation(
+        volume_id="linux:253:0", native_identity="253:0",
+        identity_stability="SESSION_ONLY", access_points=("/logical",),
+        filesystem_type="ext4", source="/dev/mapper/vg-root", role="UNKNOWN",
+        inspection_status="PARTIAL", mount_ids=(8,), parent_mount_ids=(1,),
+        is_pseudo_filesystem=False,
+    )
+    logical_mount = MountObservation(
+        mount_id=8, parent_id=1, major=253, minor=0, root="/",
+        mount_point="/logical", mount_options=("rw",), optional_fields=(),
+        filesystem_type="ext4", source="/dev/mapper/vg-root",
+        super_options=("rw",),
+    )
+    snapshot = StorageSnapshot(
+        provider_id=base.provider_id, platform=base.platform,
+        architecture=base.architecture,
+        volumes=base.volumes + (logical_volume,),
+        mount_observations=base.mount_observations + (logical_mount,),
+        complete=True,
+    )
+
+    backing_dev_path = str(backing / "dev")
+    reads = 0
+
+    def unstable_read(path):
+        nonlocal reads
+        if path == backing_dev_path:
+            reads += 1
+            if reads >= 3:
+                return "8:2"
+        return open(path, "r", encoding="ascii").read().strip()
+
+    result = LinuxBlockTopologyDependencyProvider(
+        sys_dev_block=str(dev_block),
+        read_text=unstable_read,
+    ).assess(snapshot, RUN, PROFILE)
+
+    assert not result.complete
+    assert any(
+        issue.startswith("BLOCK_TOPOLOGY_UNRESOLVED:linux:253:0:")
+        for issue in result.issues
+    )
+    assert not any(
+        item.code == "VOLUME_STORAGE_BACKING_DEPENDENCY_ASSESSED"
+        and item.details.get("dependent_volume_id") == "linux:253:0"
+        for item in result.evidences
+    ), "a changing slave identity must not be accepted as a verified dependency"
