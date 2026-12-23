@@ -241,20 +241,25 @@ def assure_units(
     roots = discover_assurance_roots(
         skip_principal=skip_principal, all_units=all_units,
     )
-    reports = [
-        assure_directory(
-            root, key=key, suffix=suffix, apply=apply,
-            manager_factory=manager_factory,
-        )
-        for root in roots
-    ]
+    reports: list[AssuranceReport] = []
+    root_errors: list[tuple[Path, str]] = []
+    for root in roots:
+        try:
+            reports.append(assure_directory(
+                root, key=key, suffix=suffix, apply=apply,
+                manager_factory=manager_factory,
+            ))
+        except Exception as exc:
+            # A failed mount must not prevent processing the remaining roots.
+            root_errors.append((root, type(exc).__name__))
+
     return AssuranceReport(
         scanned=sum(item.scanned for item in reports),
         candidates=tuple(path for item in reports for path in item.candidates),
         assured=tuple(path for item in reports for path in item.assured),
         already_assured=sum(item.already_assured for item in reports),
         skipped=sum(item.skipped for item in reports),
-        errors=tuple(error for item in reports for error in item.errors),
+        errors=tuple(error for item in reports for error in item.errors) + tuple(root_errors),
         mount_boundaries=sum(item.mount_boundaries for item in reports),
     )
 
