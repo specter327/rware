@@ -5,6 +5,7 @@ from uuid import uuid4
 import os
 import re
 import shlex
+import stat
 
 from ..core.models import EvidenceConfidence, EvidenceOutcome, EvidenceRecord, EvidenceSource
 from .dependencies import DependencyAssessmentResult
@@ -27,6 +28,7 @@ class LinuxBootStorageDependencyProvider:
     def __init__(
         self, *, read_text=None, realpath=None, path_exists=None,
         cmdline_path=None, fstab_path=None, crypttab_path=None,
+        device_identifier_resolver=None,
     ):
         self._read_text = read_text or self._read_bounded_text
         self._realpath = realpath or os.path.realpath
@@ -34,6 +36,30 @@ class LinuxBootStorageDependencyProvider:
         self._cmdline_path = cmdline_path or self.CMDLINE_PATH
         self._fstab_path = fstab_path or self.FSTAB_PATH
         self._crypttab_path = crypttab_path or self.CRYPTTAB_PATH
+        self._device_identifier_resolver = (
+            device_identifier_resolver or self._resolve_device_identifier
+        )
+
+    @staticmethod
+    def _resolve_device_identifier(kind, value):
+        """Resolve one /dev/disk/by-* symlink to an existing block device."""
+        if (
+            kind not in {"UUID", "PARTUUID", "LABEL", "PARTLABEL"}
+            or not isinstance(value, str) or not value
+            or value in {".", ".."} or "/" in value or "\\\\" in value
+            or "\\x00" in value
+        ):
+            return None
+        path = os.path.join("/dev/disk", "by-" + kind.casefold(), value)
+        try:
+            if not os.path.islink(path):
+                return None
+            metadata = os.stat(path)
+            if not stat.S_ISBLK(metadata.st_mode):
+                return None
+            return os.path.realpath(path)
+        except OSError:
+            return None
 
     @staticmethod
     def _read_bounded_text(path, limit=1024 * 1024):
@@ -98,12 +124,62 @@ class LinuxBootStorageDependencyProvider:
             mounts.append((mount.mount_point, volume_id, mount.source))
             source_to_volumes.setdefault(mount.source, set()).add(volume_id)
         mounts.sort(key=lambda item: len(item[0]), reverse=True)
+        resolved_source_to_volumes = {}
+        for _mount_point, _volume_id, mount_source in mounts:
+            if not isinstance(mount_source, str) or not mount_source.startswith("/dev/"):
+                continue
+            try:
+                resolved_source = self._realpath(mount_source)
+            except OSError:
+                continue
+            resolved_source_to_volumes.setdefault(resolved_source, set()).add(_volume_id)
 
         issues = []
         dependencies = {}
 
         def record_volume(volume_id, kind):
             dependencies.setdefault(volume_id, set()).add(kind)
+
+        def resolve_device_reference(reference, kind, line_number=None):
+            prefix, separator, value = reference.partition("=")
+            if not separator or prefix not in {"UUID", "PARTUUID", "LABEL", "PARTLABEL"} or not value:
+                return False
+            try:
+                resolved = self._device_identifier_resolver(prefix, value)
+            except (OSError, TypeError, ValueError):
+                resolved = None
+            if not isinstance(resolved, str) or not resolved.startswith("/"):
+                suffix = f":{line_number}" if line_number is not None else ""
+                issues.append(f"DEVICE_IDENTIFIER_UNRESOLVED:{kind}{suffix}:{reference}")
+                return False
+            try:
+                canonical = self._realpath(resolved)
+            except OSError:
+                canonical = None
+            matched = resolved_source_to_volumes.get(canonical, set()) if canonical else set()
+            if len(matched) == 1:
+                record_volume(next(iter(matched)), kind)
+                return True
+            suffix = f":{line_number}" if line_number is not None else ""
+            state = "AMBIGUOUS" if matched else "UNRESOLVED"
+            issues.append(f"DEVICE_IDENTIFIER_{state}:{kind}{suffix}:{reference}")
+            return False
+
+        def resolve_device_source(reference, kind, line_number=None):
+            if reference.startswith("/dev/"):
+                try:
+                    canonical = self._realpath(reference)
+                except OSError:
+                    canonical = None
+                matched = resolved_source_to_volumes.get(canonical, set()) if canonical else set()
+                if len(matched) == 1:
+                    record_volume(next(iter(matched)), kind)
+                    return True
+                suffix = f":{line_number}" if line_number is not None else ""
+                state = "AMBIGUOUS" if matched else "UNRESOLVED"
+                issues.append(f"DEVICE_SOURCE_{state}:{kind}{suffix}:{reference}")
+                return False
+            return resolve_device_reference(reference, kind, line_number)
 
         def record_path(path, kind, *, require_exists=True):
             if not isinstance(path, str) or not path.startswith("/"):
@@ -151,16 +227,12 @@ class LinuxBootStorageDependencyProvider:
             for key in ("root", "resume"):
                 for value in cmdline_parameters.get(key, ()):
                     if value.startswith("/"):
-                        if value.startswith("/dev/"):
-                            matched = source_to_volumes.get(value, set())
-                            if len(matched) == 1:
-                                record_volume(next(iter(matched)), f"KERNEL_CMDLINE_{key.upper()}_DEVICE")
-                            else:
-                                issues.append(f"KERNEL_CMDLINE_DEVICE_UNRESOLVED:{key}:{value}")
+                        if value.startswith("/dev/") or any(value.startswith(item) for item in self.DEVICE_IDENTIFIERS):
+                            resolve_device_source(value, f"KERNEL_CMDLINE_{key.upper()}_DEVICE")
                         else:
                             record_path(value, f"KERNEL_CMDLINE_{key.upper()}")
                     elif value and value != "none":
-                        issues.append(f"KERNEL_CMDLINE_IDENTIFIER_UNRESOLVED:{key}:{value}")
+                        resolve_device_source(value, f"KERNEL_CMDLINE_{key.upper()}_DEVICE")
             for key in ("init", "initrd", "BOOT_IMAGE"):
                 for value in cmdline_parameters.get(key, ()):
                     if value.startswith("/"):
@@ -185,7 +257,13 @@ class LinuxBootStorageDependencyProvider:
                     continue
                 fstab_entries += 1
                 observed = [item for item in mounts if item[0] == mountpoint]
+                if source.startswith("/dev/") or any(source.startswith(item) for item in self.DEVICE_IDENTIFIERS):
+                    resolve_device_source(source, "FSTAB_CRITICAL_MOUNT_SOURCE", line_number)
                 matching_sources = source_to_volumes.get(source, set())
+                if not matching_sources and source.startswith(("UUID=", "PARTUUID=", "LABEL=", "PARTLABEL=")):
+                    resolved = self._device_identifier_resolver(*source.split("=", 1))
+                    if isinstance(resolved, str) and resolved.startswith("/"):
+                        matching_sources = resolved_source_to_volumes.get(self._realpath(resolved), set())
                 observed_volume_ids = {item[1] for item in observed}
                 matched_volumes = matching_sources.intersection(observed_volume_ids)
                 if len(matched_volumes) == 1:
@@ -218,7 +296,9 @@ class LinuxBootStorageDependencyProvider:
                 crypttab_entries += 1
                 _name, device, keyfile = fields[:3]
                 matched = source_to_volumes.get(device, set())
-                if len(matched) == 1:
+                if device.startswith("/dev/") or any(device.startswith(item) for item in self.DEVICE_IDENTIFIERS):
+                    resolve_device_source(device, "CRYPTTAB_BACKING_DEVICE", line_number)
+                elif len(matched) == 1:
                     record_volume(next(iter(matched)), "CRYPTTAB_BACKING_DEVICE")
                 else:
                     issues.append(f"CRYPTTAB_DEVICE_IDENTITY_UNRESOLVED:{line_number}:{device}")
@@ -250,7 +330,7 @@ class LinuxBootStorageDependencyProvider:
                 source=source, observed_at=observed_at, profile_id=profile_id,
                 details={"primary_dependency": True, "dependency_kinds": sorted(kinds)},
                 limitations=(
-                    "device mapper, UUID/PARTUUID, LVM, RAID and filesystem-layer identities are not resolved generically",
+                    "device mapper, LVM, RAID and filesystem-layer identities are not resolved generically",
                     "configuration references do not prove every configured resource is active",
                     "this provider does not establish data-only volumes",
                 ),
@@ -267,7 +347,7 @@ class LinuxBootStorageDependencyProvider:
                 "primary_volume_count": len(dependencies),
                 "unassessed_categories": [
                     "EFI_VARIABLES_AND_BOOTLOADER_EXECUTION",
-                    "UUID_PARTUUID_DEVICE_MAPPER_LVM_AND_RAID_RESOLUTION",
+                    "DEVICE_MAPPER_LVM_AND_RAID_TOPOLOGY_RESOLUTION",
                     "INITRAMFS_CONTENT_AND_EARLY_USERSpace_DEPENDENCIES",
                     "ALTERNATIVE_INIT_SYSTEMS_AND_TRANSITIVE_RUNTIME_DEPENDENCIES",
                     "REMOTE_STORAGE_AND_IDENTITY_DEPENDENCIES",
