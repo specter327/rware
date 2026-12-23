@@ -159,12 +159,12 @@ class LinuxOperationalDependencyProvider:
                     continue
                 for relative_root in self.USER_UNIT_RELATIVE_ROOTS:
                     if not scan_root(
-                        os.path.join(home, relative_root), f"HOME:{uid}", anchor=home
+                        os.path.join(home, relative_root), f"HOME:{uid}", anchor=os.path.abspath(os.sep)
                     ):
                         return tuple(found)
                 runtime_root = os.path.join(self._user_runtime_root, str(uid), self.USER_RUNTIME_UNIT_ROOT)
                 if not scan_root(
-                    runtime_root, f"RUNTIME:{uid}", anchor=self._user_runtime_root
+                    runtime_root, f"RUNTIME:{uid}", anchor=os.path.abspath(os.sep)
                 ):
                     return tuple(found)
             except (AttributeError, TypeError, ValueError, IndexError) as exc:
