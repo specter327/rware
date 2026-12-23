@@ -209,10 +209,12 @@ def native_dependency_coordinator() -> PlatformDependencyCoordinator:
                 LinuxBtrfsDependencyProvider(
                     snapshot_reader=linux_storage_provider.discover,
                 ),
-                LinuxBlockTopologyDependencyProvider(),
                 LinuxOperationalDependencyProvider(),
                 LinuxIdentityDependencyProvider(),
                 LinuxRemoteStorageDependencyProvider(),
+                # Run block topology last so loop backing dependencies can
+                # inherit confirmed primary evidence from every provider.
+                LinuxBlockTopologyDependencyProvider(),
             ),
         )
     if sys.platform == "win32":
