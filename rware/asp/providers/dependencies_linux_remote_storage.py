@@ -15,6 +15,7 @@ class LinuxRemoteStorageDependencyProvider:
 
     provider_id = "asp.dependencies.linux.remote-storage"
     AUTOFS_MASTER_PATH = "/etc/auto.master"
+    AUTOFS_MASTER_DROPIN_ROOT = "/etc/auto.master.d"
     REMOTE_FILESYSTEMS = frozenset({
         "nfs", "nfs4", "cifs", "smb3", "9p", "ceph", "ceph-fuse",
         "glusterfs", "afs", "fuse.sshfs", "virtiofs",
@@ -26,13 +27,32 @@ class LinuxRemoteStorageDependencyProvider:
 
     def __init__(
         self, *, read_text=None, path_exists=None, sysfs_realpath=None,
-        auto_master_path=None, sysfs_device_root="/sys/dev/block",
+        auto_master_path=None, auto_master_files_provider=None,
+        sysfs_device_root="/sys/dev/block",
     ):
         self._read_text = read_text or self._read_bounded_text
         self._path_exists = path_exists or os.path.exists
         self._sysfs_realpath = sysfs_realpath or os.path.realpath
         self.auto_master_path = auto_master_path or self.AUTOFS_MASTER_PATH
+        self._auto_master_files_provider = auto_master_files_provider or self._discover_auto_master_files
         self.sysfs_device_root = sysfs_device_root
+
+    def _discover_auto_master_files(self):
+        found = []
+        if self._path_exists(self.auto_master_path):
+            found.append(self.auto_master_path)
+        root = self.AUTOFS_MASTER_DROPIN_ROOT
+        if self._path_exists(root):
+            if os.path.islink(root):
+                raise OSError("autofs master drop-in directory is a symlink")
+            with os.scandir(root) as entries:
+                found.extend(
+                    entry.path for entry in entries
+                    if entry.name.endswith(".autofs")
+                    and not entry.is_symlink()
+                    and entry.is_file(follow_symlinks=False)
+                )
+        return tuple(sorted(dict.fromkeys(found)))
 
     @staticmethod
     def _read_bounded_text(path, limit=1024 * 1024):
@@ -106,35 +126,40 @@ class LinuxRemoteStorageDependencyProvider:
                 issues.append(f"REMOTE_BLOCK_DEVICE_HINT:{hint}:{mount.device_id}")
 
         auto_master_maps = set()
-        if self._path_exists(self.auto_master_path):
-            try:
-                text = self._read_text(self.auto_master_path)
-            except (OSError, UnicodeError) as exc:
-                issues.append(f"AUTOFS_MASTER_READ_FAILED:{type(exc).__name__}")
-            else:
-                for raw_line in text.splitlines():
-                    line = raw_line.split("#", 1)[0].strip()
-                    if not line or line.startswith("-"):
-                        continue
-                    if line.startswith("+"):
-                        auto_master_maps.add("nss")
-                        issues.append("NSS_AUTOFS_MAP_REFERENCE")
-                        continue
-                    fields = line.split()
-                    if len(fields) < 2:
-                        continue
-                    source = fields[1]
-                    if source.startswith(("ldap:", "nis:", "sss:", "smb:")):
-                        map_type = source.split(":", 1)[0].casefold()
-                        auto_master_maps.add(map_type)
-                        issues.append(f"REMOTE_AUTOFS_MAP_CONFIGURED:{map_type}")
-                    elif source.startswith("/"):
-                        issues.append("LOCAL_AUTOFS_MAP_CONFIGURED")
-                    elif source in {"hosts", "-hosts"}:
-                        auto_master_maps.add("hosts")
-                        issues.append("HOSTS_AUTOFS_MAP_CONFIGURED")
-        elif autofs_mount_count:
+        try:
+            auto_master_files = tuple(self._auto_master_files_provider())
+        except OSError as exc:
+            auto_master_files = ()
+            issues.append(f"AUTOFS_MASTER_DISCOVERY_FAILED:{type(exc).__name__}")
+        if not auto_master_files and autofs_mount_count:
             issues.append("AUTOFS_MASTER_CONFIGURATION_UNAVAILABLE")
+        for config_path in auto_master_files:
+            try:
+                text = self._read_text(config_path)
+            except (OSError, UnicodeError) as exc:
+                issues.append(f"AUTOFS_MASTER_READ_FAILED:{type(exc).__name__}:{config_path}")
+                continue
+            for raw_line in text.splitlines():
+                line = raw_line.split("#", 1)[0].strip()
+                if not line or line.startswith("-"):
+                    continue
+                if line.startswith("+"):
+                    auto_master_maps.add("nss")
+                    issues.append("NSS_AUTOFS_MAP_REFERENCE")
+                    continue
+                fields = line.split()
+                if len(fields) < 2:
+                    continue
+                source = fields[1]
+                if source.startswith(("ldap:", "nis:", "sss:", "smb:")):
+                    map_type = source.split(":", 1)[0].casefold()
+                    auto_master_maps.add(map_type)
+                    issues.append(f"REMOTE_AUTOFS_MAP_CONFIGURED:{map_type}")
+                elif source.startswith("/"):
+                    issues.append("LOCAL_AUTOFS_MAP_CONFIGURED")
+                elif source in {"hosts", "-hosts"}:
+                    auto_master_maps.add("hosts")
+                    issues.append("HOSTS_AUTOFS_MAP_CONFIGURED")
 
         source = EvidenceSource(
             provider_id=self.provider_id,
