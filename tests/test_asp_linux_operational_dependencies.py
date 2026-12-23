@@ -163,3 +163,27 @@ def test_unit_discovery_does_not_follow_symlinked_dropin_directories(tmp_path):
     provider = LinuxOperationalDependencyProvider(unit_roots=(str(unit_root),))
 
     assert provider._discover_unit_files() == ()
+
+
+def test_systemd_dropin_resource_reference_is_correlated_to_data_volume(tmp_path):
+    unit_root = tmp_path / "etc" / "systemd" / "system"
+    dropin_root = unit_root / "example.service.d"
+    dropin_root.mkdir(parents=True)
+    dropin = dropin_root / "override.conf"
+    dropin.write_text("[Service]\nExecStart=/mnt/data/custom-daemon\n", encoding="utf-8")
+    provider = LinuxOperationalDependencyProvider(
+        unit_roots=(str(unit_root),),
+        read_text=lambda path: dropin.read_text(encoding="utf-8"),
+        path_exists=lambda path: True,
+        realpath=lambda path: path,
+        swaps_provider=lambda: (),
+    )
+
+    result = provider.assess(snapshot(), "run", "gnu-linux.test.v1", NOW)
+
+    assert result.primary_volume_ids == ("linux:8:1", "linux:8:2")
+    data_evidence = next(
+        item for item in result.evidences
+        if item.subject_type == "VOLUME" and item.subject_id == "linux:8:2"
+    )
+    assert "SYSTEMD_UNIT_RESOURCE_REFERENCE" in data_evidence.details["dependency_kinds"]
