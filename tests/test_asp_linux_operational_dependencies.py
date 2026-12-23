@@ -211,3 +211,76 @@ def test_unit_discovery_scans_systemd_user_vendor_directory(tmp_path):
     provider = LinuxOperationalDependencyProvider(unit_roots=(str(user_root),))
 
     assert provider._discover_unit_files() == (str(unit_path),)
+
+def test_unit_discovery_scans_per_user_xdg_unit_directories(tmp_path):
+    home = tmp_path / "home" / "alice"
+    user_root = home / ".config" / "systemd" / "user"
+    user_root.mkdir(parents=True)
+    unit_path = user_root / "custom.service"
+    unit_path.write_text("[Service]\\nExecStart=/usr/bin/custom\\n", encoding="utf-8")
+    provider = LinuxOperationalDependencyProvider(
+        unit_roots=(),
+        user_accounts_provider=lambda: ((1000, str(home)),),
+        user_runtime_root=str(tmp_path / "run" / "user"),
+    )
+
+    assert provider._discover_unit_files() == (str(unit_path),)
+
+
+def test_unit_discovery_scans_per_user_runtime_unit_directory(tmp_path):
+    home = tmp_path / "home" / "alice"
+    runtime_root = tmp_path / "run" / "user" / "1000" / "systemd" / "user"
+    runtime_root.mkdir(parents=True)
+    unit_path = runtime_root / "session.service"
+    unit_path.write_text("[Service]\\nExecStart=/usr/bin/session\\n", encoding="utf-8")
+    provider = LinuxOperationalDependencyProvider(
+        unit_roots=(),
+        user_accounts_provider=lambda: ((1000, str(home)),),
+        user_runtime_root=str(tmp_path / "run" / "user"),
+    )
+
+    assert provider._discover_unit_files() == (str(unit_path),)
+
+
+def test_unit_discovery_does_not_follow_symlinked_user_config_component(tmp_path):
+    home = tmp_path / "home" / "alice"
+    home.mkdir(parents=True)
+    external = tmp_path / "external"
+    user_root = external / "systemd" / "user"
+    user_root.mkdir(parents=True)
+    (user_root / "outside.service").write_text("[Service]\\n", encoding="utf-8")
+    (home / ".config").symlink_to(external, target_is_directory=True)
+    provider = LinuxOperationalDependencyProvider(
+        unit_roots=(),
+        user_accounts_provider=lambda: ((1000, str(home)),),
+        user_runtime_root=str(tmp_path / "run" / "user"),
+    )
+    issues = []
+
+    assert provider._discover_unit_files(issues) == ()
+    assert any(item.startswith("SYSTEMD_USER_UNIT_ROOT_HAS_SYMLINK_COMPONENT") for item in issues)
+
+
+def test_unit_discovery_reports_inaccessible_per_user_directory(tmp_path, monkeypatch):
+    home = tmp_path / "home" / "alice"
+    user_root = home / ".config" / "systemd" / "user"
+    user_root.mkdir(parents=True)
+    original_walk = __import__("os").walk
+
+    def failing_walk(root, **kwargs):
+        if str(root) == str(user_root):
+            kwargs["onerror"](PermissionError("denied"))
+            return iter(())
+        return original_walk(root, **kwargs)
+
+    monkeypatch.setattr("rware.asp.providers.dependencies_linux_operational.os.walk", failing_walk)
+    provider = LinuxOperationalDependencyProvider(
+        unit_roots=(),
+        user_accounts_provider=lambda: ((1000, str(home)),),
+        user_runtime_root=str(tmp_path / "run" / "user"),
+    )
+    issues = []
+
+    provider._discover_unit_files(issues)
+
+    assert any(item.startswith("SYSTEMD_UNIT_DIRECTORY_UNAVAILABLE:HOME:1000") for item in issues)
