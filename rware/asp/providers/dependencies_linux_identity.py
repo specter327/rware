@@ -19,6 +19,7 @@ class LinuxIdentityDependencyProvider:
     NSSWITCH_PATH = "/etc/nsswitch.conf"
     PAM_ROOT = "/etc/pam.d"
     PAM_CONF_PATH = "/etc/pam.conf"
+    AUTOFS_MASTER_DROPIN_ROOT = "/etc/auto.master.d"
     CONFIG_PATHS = (
         "/etc/sssd/sssd.conf",
         "/etc/sssd/conf.d",
@@ -116,13 +117,16 @@ class LinuxIdentityDependencyProvider:
     def _discover_config_files(self):
         found = []
         for path in self.CONFIG_PATHS:
-            if path == "/etc/sssd/conf.d":
-                if not self._path_exists(path) or os.path.islink(path):
+            if path in {"/etc/sssd/conf.d", self.AUTOFS_MASTER_DROPIN_ROOT}:
+                if not self._path_exists(path):
                     continue
-                try:
-                    found.extend(self._regular_file_entries(path))
-                except OSError:
-                    raise
+                if os.path.islink(path):
+                    raise OSError("identity configuration directory is a symlink")
+                found.extend(
+                    item for item in self._regular_file_entries(path)
+                    if path != self.AUTOFS_MASTER_DROPIN_ROOT
+                    or item.endswith(".autofs")
+                )
             elif self._path_exists(path):
                 found.append(path)
         return tuple(found)
@@ -374,7 +378,11 @@ class LinuxIdentityDependencyProvider:
                 for referenced_path in self.PATH_PATTERN.findall(line):
                     if referenced_path.startswith(("/var/lib/sss/", "/var/log/sssd/", "/run/sssd/", "/var/lib/nslcd/")):
                         record_path(referenced_path, "IDENTITY_SERVICE_STATE_PATH")
-                if path.endswith("/auto.master") and not line.startswith(("#", "+")):
+                is_autofs_master = (
+                    path == "/etc/auto.master"
+                    or (path.startswith(self.AUTOFS_MASTER_DROPIN_ROOT + "/") and path.endswith(".autofs"))
+                )
+                if is_autofs_master and not line.startswith(("#", "+")):
                     fields = line.split()
                     if len(fields) >= 2:
                         map_source = fields[1]
