@@ -103,12 +103,13 @@ def test_provider_rejects_naive_timestamp():
         make_provider().assess(snapshot(), "run", "profile", datetime.now())
 
 
-def test_default_unit_roots_include_vendor_systemd_directories(tmp_path):
+def test_unit_discovery_scans_vendor_systemd_directory(tmp_path):
     vendor_root = tmp_path / "usr" / "lib" / "systemd" / "system"
     vendor_root.mkdir(parents=True)
     unit_path = vendor_root / "example.service"
     unit_path.write_text("[Service]\\nExecStart=/usr/bin/example\\n", encoding="utf-8")
 
+    assert "/usr/lib/systemd/system" in LinuxOperationalDependencyProvider.SYSTEMD_UNIT_ROOTS
     provider = LinuxOperationalDependencyProvider(unit_roots=(str(vendor_root),))
 
     assert provider._discover_unit_files() == (str(unit_path),)
