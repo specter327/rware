@@ -127,7 +127,7 @@ def test_autofs_master_dropin_directory_is_discovered(tmp_path):
     dropin_root = tmp_path / "auto.master.d"
     dropin_root.mkdir()
     dropin = dropin_root / "remote.autofs"
-    dropin.write_text("/remote ldap:directory.example:/exports\\n", encoding="utf-8")
+    dropin.write_text("/remote ldap:directory.example:/exports\n", encoding="utf-8")
 
     provider = LinuxIdentityDependencyProvider(
         path_exists=lambda path: path == str(dropin_root),
@@ -140,8 +140,8 @@ def test_autofs_master_dropin_directory_is_discovered(tmp_path):
 def test_remote_autofs_backend_in_master_dropin_is_reported():
     dropin = "/etc/auto.master.d/remote.autofs"
     contents = {
-        "/etc/nsswitch.conf": "passwd: files\\n",
-        dropin: "/remote ldap:directory.example:/exports\\n",
+        "/etc/nsswitch.conf": "passwd: files\n",
+        dropin: "/remote ldap:directory.example:/exports\n",
     }
     provider = make_provider(
         contents,
