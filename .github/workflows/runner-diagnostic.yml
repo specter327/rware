@@ -1,0 +1,24 @@
+name: GitHub Actions runner diagnostic
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/runner-diagnostic.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  runner-smoke:
+    name: Hosted runner startup
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Confirm runner allocation
+        run: |
+          echo "RUNNER_SMOKE_STARTED"
+          echo "Runner: $RUNNER_NAME"
+          echo "OS: $RUNNER_OS"
+          python --version
+          echo "RUNNER_SMOKE_COMPLETED"

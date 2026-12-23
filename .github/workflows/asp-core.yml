@@ -1,0 +1,76 @@
+name: ASP core MVP
+
+on:
+  pull_request:
+    paths:
+      - "rware/asp/**"
+      - "rware/__init__.py"
+      - "tests/test_asp_*.py"
+      - "tests/asp_cj1_reference.mjs"
+      - "tests/asp_packaged_smoke.py"
+      - ".github/workflows/asp-core.yml"
+      - "pyproject.toml"
+  push:
+    branches: [main]
+    paths:
+      - "rware/asp/**"
+      - "rware/__init__.py"
+      - "tests/test_asp_*.py"
+      - "tests/asp_cj1_reference.mjs"
+      - ".github/workflows/asp-core.yml"
+      - "pyproject.toml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  core:
+    name: ${{ matrix.os }} / Python ${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ["3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify ASP-CJ1 with independent Node.js reference
+        run: node tests/asp_cj1_reference.mjs
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install test runner and ASP signing test dependency
+        run: python -m pip install --upgrade pip pytest cryptography starlette uvicorn httpx "pyinstaller>=6.10" psutil "fscryptography @ git+https://github.com/specter327/fscryptography.git@5717b1539cb9d7fb95878dd95ccd4a8ccc90ecd1"
+      - name: Install Windows native integration dependency
+        if: runner.os == 'Windows'
+        run: python -m pip install "pywin32>=306"
+      - name: Run ASP core MVP tests
+        run: python -m pytest -q --tb=long --junitxml=asp-test-results.xml tests/test_asp_models.py tests/test_asp_serialization.py tests/test_asp_classifier.py tests/test_asp_local_provider.py tests/test_asp_fixture_provider.py tests/test_asp_storage_discovery.py tests/test_asp_storage_normalization.py tests/test_asp_volume_authorization.py tests/test_asp_provider_receipts.py tests/test_asp_dependency_coordinator.py tests/test_asp_linux_dependencies.py tests/test_asp_linux_operational_dependencies.py tests/test_asp_linux_boot_storage_dependencies.py tests/test_asp_linux_identity_dependencies.py tests/test_asp_linux_remote_storage_dependencies.py tests/test_asp_linux_block_topology.py tests/test_asp_linux_overlay_storage_dependencies.py tests/test_asp_linux_btrfs_dependencies.py tests/test_asp_windows_dependencies.py tests/test_asp_windows_operational_dependencies.py tests/test_asp_windows_boot_dependencies.py tests/test_asp_windows_partition_metadata.py tests/test_asp_windows_uefi_dependencies.py tests/test_asp_canonical.py tests/test_asp_canonical_vectors.py tests/test_asp_manifests.py tests/test_asp_file_metadata_registry.py tests/test_asp_locked_registry.py tests/test_asp_archive.py tests/test_asp_manifest_verification.py tests/test_asp_builder_runtime.py tests/test_asp_builder_publication.py tests/test_asp_builder_coordinator.py tests/test_asp_builder_pyinstaller.py tests/test_asp_builder_signing.py tests/test_asp_builder_trust_store.py tests/test_asp_builder_recovery.py tests/test_asp_builder_cli.py tests/test_asp_application_cli.py tests/test_asp_recovery_cli.py tests/test_asp_recovery_web.py tests/test_asp_execution_parameters.py tests/test_asp_execution_interface_integration.py tests/test_asp_platform_inventory_cli.py tests/test_asp_entry_evidence_classification.py tests/test_asp_assurance_cli.py tests/test_asp_assurance_units.py
+      - name: Build and smoke-test ASP-X and ASP-R executables
+        run: |
+          python -m PyInstaller --clean --noconfirm --distpath asp-smoke/dist/aspx --workpath asp-smoke/work/aspx rware/asp/specs/aspx.spec
+          python -m PyInstaller --clean --noconfirm --distpath asp-smoke/dist/aspr --workpath asp-smoke/work/aspr rware/asp/specs/aspr.spec
+          python tests/asp_packaged_smoke.py asp-smoke/dist/aspx/aspx asp-smoke/dist/aspr/aspr
+      - name: Collect CI environment diagnostics
+        if: always()
+        run: |
+          python --version > ci-environment.txt 2>&1
+          python -m pip freeze >> ci-environment.txt 2>&1
+      - name: Upload ASP test diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: asp-ci-diagnostics-${{ matrix.os }}-py${{ matrix.python }}
+          path: |
+            asp-test-results.xml
+            ci-environment.txt
+          if-no-files-found: warn
+      - name: Verify CLI entry points
+        run: |
+          python -m rware.asp --help
+          python -m rware.asp.builder.cli --help

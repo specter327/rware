@@ -293,3 +293,43 @@ def test_invalid_key_and_concurrency_are_rejected():
         engine_module.AssuranceEngine(key=b"short")
     with pytest.raises(ValueError, match="greater than zero"):
         engine_module.AssuranceEngine(key=b"k" * 32, max_concurrency=0)
+
+def test_engine_round_trip_uses_real_fscryptography_and_preserves_binary_content(tmp_path):
+    import fscryptography
+
+    original = tmp_path / "payload.bin"
+    expected = bytes(range(256)) * 257 + b"ASP assurance engine integration"
+    original.write_bytes(expected)
+    key = fscryptography.key.generate()
+
+    with engine_module.AssuranceEngine(key=key) as engine:
+        selected = engine.select_targets(
+            [str(original)],
+            engine.OPERATIONS.ENCRYPT,
+        )
+        assert selected == [str(original)]
+        encrypted_stats = asyncio.run(engine.insure())
+
+    encrypted = tmp_path / "payload.bin.fscrypt"
+    assert encrypted_stats.status == "completed"
+    assert encrypted_stats.successful_files == 1
+    assert not original.exists()
+    assert encrypted.is_file()
+
+    with fscryptography.Manager(key=key, suffix="fscrypt") as manager:
+        assert manager.file.status.verify_encrypted(encrypted)
+
+    with engine_module.AssuranceEngine(key=key) as engine:
+        selected = engine.select_targets(
+            [str(encrypted)],
+            engine.OPERATIONS.DECRYPT,
+        )
+        assert selected == [str(encrypted)]
+        decrypted_stats = asyncio.run(engine.uninsure())
+
+    assert decrypted_stats.status == "completed"
+    assert decrypted_stats.successful_files == 1
+    assert original.is_file()
+    assert original.read_bytes() == expected
+    assert not encrypted.exists()
+

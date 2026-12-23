@@ -27,7 +27,21 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install ".[web]" pytest
       - name: Run application tests
-        run: python -m pytest -q
+        run: python -m pytest -q --tb=long --junitxml=rware-test-results.xml
+      - name: Collect CI environment diagnostics
+        if: always()
+        run: |
+          python --version > ci-environment.txt 2>&1
+          python -m pip freeze >> ci-environment.txt 2>&1
+      - name: Upload rware test diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rware-ci-diagnostics-${{ matrix.os }}-py${{ matrix.python-version }}
+          path: |
+            rware-test-results.xml
+            ci-environment.txt
+          if-no-files-found: warn
       - name: Verify installed dependency integration and CLI round-trip
         shell: bash
         run: |

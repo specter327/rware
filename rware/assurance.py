@@ -262,7 +262,9 @@ class AssuranceEngine:
 
         manager = None
         try:
-            manager = fscryptography.Manager(key=bytes(self._key))
+            manager = fscryptography.Manager(
+                key=fscryptography.key.encode(bytes(self._key))
+            )
             semaphore = asyncio.Semaphore(self.max_concurrency)
 
             async def process(source: str) -> None:
@@ -347,6 +349,18 @@ class AssuranceEngine:
         return self.statistics
 
     @staticmethod
+    def _transform_with_manager(manager, path: Path, *, encrypt: bool) -> Path:
+        """Use fscryptography's semantic replace API, retaining test adapters."""
+        context = manager.file.encrypt if encrypt else manager.file.decrypt
+        replace_operation = getattr(context, "replace", None)
+        if callable(replace_operation):
+            return Path(replace_operation(path, replace_suffix=False))
+        # Compatibility for injected test doubles implementing the former
+        # callable file.encrypt(path)/file.decrypt(path) protocol.
+        result = context(path)
+        return Path(result) if result is not None else path
+
+    @staticmethod
     def _process_one(
         manager,
         source: str,
@@ -384,9 +398,9 @@ class AssuranceEngine:
 
             before_hash = AssuranceEngine._sha256_file(source_path)
             if operation is AssuranceEngine.OPERATIONS.ENCRYPT:
-                manager.file.encrypt(source_path)
+                AssuranceEngine._transform_with_manager(manager, source_path, encrypt=True)
             else:
-                manager.file.decrypt(source_path)
+                AssuranceEngine._transform_with_manager(manager, source_path, encrypt=False)
             partial_effects.append("content_transformed_in_place")
 
             after_hash = AssuranceEngine._sha256_file(source_path)
@@ -408,9 +422,13 @@ class AssuranceEngine:
             if "content_transformed_in_place" in partial_effects:
                 try:
                     if operation is AssuranceEngine.OPERATIONS.ENCRYPT:
-                        manager.file.decrypt(source_path)
+                        AssuranceEngine._transform_with_manager(
+                            manager, source_path, encrypt=False
+                        )
                     else:
-                        manager.file.encrypt(source_path)
+                        AssuranceEngine._transform_with_manager(
+                            manager, source_path, encrypt=True
+                        )
                     partial_effects.append("source_restored_after_publish_failure")
                 except Exception as rollback_exc:
                     rollback_error = rollback_exc
