@@ -73,11 +73,19 @@ class LinuxOperationalDependencyProvider:
             if not os.path.isdir(root):
                 continue
             for directory, subdirectories, filenames in os.walk(root, followlinks=False):
-                subdirectories.sort()
+                subdirectories[:] = sorted(
+                    name for name in subdirectories
+                    if not os.path.islink(os.path.join(directory, name))
+                )
+                is_dropin_directory = os.path.basename(directory).endswith(".d")
                 for filename in sorted(filenames):
-                    if not filename.endswith(self.UNIT_SUFFIXES):
+                    is_unit = filename.endswith(self.UNIT_SUFFIXES)
+                    is_dropin = is_dropin_directory and filename.endswith(".conf")
+                    if not (is_unit or is_dropin):
                         continue
                     path = os.path.join(directory, filename)
+                    if os.path.islink(path) or not os.path.isfile(path):
+                        continue
                     resolved = os.path.realpath(path)
                     if resolved in seen:
                         continue
