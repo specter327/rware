@@ -260,7 +260,7 @@ Los puntos de entrada instalables son `aspx` y `aspr`. Las especificaciones `rwa
 ASP-X:
 - `--generate-key-file PATH` crea una clave Base64 nueva mediante fscryptography, en modo exclusivo y sin sobrescribir. En POSIX fija permisos 0600.
 - `--inventory-only --root DIRECTORY` conserva el inventario de solo lectura.
-- No ofrece una opción de cifrado de archivos hasta que exista un verificador de licencia de producción y una política de autorización/ clasificación validada.
+- `--assure-root DIRECTORY --key-file PATH` descubre archivos regulares bajo un directorio explícito, verifica cuáles ya están asegurados y presenta una previsualización por defecto. `--yes` ejecuta el aseguramiento mediante `fscryptography` y `--suffix` controla el sufijo. Esta capacidad está habilitada antes de PyArmor/licenciamiento por autorización del propietario; no valida licencia. No autoriza por sí misma unidades nativas ni sustituye la clasificación de volúmenes. No usarla sobre la unidad del sistema ni sobre datos de producción sin validar previamente el alcance.
 
 ASP-R:
 - `--recover-root DIRECTORY --key-file PATH` escanea recursivamente el directorio indicado y autentica candidatos con la clave proporcionada.
