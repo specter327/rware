@@ -133,7 +133,7 @@ def test_fstab_partuuid_resolution_does_not_authorize_an_unobserved_device():
     result = provider.assess(snapshot(), "run", "gnu-linux.test.v1", NOW)
 
     assert result.primary_volume_ids == ()
-    assert any("DEVICE_IDENTIFIER_UNRESOLVED" in issue for issue in result.issues)
+    assert any("FSTAB_DEVICE_IDENTITY_UNRESOLVED" in issue for issue in result.issues)
 
 
 def test_device_identifier_ambiguity_is_reported_without_selecting_a_volume():
@@ -157,3 +157,18 @@ def test_device_identifier_ambiguity_is_reported_without_selecting_a_volume():
 
     assert result.primary_volume_ids == ()
     assert any("DEVICE_IDENTIFIER_AMBIGUOUS" in issue for issue in result.issues)
+
+
+def test_fstab_uuid_correlates_only_when_source_and_mount_are_observed():
+    contents = {"/etc/fstab": "UUID=abcd / ext4 defaults 0 1\\n"}
+    provider = LinuxBootStorageDependencyProvider(
+        read_text=lambda path: contents[path],
+        path_exists=lambda path: path in contents,
+        realpath=lambda path: path,
+        device_identifier_resolver=lambda kind, value: "/dev/sda1",
+    )
+    result = provider.assess(snapshot(), "run", "gnu-linux.test.v1", NOW)
+
+    assert result.primary_volume_ids == ("linux:8:1",)
+    evidence = next(item for item in result.evidences if item.subject_type == "VOLUME")
+    assert "FSTAB_CRITICAL_MOUNT_CONFIRMED" in evidence.details["dependency_kinds"]
