@@ -692,3 +692,233 @@ def test_linux_block_topology_correlates_device_mapper_slave_to_mounted_backing_
         for item in result.evidences
     ), "a block backing edge must not independently classify a volume as primary"
 
+
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Linux sysfs device IDs use colon path components")
+def test_linux_block_topology_correlates_md_raid_members_and_propagates_primary(tmp_path):
+    sys_root = tmp_path / "sys"
+    devices = sys_root / "devices"
+    md = devices / "virtual" / "block" / "md0"
+    disk_a = devices / "block" / "sda1"
+    disk_b = devices / "block" / "sdb1"
+    for node, device_id, size in (
+        (md, "9:0", "819200"),
+        (disk_a, "8:1", "409600"),
+        (disk_b, "8:2", "409600"),
+    ):
+        node.mkdir(parents=True, exist_ok=True)
+        (node / "dev").write_text(device_id, encoding="ascii")
+        (node / "size").write_text(size, encoding="ascii")
+        (node / "slaves").mkdir()
+        (node / "holders").mkdir()
+    (md / "md").mkdir()
+    (md / "md" / "level").write_text("raid1", encoding="ascii")
+    (md / "slaves" / "sda1").symlink_to(disk_a, target_is_directory=True)
+    (md / "slaves" / "sdb1").symlink_to(disk_b, target_is_directory=True)
+
+    dev_block = sys_root / "dev" / "block"
+    dev_block.mkdir(parents=True)
+    for device_id, node in (("9:0", md), ("8:1", disk_a), ("8:2", disk_b)):
+        (dev_block / device_id).symlink_to(node, target_is_directory=True)
+
+    base = _snapshot()
+    member_b = VolumeObservation(
+        volume_id="linux:8:2", native_identity="8:2",
+        identity_stability="SESSION_ONLY", access_points=("/data2",),
+        filesystem_type="ext4", source="/dev/sdb1", role="UNKNOWN",
+        inspection_status="PARTIAL", mount_ids=(8,), parent_mount_ids=(1,),
+        is_pseudo_filesystem=False,
+    )
+    raid = VolumeObservation(
+        volume_id="linux:9:0", native_identity="9:0",
+        identity_stability="SESSION_ONLY", access_points=("/raid",),
+        filesystem_type="ext4", source="/dev/md0", role="UNKNOWN",
+        inspection_status="PARTIAL", mount_ids=(9,), parent_mount_ids=(1,),
+        is_pseudo_filesystem=False,
+    )
+    mounts = base.mount_observations + (
+        MountObservation(
+            mount_id=8, parent_id=1, major=8, minor=2, root="/",
+            mount_point="/data2", mount_options=("rw",), optional_fields=(),
+            filesystem_type="ext4", source="/dev/sdb1", super_options=("rw",),
+        ),
+        MountObservation(
+            mount_id=9, parent_id=1, major=9, minor=0, root="/",
+            mount_point="/raid", mount_options=("rw",), optional_fields=(),
+            filesystem_type="ext4", source="/dev/md0", super_options=("rw",),
+        ),
+    )
+    snapshot = StorageSnapshot(
+        provider_id=base.provider_id, platform=base.platform,
+        architecture=base.architecture,
+        volumes=base.volumes + (member_b, raid),
+        mount_observations=mounts, complete=True,
+    )
+
+    provider = LinuxBlockTopologyDependencyProvider(sys_dev_block=str(dev_block))
+    result = provider.assess(snapshot, RUN, PROFILE)
+    raid_topology = next(
+        item for item in result.evidences
+        if item.subject_id == "linux:9:0" and item.code == "VOLUME_BLOCK_TOPOLOGY_ASSESSED"
+    )
+    raid_node = next(
+        node for node in raid_topology.details["nodes"]
+        if node["device_id"] == "9:0"
+    )
+    assert raid_node["md_level"] == "raid1"
+    assert set(raid_node["slave_device_ids"]) == {"8:1", "8:2"}
+    member_edges = {
+        item.subject_id: item for item in result.evidences
+        if item.code == "VOLUME_STORAGE_BACKING_DEPENDENCY_ASSESSED"
+        and item.details.get("dependent_volume_id") == "linux:9:0"
+    }
+    assert set(member_edges) == {"linux:8:1", "linux:8:2"}
+    assert all(item.details["dependency_kind"] == "SYSFS_BLOCK_SLAVE" for item in member_edges.values())
+    assert not any(
+        item.code == "VOLUME_PRIMARY_DEPENDENCY_ASSESSED"
+        and item.subject_id in {"linux:8:1", "linux:8:2"}
+        for item in result.evidences
+    ), "RAID membership alone must not infer a primary dependency"
+
+    primary = EvidenceRecord(
+        run_id=RUN, evidence_id=uuid4().hex,
+        subject_type="VOLUME", subject_id="linux:9:0",
+        code="VOLUME_PRIMARY_DEPENDENCY_ASSESSED",
+        outcome=EvidenceOutcome.CONFIRMED,
+        confidence=EvidenceConfidence.HIGH,
+        source=EvidenceSource(
+            provider_id="asp.dependencies.fixture", provider_version="1",
+            contract_version="1", capability_id="system.dependencies",
+            mechanism_id="fixture",
+        ),
+        observed_at=datetime(2026, 12, 22, tzinfo=timezone.utc),
+        profile_id=PROFILE,
+        details={"primary_dependency": True, "dependency_kinds": ["ACTIVE_ROOT_FILESYSTEM"]},
+    )
+    propagated = provider.assess(
+        snapshot, RUN, PROFILE, overlay_evidences=(primary,),
+    )
+    propagated_ids = {
+        item.subject_id for item in propagated.evidences
+        if item.code == "VOLUME_PRIMARY_DEPENDENCY_ASSESSED"
+    }
+    assert {"linux:9:0", "linux:8:1", "linux:8:2"}.issubset(propagated_ids)
+    for member_id in ("linux:8:1", "linux:8:2"):
+        evidence = next(
+            item for item in propagated.evidences
+            if item.subject_id == member_id
+            and item.code == "VOLUME_PRIMARY_DEPENDENCY_ASSESSED"
+        )
+        assert evidence.details["dependency_kind"] == "INDIRECT_SYSFS_BLOCK_SLAVE"
+        assert evidence.details["dependent_volume_id"] == "linux:9:0"
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Linux sysfs device IDs use colon path components")
+def test_linux_block_topology_correlates_multilevel_lvm_slave_chain(tmp_path):
+    sys_root = tmp_path / "sys"
+    devices = sys_root / "devices"
+    top = devices / "virtual" / "block" / "dm-0"
+    middle = devices / "virtual" / "block" / "dm-1"
+    backing = devices / "block" / "sda1"
+    for node, device_id, size in (
+        (top, "253:0", "819200"),
+        (middle, "253:1", "614400"),
+        (backing, "8:1", "409600"),
+    ):
+        node.mkdir(parents=True, exist_ok=True)
+        (node / "dev").write_text(device_id, encoding="ascii")
+        (node / "size").write_text(size, encoding="ascii")
+        (node / "slaves").mkdir()
+        (node / "holders").mkdir()
+    for node, dm_uuid, dm_name in (
+        (top, "LVM-test-vg-root", "vg-root"),
+        (middle, "LVM-test-vg-pool", "vg-pool"),
+    ):
+        (node / "dm").mkdir()
+        (node / "dm" / "uuid").write_text(dm_uuid, encoding="ascii")
+        (node / "dm" / "name").write_text(dm_name, encoding="ascii")
+    (top / "slaves" / "dm-1").symlink_to(middle, target_is_directory=True)
+    (middle / "slaves" / "sda1").symlink_to(backing, target_is_directory=True)
+
+    dev_block = sys_root / "dev" / "block"
+    dev_block.mkdir(parents=True)
+    for device_id, node in (("253:0", top), ("253:1", middle), ("8:1", backing)):
+        (dev_block / device_id).symlink_to(node, target_is_directory=True)
+
+    base = _snapshot()
+    middle_volume = VolumeObservation(
+        volume_id="linux:253:1", native_identity="253:1",
+        identity_stability="SESSION_ONLY", access_points=("/dev/vg-pool",),
+        filesystem_type="LVM2_member", source="/dev/mapper/vg-pool",
+        role="UNKNOWN", inspection_status="PARTIAL", mount_ids=(8,),
+        parent_mount_ids=(1,), is_pseudo_filesystem=False,
+    )
+    top_volume = VolumeObservation(
+        volume_id="linux:253:0", native_identity="253:0",
+        identity_stability="SESSION_ONLY", access_points=("/logical",),
+        filesystem_type="ext4", source="/dev/mapper/vg-root", role="UNKNOWN",
+        inspection_status="PARTIAL", mount_ids=(9,), parent_mount_ids=(1,),
+        is_pseudo_filesystem=False,
+    )
+    mounts = base.mount_observations + (
+        MountObservation(
+            mount_id=8, parent_id=1, major=253, minor=1, root="/",
+            mount_point="/dev/vg-pool", mount_options=("rw",), optional_fields=(),
+            filesystem_type="LVM2_member", source="/dev/mapper/vg-pool",
+            super_options=("rw",),
+        ),
+        MountObservation(
+            mount_id=9, parent_id=1, major=253, minor=0, root="/",
+            mount_point="/logical", mount_options=("rw",), optional_fields=(),
+            filesystem_type="ext4", source="/dev/mapper/vg-root",
+            super_options=("rw",),
+        ),
+    )
+    snapshot = StorageSnapshot(
+        provider_id=base.provider_id, platform=base.platform,
+        architecture=base.architecture,
+        volumes=base.volumes + (middle_volume, top_volume),
+        mount_observations=mounts, complete=True,
+    )
+
+    result = LinuxBlockTopologyDependencyProvider(sys_dev_block=str(dev_block)).assess(
+        snapshot, RUN, PROFILE,
+    )
+    edges = [
+        item for item in result.evidences
+        if item.code == "VOLUME_STORAGE_BACKING_DEPENDENCY_ASSESSED"
+    ]
+    edge_pairs = {
+        (item.details["dependent_volume_id"], item.subject_id)
+        for item in edges
+    }
+    assert ("linux:253:0", "linux:253:1") in edge_pairs
+    assert ("linux:253:1", "linux:8:1") in edge_pairs
+
+    primary = EvidenceRecord(
+        run_id=RUN, evidence_id=uuid4().hex,
+        subject_type="VOLUME", subject_id="linux:253:0",
+        code="VOLUME_PRIMARY_DEPENDENCY_ASSESSED",
+        outcome=EvidenceOutcome.CONFIRMED,
+        confidence=EvidenceConfidence.HIGH,
+        source=EvidenceSource(
+            provider_id="asp.dependencies.fixture", provider_version="1",
+            contract_version="1", capability_id="system.dependencies",
+            mechanism_id="fixture",
+        ),
+        observed_at=datetime(2026, 12, 22, tzinfo=timezone.utc),
+        profile_id=PROFILE,
+        details={"primary_dependency": True, "dependency_kinds": ["ACTIVE_ROOT_FILESYSTEM"]},
+    )
+    propagated = LinuxBlockTopologyDependencyProvider(
+        sys_dev_block=str(dev_block),
+    ).assess(snapshot, RUN, PROFILE, overlay_evidences=(primary,))
+    propagated_by_volume = {
+        item.subject_id: item for item in propagated.evidences
+        if item.code == "VOLUME_PRIMARY_DEPENDENCY_ASSESSED"
+    }
+    assert {"linux:253:0", "linux:253:1", "linux:8:1"}.issubset(propagated_by_volume)
+    assert propagated_by_volume["linux:253:1"].details["dependency_kind"] == "INDIRECT_SYSFS_BLOCK_SLAVE"
+    assert propagated_by_volume["linux:8:1"].details["dependency_kind"] == "INDIRECT_SYSFS_BLOCK_SLAVE"
+    assert propagated_by_volume["linux:8:1"].details["dependent_volume_id"] == "linux:253:1"
