@@ -649,6 +649,7 @@ def test_linux_block_topology_correlates_device_mapper_slave_to_mounted_backing_
     dev_block = tmp_path / "sys" / "dev" / "block"
     dev_block.mkdir(parents=True)
     (dev_block / "253:0").symlink_to(dm, target_is_directory=True)
+    (dev_block / "8:1").symlink_to(slave, target_is_directory=True)
     snapshot = _snapshot()
     logical = VolumeObservation(
         volume_id="linux:253:0", native_identity="253:0",
