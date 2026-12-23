@@ -98,7 +98,7 @@ class LinuxOperationalDependencyProvider:
                 if current == anchor:
                     return False
                 parent = os.path.dirname(current)
-                if parent == current or os.path.commonpath((parent, anchor)) != parent:
+                if parent == current or os.path.commonpath((current, anchor)) != anchor:
                     return True
                 current = parent
 
