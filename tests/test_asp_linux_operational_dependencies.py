@@ -234,7 +234,7 @@ def test_unit_discovery_scans_per_user_xdg_unit_directories(tmp_path):
         user_runtime_root=str(tmp_path / "run" / "user"),
     )
 
-    assert set(provider._discover_unit_files()) == {str(unit_path), str(shared_unit)}
+    assert set(provider._discover_unit_files()) == {str(unit_path), str(shared_unit), str(control_unit)}
 
 
 @pytest.mark.parametrize(
