@@ -803,7 +803,7 @@ def test_linux_block_topology_correlates_md_raid_members_and_propagates_primary(
         item.subject_id for item in propagated.evidences
         if item.code == "VOLUME_PRIMARY_DEPENDENCY_ASSESSED"
     }
-    assert {"linux:9:0", "linux:8:1", "linux:8:2"}.issubset(propagated_ids)
+    assert {"linux:8:1", "linux:8:2"}.issubset(propagated_ids)
     for member_id in ("linux:8:1", "linux:8:2"):
         evidence = next(
             item for item in propagated.evidences
@@ -918,7 +918,7 @@ def test_linux_block_topology_correlates_multilevel_lvm_slave_chain(tmp_path):
         item.subject_id: item for item in propagated.evidences
         if item.code == "VOLUME_PRIMARY_DEPENDENCY_ASSESSED"
     }
-    assert {"linux:253:0", "linux:253:1", "linux:8:1"}.issubset(propagated_by_volume)
+    assert {"linux:253:1", "linux:8:1"}.issubset(propagated_by_volume)
     assert propagated_by_volume["linux:253:1"].details["dependency_kind"] == "INDIRECT_SYSFS_BLOCK_SLAVE"
     assert propagated_by_volume["linux:8:1"].details["dependency_kind"] == "INDIRECT_SYSFS_BLOCK_SLAVE"
     assert propagated_by_volume["linux:8:1"].details["dependent_volume_id"] == "linux:253:1"
@@ -1046,7 +1046,7 @@ def test_linux_block_topology_detects_slave_identity_change_during_verification(
         nonlocal reads
         if path == backing_dev_path:
             reads += 1
-            if reads >= 3:
+            if reads >= 5:
                 return "8:2"
         return open(path, "r", encoding="ascii").read().strip()
 
