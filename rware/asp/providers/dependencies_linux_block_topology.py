@@ -117,7 +117,7 @@ class LinuxBlockTopologyDependencyProvider:
         if (
             not isinstance(backing_file, str)
             or not backing_file.startswith("/")
-            or "\\x00" in backing_file
+            or "\x00" in backing_file
             or backing_file.endswith(" (deleted)")
         ):
             raise OSError("loop backing-file path is not resolvable")
