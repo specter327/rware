@@ -46,7 +46,7 @@ class LinuxOperationalDependencyProvider:
         realpath=None, path_exists=None, swaps_provider=None,
         user_accounts_provider=None, user_runtime_root="/run/user",
     ):
-        self._unit_roots = tuple(unit_roots or self.SYSTEMD_UNIT_ROOTS)
+        self._unit_roots = tuple(self.SYSTEMD_UNIT_ROOTS if unit_roots is None else unit_roots)
         self._custom_unit_files_provider = unit_files_provider
         self._unit_files_provider = unit_files_provider or self._discover_unit_files
         self._user_accounts_provider = user_accounts_provider or self._system_user_accounts
@@ -89,12 +89,29 @@ class LinuxOperationalDependencyProvider:
         found = []
         seen = set()
 
-        def scan_root(root, label):
+        def has_symlink_component(root, anchor):
+            current = os.path.abspath(root)
+            anchor = os.path.abspath(anchor)
+            while True:
+                if os.path.islink(current):
+                    return True
+                if current == anchor:
+                    return False
+                parent = os.path.dirname(current)
+                if parent == current or os.path.commonpath((parent, anchor)) != parent:
+                    return True
+                current = parent
+
+        def scan_root(root, label, *, anchor=None):
             if not os.path.lexists(root):
                 return True
-            if os.path.islink(root):
-                issues.append(f"SYSTEMD_UNIT_ROOT_IS_SYMLINK:{label}")
+            if anchor is not None and has_symlink_component(root, anchor):
+                issues.append(f"SYSTEMD_USER_UNIT_ROOT_HAS_SYMLINK_COMPONENT:{label}")
                 return True
+            if anchor is None and os.path.islink(root):
+                # Global vendor roots such as /lib/systemd/system may be
+                # intentional aliases of /usr/lib/systemd/system.
+                pass
             if not os.path.isdir(root):
                 issues.append(f"SYSTEMD_UNIT_ROOT_NOT_DIRECTORY:{label}")
                 return True
@@ -141,14 +158,19 @@ class LinuxOperationalDependencyProvider:
                 if not isinstance(home, str) or not home.startswith("/") or home == "/":
                     continue
                 for relative_root in self.USER_UNIT_RELATIVE_ROOTS:
-                    if not scan_root(os.path.join(home, relative_root), f"HOME:{uid}"):
+                    if not scan_root(
+                        os.path.join(home, relative_root), f"HOME:{uid}", anchor=home
+                    ):
                         return tuple(found)
                 runtime_root = os.path.join(self._user_runtime_root, str(uid), self.USER_RUNTIME_UNIT_ROOT)
-                if not scan_root(runtime_root, f"RUNTIME:{uid}"):
+                if not scan_root(
+                    runtime_root, f"RUNTIME:{uid}", anchor=self._user_runtime_root
+                ):
                     return tuple(found)
             except (AttributeError, TypeError, ValueError, IndexError) as exc:
                 issues.append(f"SYSTEMD_USER_ACCOUNT_RECORD_INVALID:{type(exc).__name__}")
         return tuple(found)
+
     @staticmethod
     def _read_swaps():
         with open("/proc/swaps", "r", encoding="utf-8") as stream:
