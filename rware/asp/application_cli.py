@@ -67,6 +67,11 @@ def run_executor_cli(
         help="generate a Base64 recovery key in a new private file; never overwrites",
     )
     mode.add_argument(
+        "--assure-root",
+        metavar="DIRECTORY",
+        help="assure files under one explicit directory using fscryptography; preview unless --yes",
+    )
+    mode.add_argument(
         "--inventory-only",
         action="store_true",
         help="inventory an explicit directory without modifying its contents",
@@ -78,9 +83,20 @@ def run_executor_cli(
     )
     parser.add_argument("--root", metavar="DIRECTORY")
     parser.add_argument("--output", metavar="JSON_FILE")
+    parser.add_argument("--key-file", metavar="BASE64_KEY_FILE")
+    parser.add_argument("--suffix", default="fscrypt", metavar="SUFFIX")
+    parser.add_argument("--yes", action="store_true", help="perform assurance after preview checks")
     args = parser.parse_args(argv)
 
     try:
+        if args.assure_root:
+            if args.root or args.output or not args.key_file:
+                parser.error("--assure-root requires --key-file and cannot be combined with --root/--output")
+            from .assurance_cli import run_assurance_cli
+            return run_assurance_cli(
+                args.assure_root, args.key_file, suffix=args.suffix, apply=args.yes,
+            )
+
         if args.generate_key_file:
             try:
                 parameters = ExecutionParametersInterface.key_generation(
@@ -88,14 +104,16 @@ def run_executor_cli(
                 )
             except (TypeError, ValueError) as exc:
                 parser.error(str(exc))
-            if args.root or args.output:
-                parser.error("--root and --output are only valid with --inventory-only")
+            if args.root or args.output or args.key_file or args.yes or args.suffix != "fscrypt":
+                parser.error("inventory and assurance options cannot be combined with --generate-key-file")
             destination = _generate_key_file(parameters.key_file)
             print(f"Clave de recuperación creada: {destination}")
             print("Conserve una copia segura; ASP-R la necesita para recuperar los archivos.")
             return 0
 
         if args.platform_inventory:
+            if args.key_file or args.yes or args.suffix != "fscrypt":
+                parser.error("assurance options are only valid with --assure-root")
             if args.root:
                 parser.error("--root is only valid with --inventory-only")
             try:
@@ -127,6 +145,8 @@ def run_executor_cli(
                 print(f"{program}: platform inventory failed: {exc}", file=sys.stderr)
                 return 2
 
+        if args.key_file or args.yes or args.suffix != "fscrypt":
+            parser.error("assurance options are only valid with --assure-root")
         if not args.root:
             parser.error("--root is required with --inventory-only")
         try:
