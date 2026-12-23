@@ -123,8 +123,10 @@ class LinuxBootStorageDependencyProvider:
             issues.append(f"DEPENDENCY_PATH_VOLUME_UNRESOLVED:{kind}:{path}")
             return False
 
-        def read_config(path, label):
+        def read_config(path, label, *, required=False):
             if not self._path_exists(path):
+                if required:
+                    issues.append(f"{label}_UNAVAILABLE")
                 return None
             try:
                 return self._read_text(path)
@@ -132,8 +134,8 @@ class LinuxBootStorageDependencyProvider:
                 issues.append(f"{label}_READ_FAILED:{type(exc).__name__}")
                 return None
 
-        # The effective kernel command line is evidence for path-based boot resources.
-        cmdline = read_config(self._cmdline_path, "KERNEL_CMDLINE")
+        # The effective kernel command line is mandatory input for this provider.
+        cmdline = read_config(self._cmdline_path, "KERNEL_CMDLINE", required=True)
         cmdline_parameters = {}
         if cmdline is not None:
             try:
