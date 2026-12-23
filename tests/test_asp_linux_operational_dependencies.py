@@ -200,3 +200,14 @@ def test_unit_discovery_scans_global_systemd_user_directory(tmp_path):
     provider = LinuxOperationalDependencyProvider(unit_roots=(str(user_root),))
 
     assert provider._discover_unit_files() == (str(unit_path),)
+
+def test_unit_discovery_scans_systemd_user_vendor_directory(tmp_path):
+    user_root = tmp_path / "usr" / "share" / "systemd" / "user"
+    user_root.mkdir(parents=True)
+    unit_path = user_root / "example.service"
+    unit_path.write_text("[Service]\\nExecStart=/usr/bin/example\\n", encoding="utf-8")
+
+    assert "/usr/share/systemd/user" in LinuxOperationalDependencyProvider.SYSTEMD_UNIT_ROOTS
+    provider = LinuxOperationalDependencyProvider(unit_roots=(str(user_root),))
+
+    assert provider._discover_unit_files() == (str(unit_path),)
