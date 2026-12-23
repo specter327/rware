@@ -719,6 +719,8 @@ class LinuxBlockTopologyDependencyProvider:
                 for candidate in snapshot.volumes:
                     volume_ids_by_device.setdefault(candidate.native_identity, []).append(candidate.volume_id)
                 for node in graph:
+                    if not node["slave_device_ids"]:
+                        continue
                     dependent_volume_ids = volume_ids_by_device.get(node["device_id"], ())
                     if len(dependent_volume_ids) > 1:
                         issues.append(
