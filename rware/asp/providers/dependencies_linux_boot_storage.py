@@ -232,7 +232,18 @@ class LinuxBootStorageDependencyProvider:
                         else:
                             record_path(value, f"KERNEL_CMDLINE_{key.upper()}")
                     elif value and value != "none":
-                        resolve_device_source(value, f"KERNEL_CMDLINE_{key.upper()}_DEVICE")
+                        if value.startswith(self.DEVICE_IDENTIFIERS):
+                            prefix, _separator, identifier = value.partition("=")
+                            try:
+                                resolved = self._device_identifier_resolver(prefix, identifier)
+                            except (OSError, TypeError, ValueError):
+                                resolved = None
+                            if not isinstance(resolved, str) or not resolved.startswith("/"):
+                                issues.append(f"KERNEL_CMDLINE_IDENTIFIER_UNRESOLVED:{key}:{value}")
+                            else:
+                                resolve_device_source(value, f"KERNEL_CMDLINE_{key.upper()}_DEVICE")
+                        else:
+                            resolve_device_source(value, f"KERNEL_CMDLINE_{key.upper()}_DEVICE")
             for key in ("init", "initrd", "BOOT_IMAGE"):
                 for value in cmdline_parameters.get(key, ()):
                     if value.startswith("/"):
