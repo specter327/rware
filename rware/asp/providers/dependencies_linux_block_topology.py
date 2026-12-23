@@ -121,8 +121,8 @@ class LinuxBlockTopologyDependencyProvider:
             or backing_file.endswith(" (deleted)")
         ):
             raise OSError("loop backing-file path is not resolvable")
-        if not self._path_exists(backing_file):
-            raise OSError("loop backing file is not accessible in the current namespace")
+        if not self._path_exists(backing_file) or not os.path.isfile(backing_file):
+            raise OSError("loop backing file is not an accessible regular file")
         resolved = os.path.normpath(self._realpath(backing_file))
         mount_matches = []
         for mount in snapshot.mount_observations:
@@ -722,10 +722,22 @@ class LinuxBlockTopologyDependencyProvider:
 
         if covered_mount_ids != set(mounts_by_id):
             issues.append("MOUNT_OBSERVATIONS_NOT_FULLY_ASSOCIATED_WITH_VOLUMES")
+        assessed_volume_ids = [
+            item.subject_id for item in evidences
+            if item.subject_type == "VOLUME"
+            and item.code in {
+                "VOLUME_BLOCK_TOPOLOGY_ASSESSED",
+                "VOLUME_BLOCK_TOPOLOGY_DELEGATED_ASSESSED",
+                "VOLUME_BLOCK_BACKING_NOT_APPLICABLE_ASSESSED",
+            }
+        ]
         complete = not issues and all(
             item.outcome is EvidenceOutcome.CONFIRMED
             for item in evidences
-        ) and len(evidences) == len(snapshot.volumes)
+        ) and (
+            len(assessed_volume_ids) == len(snapshot.volumes)
+            and set(assessed_volume_ids) == {item.volume_id for item in snapshot.volumes}
+        )
         evidences.append(EvidenceRecord(
             run_id=run_id, evidence_id=uuid4().hex,
             subject_type="RUN", subject_id=run_id,
