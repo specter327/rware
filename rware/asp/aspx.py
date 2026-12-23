@@ -11,8 +11,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         description=(
             "ASP-X assurance executor. Supports recovery-key generation, read-only inventory, "
             "and explicit-directory file assurance through fscryptography. "
-            "Directory assurance is available without a PyArmor license; native-volume "
-            "assurance remains gated by platform classification."
+            "Unit assurance includes the principal unit by default; use --skip-principal "
+            "to exclude it and --all-units to add secondary mounted units."
         ),
         argv=argv,
     )
