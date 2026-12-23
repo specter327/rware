@@ -339,3 +339,15 @@ def test_global_systemd_roots_include_attached_and_user_control_paths():
         "/etc/systemd/user.control",
         "/run/systemd/user.control",
     } <= roots
+
+def test_systemd_mount_and_swap_units_expose_resource_paths():
+    content = """[Mount]
+What=/dev/mapper/data
+Where=/mnt/data
+
+[Swap]
+What=/mnt/swapfile
+"""
+    assert LinuxOperationalDependencyProvider._unit_references(content) == (
+        "/dev/mapper/data", "/mnt/data", "/mnt/swapfile",
+    )
