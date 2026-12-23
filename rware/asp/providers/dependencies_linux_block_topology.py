@@ -189,6 +189,22 @@ class LinuxBlockTopologyDependencyProvider:
             size = self._attribute(node, "size", required=True)
             if not size.isdigit():
                 raise OSError("invalid sysfs block size")
+            def relation_device_ids(relation_names, relation):
+                resolved_ids = []
+                for relation_name in relation_names:
+                    target = os.path.join(node, relation, relation_name)
+                    if not self._path_exists(target):
+                        raise OSError("block relation disappeared during inspection")
+                    resolved_target = self._realpath(target)
+                    if not self._inside_sysfs(resolved_target):
+                        raise OSError("block relation escapes sysfs")
+                    target_dev = self._attribute(resolved_target, "dev", required=True)
+                    major_part, separator_part, minor_part = target_dev.partition(":")
+                    if not separator_part or not major_part.isdigit() or not minor_part.isdigit():
+                        raise OSError("invalid related sysfs device identity")
+                    resolved_ids.append(target_dev)
+                return tuple(sorted(resolved_ids))
+
             record = {
                 "name": name,
                 "device_id": dev,
@@ -201,7 +217,9 @@ class LinuxBlockTopologyDependencyProvider:
                 "loop_backing_file": None,
                 "parent_device": None,
                 "slaves": (),
+                "slave_device_ids": (),
                 "holders": (),
+                "holder_device_ids": (),
             }
             logical_size = self._attribute(node, "queue/logical_block_size")
             if logical_size is not None:
@@ -218,7 +236,9 @@ class LinuxBlockTopologyDependencyProvider:
             slaves = self._relation_names(node, "slaves")
             holders = self._relation_names(node, "holders")
             record["slaves"] = slaves
+            record["slave_device_ids"] = relation_device_ids(slaves, "slaves")
             record["holders"] = holders
+            record["holder_device_ids"] = relation_device_ids(holders, "holders")
             visited[node] = record
 
             for relation in slaves:
@@ -248,6 +268,10 @@ class LinuxBlockTopologyDependencyProvider:
                 raise OSError("block slave relations changed during inspection")
             if self._relation_names(node, "holders") != record["holders"]:
                 raise OSError("block holder relations changed during inspection")
+            if relation_device_ids(record["slaves"], "slaves") != record["slave_device_ids"]:
+                raise OSError("block slave device identities changed during inspection")
+            if relation_device_ids(record["holders"], "holders") != record["holder_device_ids"]:
+                raise OSError("block holder device identities changed during inspection")
         return tuple(sorted(visited.values(), key=lambda item: item["device_id"]))
 
     @staticmethod
@@ -662,23 +686,12 @@ class LinuxBlockTopologyDependencyProvider:
                             "loop_device_id": node["device_id"],
                             **relation,
                         })
-                graph_nodes_by_name = {}
-                for node in graph:
-                    graph_nodes_by_name.setdefault(node["name"], []).append(node)
                 block_backing_relations = []
                 volume_ids_by_device = {}
                 for candidate in snapshot.volumes:
                     volume_ids_by_device.setdefault(candidate.native_identity, []).append(candidate.volume_id)
                 for node in graph:
-                    for slave_name in node["slaves"]:
-                        slave_nodes = graph_nodes_by_name.get(slave_name, ())
-                        if len(slave_nodes) != 1:
-                            if len(slave_nodes) > 1:
-                                issues.append(
-                                    f"BLOCK_SLAVE_IDENTITY_AMBIGUOUS:{volume.volume_id}:{node['device_id']}:{slave_name}"
-                                )
-                            continue
-                        slave_device_id = slave_nodes[0]["device_id"]
+                    for slave_device_id in node["slave_device_ids"]:
                         backing_volume_ids = volume_ids_by_device.get(slave_device_id, ())
                         if len(backing_volume_ids) > 1:
                             issues.append(
