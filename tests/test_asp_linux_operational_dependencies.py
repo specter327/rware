@@ -172,7 +172,9 @@ def test_systemd_dropin_resource_reference_is_correlated_to_data_volume(tmp_path
     dropin = dropin_root / "override.conf"
     dropin.write_text("[Service]\nExecStart=/mnt/data/custom-daemon\n", encoding="utf-8")
     provider = LinuxOperationalDependencyProvider(
-        unit_roots=(str(unit_root),),
+        unit_files_provider=lambda: (
+            "/etc/systemd/system/example.service.d/override.conf",
+        ),
         read_text=lambda path: dropin.read_text(encoding="utf-8"),
         path_exists=lambda path: True,
         realpath=lambda path: path,
