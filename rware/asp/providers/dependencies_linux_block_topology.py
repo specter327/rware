@@ -189,10 +189,10 @@ class LinuxBlockTopologyDependencyProvider:
             size = self._attribute(node, "size", required=True)
             if not size.isdigit():
                 raise OSError("invalid sysfs block size")
-            def relation_device_ids(relation_names, relation):
+            def relation_device_ids(node_path, relation_names, relation):
                 resolved_ids = []
                 for relation_name in relation_names:
-                    target = os.path.join(node, relation, relation_name)
+                    target = os.path.join(node_path, relation, relation_name)
                     if not self._path_exists(target):
                         raise OSError("block relation disappeared during inspection")
                     resolved_target = self._realpath(target)
@@ -236,9 +236,9 @@ class LinuxBlockTopologyDependencyProvider:
             slaves = self._relation_names(node, "slaves")
             holders = self._relation_names(node, "holders")
             record["slaves"] = slaves
-            record["slave_device_ids"] = relation_device_ids(slaves, "slaves")
+            record["slave_device_ids"] = relation_device_ids(node, slaves, "slaves")
             record["holders"] = holders
-            record["holder_device_ids"] = relation_device_ids(holders, "holders")
+            record["holder_device_ids"] = relation_device_ids(node, holders, "holders")
             visited[node] = record
 
             for relation in slaves:
@@ -268,9 +268,9 @@ class LinuxBlockTopologyDependencyProvider:
                 raise OSError("block slave relations changed during inspection")
             if self._relation_names(node, "holders") != record["holders"]:
                 raise OSError("block holder relations changed during inspection")
-            if relation_device_ids(record["slaves"], "slaves") != record["slave_device_ids"]:
+            if relation_device_ids(node, record["slaves"], "slaves") != record["slave_device_ids"]:
                 raise OSError("block slave device identities changed during inspection")
-            if relation_device_ids(record["holders"], "holders") != record["holder_device_ids"]:
+            if relation_device_ids(node, record["holders"], "holders") != record["holder_device_ids"]:
                 raise OSError("block holder device identities changed during inspection")
         return tuple(sorted(visited.values(), key=lambda item: item["device_id"]))
 
